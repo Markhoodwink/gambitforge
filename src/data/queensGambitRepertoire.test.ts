@@ -198,7 +198,7 @@ describe("Queen's Gambit 10-move repertoire integrity", () => {
     const nodesWithAlts = Object.values(QG_NODES).filter(
       (n) => (n.bookAlternatives?.length ?? 0) > 0
     );
-    expect(nodesWithAlts).toHaveLength(7);
+    expect(nodesWithAlts).toHaveLength(8);
 
     for (const node of nodesWithAlts) {
       for (const alt of node.bookAlternatives ?? []) {

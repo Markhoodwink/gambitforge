@@ -51,9 +51,12 @@ export interface OpeningNode {
   highlights?: BoardHighlight[];
   commonMistakes?: CommonMistake[];
   bookAlternatives?: BookAlternative[];
+  whyNotAlternative?: string;
   opponentReplies?: OpponentReply[];
   nextNodeId?: string;
 }
+
+export type TrainingStrictness = 'strict' | 'flexible';
 
 export type OpeningGraph = Record<string, OpeningNode>;
 

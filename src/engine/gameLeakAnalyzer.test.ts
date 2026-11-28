@@ -162,4 +162,26 @@ describe('gameLeakAnalyzer transposition & book-alternative detection', () => {
     expect(report.leaks[0]?.expectedSan).toBe('Bg5');
     expect(report.leaks[0]?.verificationStatus).toBe('curated_mistake');
   });
+
+  it('classifies 1. d4 d5 2. c4 Nf6 3. Nc3 (Marshall) as book_alternative, not a leak', () => {
+    const games: ExternalGame[] = [
+      {
+        id: 'marshall-nc3',
+        platform: 'chesscom',
+        url: 'https://chess.com/game/marshall-nc3',
+        date: '2026-11-28T17:00:00Z',
+        opponent: 'OppMarshall',
+        opponentRating: 1740,
+        timeClass: 'rapid',
+        result: 'win',
+        movesSan: ['d4', 'd5', 'c4', 'Nf6', 'Nc3', 'g6'],
+      },
+    ];
+
+    const report = analyzeGamesForLeaks(games);
+    expect(report.leaks).toHaveLength(0);
+    expect(report.bookAlternatives).toHaveLength(1);
+    expect(report.bookAlternatives[0]?.playedSan).toBe('Nc3');
+    expect(report.theoryAccuracyPct).toBe(100);
+  });
 });

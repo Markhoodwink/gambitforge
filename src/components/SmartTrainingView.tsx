@@ -17,8 +17,11 @@ import {
   Loader2,
   RefreshCw,
   RotateCcw,
+  ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
 } from 'lucide-react';
+import { Rating } from 'ts-fsrs';
 import { ChessBoard } from './ChessBoard';
 import { MnemonicNoteBox } from './MnemonicNoteBox';
 import {
@@ -33,9 +36,17 @@ import {
   formatRatingBadgeRussian,
   playMoveSound,
 } from '../engine/cognitiveEngine';
-import { diagnoseUnexpectedMove } from '../engine/moveDiagnostics';
+import {
+  diagnoseUnexpectedMove,
+  PLAYABLE_THRESHOLD_CP,
+  STRONG_EQUIVALENT_CP,
+} from '../engine/moveDiagnostics';
 import { evaluateWhiteMove, getLegalDests } from '../engine/openingGraph';
-import { computeStreakStats } from '../engine/profileStore';
+import {
+  computeStreakStats,
+  loadTrainingStrictness,
+  saveTrainingStrictness,
+} from '../engine/profileStore';
 import {
   getMasteryStats,
   gradeNodeWithFsrs,
@@ -48,7 +59,11 @@ import {
   submitSessionCardOutcome,
   type SessionState,
 } from '../engine/sessionQueue';
-import type { ProgressMap, UserProfile } from '../types/opening';
+import type {
+  ProgressMap,
+  TrainingStrictness,
+  UserProfile,
+} from '../types/opening';
 
 export interface SmartTrainingViewProps {
   progress: ProgressMap;
@@ -65,15 +80,24 @@ type CardUiState =
   | { kind: 'animating-entry' }
   | { kind: 'awaiting-move' }
   | { kind: 'checking'; playedSan: string }
-  | { kind: 'book_alternative'; playedSan: string; note: string }
-  | { kind: 'alternative'; playedSan: string }
+  | {
+      kind: 'good_alt';
+      playedSan: string;
+      attemptCount: number;
+      note?: string;
+    }
   | {
       kind: 'refutation';
       playedSan: string;
       refutationSan: string;
       reason: string;
     }
-  | { kind: 'solved'; badgeText: string; isTeachStep: boolean };
+  | {
+      kind: 'solved';
+      badgeText: string;
+      isTeachStep: boolean;
+      flexibleAccepted?: { playedSan: string; expectedSan: string };
+    };
 
 function getCheckColor(fen: string): cg.Color | false {
   const chess = new Chess(fen);
@@ -91,6 +115,9 @@ export function SmartTrainingView({
   targetedWeakIds,
   onClearTargetedWeak,
 }: SmartTrainingViewProps) {
+  const [strictness, setStrictness] = useState<TrainingStrictness>(() =>
+    loadTrainingStrictness()
+  );
   const [session, setSession] = useState<SessionState>(() =>
     createSessionState(
       targetedWeakIds && targetedWeakIds.length > 0
@@ -126,12 +153,14 @@ export function SmartTrainingView({
     kind: 'animating-entry',
   });
   const [hintLevel, setHintLevel] = useState<0 | 1 | 2>(0);
+  const [goodAltAttempts, setGoodAltAttempts] = useState<number>(0);
   const [hadMistakeInCard, setHadMistakeInCard] = useState<boolean>(false);
   const [usedHintInCard, setUsedHintInCard] = useState<boolean>(false);
   const [elapsedMs, setElapsedMs] = useState<number>(0);
   const [refutationArrow, setRefutationArrow] = useState<DrawShape | null>(null);
 
   const timerStartRef = useRef<number>(0);
+  const pauseStartedAtRef = useRef<number | null>(null);
   const timersRef = useRef<number[]>([]);
   const mutedRef = useRef<boolean>(muted);
   const checkTokenRef = useRef<number>(0);
@@ -152,10 +181,24 @@ export function SmartTrainingView({
     timersRef.current.push(id);
   }, []);
 
+  const pauseTimer = useCallback(() => {
+    if (pauseStartedAtRef.current === null) {
+      pauseStartedAtRef.current = Date.now();
+    }
+  }, []);
+
+  const resumeTimer = useCallback(() => {
+    if (pauseStartedAtRef.current !== null && timerStartRef.current > 0) {
+      timerStartRef.current += Date.now() - pauseStartedAtRef.current;
+      pauseStartedAtRef.current = null;
+    }
+  }, []);
+
   const preparePreBlackState = useCallback(
     (nodeId: string | undefined) => {
       clearTimers();
       checkTokenRef.current += 1;
+      pauseStartedAtRef.current = null;
       if (!nodeId) return;
       const ctx = QG_COLD_START_MAP[nodeId];
       if (!ctx) return;
@@ -167,6 +210,7 @@ export function SmartTrainingView({
       ]);
       setCardState({ kind: 'animating-entry' });
       setHintLevel(0);
+      setGoodAltAttempts(0);
       setHadMistakeInCard(false);
       setUsedHintInCard(false);
       setElapsedMs(0);
@@ -195,6 +239,7 @@ export function SmartTrainingView({
       setLastMove([ctx.blackMoveFrom as cg.Key, ctx.blackMoveTo as cg.Key]);
       setCardState({ kind: 'awaiting-move' });
       timerStartRef.current = Date.now();
+      pauseStartedAtRef.current = null;
       playMoveSound('move', mutedRef.current);
     }, 250);
 
@@ -203,20 +248,21 @@ export function SmartTrainingView({
   }, [activeCardKey]);
 
   useEffect(() => {
-    if (
-      cardState.kind !== 'awaiting-move' &&
-      cardState.kind !== 'alternative' &&
-      cardState.kind !== 'book_alternative'
-    ) {
+    if (cardState.kind !== 'awaiting-move' && cardState.kind !== 'good_alt') {
       return;
     }
     const id = window.setInterval(() => {
-      if (timerStartRef.current > 0) {
+      if (timerStartRef.current > 0 && pauseStartedAtRef.current === null) {
         setElapsedMs(Date.now() - timerStartRef.current);
       }
     }, 200);
     return () => window.clearInterval(id);
   }, [cardState.kind]);
+
+  const handleToggleStrictness = (next: TrainingStrictness) => {
+    setStrictness(next);
+    saveTrainingStrictness(next);
+  };
 
   const handleAdvanceNext = useCallback(() => {
     if (cardState.kind !== 'solved' || !currentCard) return;
@@ -270,13 +316,76 @@ export function SmartTrainingView({
     preparePreBlackState(nextSession.currentCard?.nodeId);
   }, [clearTimers, onClearTargetedWeak, progress, preparePreBlackState]);
 
+  const acceptFlexibleAlternative = useCallback(
+    (playedSan: string, afterMoveFen: string, orig: cg.Key, dest: cg.Key) => {
+      if (!currentCard || !currentNode) return;
+      const latencyMs =
+        timerStartRef.current > 0
+          ? Math.max(0, Date.now() - timerStartRef.current)
+          : elapsedMs;
+      setElapsedMs(latencyMs);
+      setBoardFen(afterMoveFen);
+      setLastMove([orig, dest]);
+      playMoveSound('success', mutedRef.current);
+
+      const graded = gradeNodeWithFsrs(
+        progress,
+        currentCard.nodeId,
+        Rating.Good,
+        latencyMs
+      );
+      onProgressChange(graded.nextProgress);
+      onRecordActivity({ reviews: 1, correct: 1 });
+
+      setCardState({
+        kind: 'solved',
+        isTeachStep: currentCard.phase === 'teach',
+        badgeText: formatRatingBadgeRussian(Rating.Good, latencyMs, graded.dueIso),
+        flexibleAccepted: {
+          playedSan,
+          expectedSan: currentNode.expectedMove?.san ?? '',
+        },
+      });
+    },
+    [currentCard, currentNode, elapsedMs, progress, onProgressChange, onRecordActivity]
+  );
+
+  const handleGoodAlternativeStrict = useCallback(
+    (playedSan: string, afterMoveFen: string, orig: cg.Key, dest: cg.Key, note?: string) => {
+      if (!currentColdCtx) return;
+      const preFen = currentColdCtx.targetFen;
+      const preLast: [cg.Key, cg.Key] = [
+        currentColdCtx.blackMoveFrom as cg.Key,
+        currentColdCtx.blackMoveTo as cg.Key,
+      ];
+      const nextAttempts = goodAltAttempts + 1;
+      setGoodAltAttempts(nextAttempts);
+
+      pauseTimer();
+      setBoardFen(afterMoveFen);
+      setLastMove([orig, dest]);
+      setCardState({
+        kind: 'good_alt',
+        playedSan,
+        attemptCount: nextAttempts,
+        note,
+      });
+
+      schedule(() => {
+        setBoardFen(preFen);
+        setLastMove(preLast);
+        resumeTimer();
+      }, 420);
+    },
+    [currentColdCtx, goodAltAttempts, pauseTimer, resumeTimer, schedule]
+  );
+
   const handleMove = useCallback(
     (orig: cg.Key, dest: cg.Key) => {
       if (!currentCard || !currentNode || !currentColdCtx) return;
       if (
         cardState.kind !== 'awaiting-move' &&
-        cardState.kind !== 'alternative' &&
-        cardState.kind !== 'book_alternative'
+        cardState.kind !== 'good_alt'
       ) {
         return;
       }
@@ -338,7 +447,7 @@ export function SmartTrainingView({
         return;
       }
 
-      // Step B: Curated commonMistake
+      // Step B1: Curated commonMistake
       if (evaluation.kind === 'mistake') {
         setHadMistakeInCard(true);
         setBoardFen(evaluation.afterMistakeFen);
@@ -365,35 +474,34 @@ export function SmartTrainingView({
         return;
       }
 
-      // Step B2: Curated bookAlternative (0ms, zero penalty, smooth 1-ply rewind)
+      // Step B2: Curated bookAlternative
       if (evaluation.kind === 'book_alternative') {
-        const preFen = currentColdCtx.targetFen;
-        const preLast: [cg.Key, cg.Key] = [
-          currentColdCtx.blackMoveFrom as cg.Key,
-          currentColdCtx.blackMoveTo as cg.Key,
-        ];
-        setBoardFen(evaluation.afterMoveFen);
-        setLastMove([orig, dest]);
-        setCardState({
-          kind: 'book_alternative',
-          playedSan: evaluation.san,
-          note: evaluation.note,
-        });
-        schedule(() => {
-          setBoardFen(preFen);
-          setLastMove(preLast);
-        }, 420);
+        if (strictness === 'flexible') {
+          acceptFlexibleAlternative(
+            evaluation.san,
+            evaluation.afterMoveFen,
+            orig,
+            dest
+          );
+          return;
+        }
+        handleGoodAlternativeStrict(
+          evaluation.san,
+          evaluation.afterMoveFen,
+          orig,
+          dest,
+          evaluation.note
+        );
         return;
       }
 
       // Step C: Live Stockfish Diagnostics
       const token = ++checkTokenRef.current;
       const preFen = currentColdCtx.targetFen;
-      const preLast: [cg.Key, cg.Key] = [
-        currentColdCtx.blackMoveFrom as cg.Key,
-        currentColdCtx.blackMoveTo as cg.Key,
-      ];
+      const threshold =
+        strictness === 'flexible' ? STRONG_EQUIVALENT_CP : PLAYABLE_THRESHOLD_CP;
 
+      pauseTimer();
       setBoardFen(evaluation.afterMoveFen);
       setLastMove([orig, dest]);
       setCardState({ kind: 'checking', playedSan: evaluation.san });
@@ -401,29 +509,46 @@ export function SmartTrainingView({
       void diagnoseUnexpectedMove(
         preFen,
         evaluation.afterMoveFen,
-        currentNode.expectedMove?.san
+        currentNode.expectedMove?.san,
+        threshold
       ).then((diag) => {
         if (checkTokenRef.current !== token) return;
 
         if (diag.kind === 'alternative') {
-          // Playable Alternative: zero penalty, smooth 1-ply rewind
-          setCardState({ kind: 'alternative', playedSan: evaluation.san });
-          schedule(() => {
-            if (checkTokenRef.current !== token) return;
-            setBoardFen(preFen);
-            setLastMove(preLast);
-          }, 420);
+          if (strictness === 'flexible' && diag.tier === 'strong_equivalent') {
+            resumeTimer();
+            acceptFlexibleAlternative(
+              evaluation.san,
+              evaluation.afterMoveFen,
+              orig,
+              dest
+            );
+            return;
+          }
+
+          resumeTimer();
+          handleGoodAlternativeStrict(
+            evaluation.san,
+            evaluation.afterMoveFen,
+            orig,
+            dest
+          );
           return;
         }
 
         // Real Mistake: FSRS Again + live Stockfish refutation playback
+        resumeTimer();
         setHadMistakeInCard(true);
         const dropText = (diag.evalDropCp / 100).toFixed(1);
         const refSan = diag.refutationSan ?? 'ответ движка';
 
         schedule(() => {
           if (checkTokenRef.current !== token) return;
-          if (diag.afterRefutationFen && diag.refutationOrig && diag.refutationDest) {
+          if (
+            diag.afterRefutationFen &&
+            diag.refutationOrig &&
+            diag.refutationDest
+          ) {
             setBoardFen(diag.afterRefutationFen);
             setLastMove([diag.refutationOrig, diag.refutationDest]);
             setRefutationArrow({
@@ -452,9 +577,14 @@ export function SmartTrainingView({
       hadMistakeInCard,
       usedHintInCard,
       progress,
+      strictness,
       onProgressChange,
       onRecordActivity,
       schedule,
+      pauseTimer,
+      resumeTimer,
+      acceptFlexibleAlternative,
+      handleGoodAlternativeStrict,
     ]
   );
 
@@ -462,6 +592,7 @@ export function SmartTrainingView({
     if (!currentColdCtx) return;
     clearTimers();
     checkTokenRef.current += 1;
+    pauseStartedAtRef.current = null;
     setBoardFen(currentColdCtx.targetFen);
     setLastMove([
       currentColdCtx.blackMoveFrom as cg.Key,
@@ -487,9 +618,7 @@ export function SmartTrainingView({
     if (
       !boardFen ||
       !currentCard ||
-      (cardState.kind !== 'awaiting-move' &&
-        cardState.kind !== 'alternative' &&
-        cardState.kind !== 'book_alternative')
+      (cardState.kind !== 'awaiting-move' && cardState.kind !== 'good_alt')
     ) {
       return new Map<cg.Key, cg.Key[]>();
     }
@@ -547,15 +676,23 @@ export function SmartTrainingView({
     ) {
       const orig = currentNode.expectedMove.uci.slice(0, 2) as cg.Key;
       const dest = currentNode.expectedMove.uci.slice(2, 4) as cg.Key;
-      if (hintLevel === 1) {
+      if (hintLevel === 1 || goodAltAttempts >= 2) {
         shapes.push({ orig, brush: 'yellow' });
-      } else if (hintLevel === 2) {
+      }
+      if (hintLevel === 2) {
         shapes.push({ orig, dest, brush: 'green' });
       }
     }
 
     return shapes;
-  }, [currentNode, currentCard, cardState.kind, refutationArrow, hintLevel]);
+  }, [
+    currentNode,
+    currentCard,
+    cardState.kind,
+    refutationArrow,
+    hintLevel,
+    goodAltAttempts,
+  ]);
 
   const sessionSummary = useMemo(() => getSessionSummary(session), [session]);
   const weakestBranchName = useMemo(() => {
@@ -579,7 +716,7 @@ export function SmartTrainingView({
       : 0;
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       {/* Панель статистики сессии + серия */}
       <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-6">
         <div className="rounded-xl border border-slate-800/90 bg-slate-900/75 px-3.5 py-2.5">
@@ -639,6 +776,42 @@ export function SmartTrainingView({
           </button>
         </div>
       </section>
+
+      {/* Переключатель строгости проверки */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/80 bg-slate-900/60 px-3.5 py-2">
+        <span className="inline-flex items-center gap-1.5 text-xs text-slate-400">
+          <SlidersHorizontal className="h-3.5 w-3.5 text-slate-500" />
+          Проверка ходов:
+        </span>
+        <div
+          role="group"
+          aria-label="Строгость проверки"
+          className="inline-flex rounded-lg border border-slate-800 bg-slate-950/80 p-0.5"
+        >
+          <button
+            type="button"
+            onClick={() => handleToggleStrictness('strict')}
+            className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+              strictness === 'strict'
+                ? 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/40'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Строго по репертуару
+          </button>
+          <button
+            type="button"
+            onClick={() => handleToggleStrictness('flexible')}
+            className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+              strictness === 'flexible'
+                ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Гибкий (по смыслу)
+          </button>
+        </div>
+      </div>
 
       {/* Итоговый экран сессии */}
       {!currentCard || !currentNode || !currentColdCtx ? (
@@ -784,28 +957,39 @@ export function SmartTrainingView({
                 </div>
               )}
 
-              {/* Книжная альтернатива / перестановка */}
-              {cardState.kind === 'book_alternative' && (
+              {/* Направленная эскалация на хорошей альтернативе */}
+              {cardState.kind === 'good_alt' && (
                 <div className="mb-4 rounded-lg border border-sky-500/40 bg-sky-950/35 px-4 py-3 text-sm text-sky-100">
-                  <div className="font-semibold text-sky-300">
-                    Книжный ход / Перестановка (без штрафа) · {cardState.playedSan}
+                  <div className="flex items-center gap-1.5 font-semibold text-sky-300">
+                    <ShieldCheck className="h-4 w-4 shrink-0" />
+                    {cardState.attemptCount === 1
+                      ? `Хороший ход (${cardState.playedSan}), без штрафа!`
+                      : `Снова неплохой ход (${cardState.playedSan}), без штрафа`}
                   </div>
-                  <p className="mt-1 text-xs leading-relaxed text-sky-100/90">
-                    {cardState.note}
+                  <p className="mt-1.5 text-xs leading-relaxed text-sky-100/90">
+                    {cardState.attemptCount === 1 ? (
+                      <>
+                        Но в нашем репертуаре другая идея:{' '}
+                        <strong className="text-white">
+                          «{currentNode.conceptTitle}»
+                        </strong>
+                        . Найдите ход под эту цель.
+                      </>
+                    ) : (
+                      <>
+                        Подсказка без штрафа: посмотрите на{' '}
+                        <strong className="text-amber-300">
+                          подсвеченную фигуру
+                        </strong>{' '}
+                        для идеи «{currentNode.conceptTitle}».
+                      </>
+                    )}
                   </p>
-                </div>
-              )}
-
-              {/* Играбельная альтернатива */}
-              {cardState.kind === 'alternative' && (
-                <div className="mb-4 rounded-lg border border-sky-500/40 bg-sky-950/35 px-4 py-3 text-sm text-sky-100">
-                  <div className="font-semibold text-sky-300">
-                    Играбельная альтернатива! ({cardState.playedSan})
-                  </div>
-                  <p className="mt-1 text-xs leading-relaxed text-sky-100/90">
-                    Ваш ход объективно хорош, но в нашем репертуаре мы играем
-                    точнее. Попробуйте найти ход по плану — без штрафа.
-                  </p>
+                  {cardState.note && (
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-slate-400">
+                      {cardState.note}
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -836,15 +1020,41 @@ export function SmartTrainingView({
                 </div>
               )}
 
-              {/* Показ идеи и заметки */}
+              {/* Показ идеи, контрастивной подсказки и заметки */}
               {currentCard.phase === 'teach' || cardState.kind === 'solved' ? (
                 <div>
+                  {cardState.kind === 'solved' &&
+                    cardState.flexibleAccepted && (
+                      <div className="mb-3 rounded-lg border border-emerald-500/35 bg-emerald-950/30 px-3.5 py-2.5 text-xs leading-relaxed text-emerald-100">
+                        <strong className="text-emerald-300">Засчитано!</strong>{' '}
+                        Ваш ход{' '}
+                        <span className="font-mono font-semibold">
+                          {cardState.flexibleAccepted.playedSan}
+                        </span>{' '}
+                        объективно не хуже теории (потеря ≤ 0.35). В основном
+                        репертуаре мы обычно играем{' '}
+                        <strong className="font-mono text-amber-300">
+                          {cardState.flexibleAccepted.expectedSan}
+                        </strong>{' '}
+                        — {currentNode.conceptTitle}.
+                      </div>
+                    )}
+
                   <h2 className="text-base font-semibold tracking-tight text-slate-100">
                     {currentNode.conceptTitle}
                   </h2>
                   <p className="mt-1.5 text-sm leading-relaxed text-slate-300">
                     {currentNode.explanation}
                   </p>
+
+                  {currentNode.whyNotAlternative && (
+                    <div className="mt-3 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs leading-relaxed text-slate-300">
+                      <span className="font-semibold text-amber-300">
+                        Почему именно этот ход?{' '}
+                      </span>
+                      {currentNode.whyNotAlternative}
+                    </div>
+                  )}
 
                   <MnemonicNoteBox
                     key={currentNode.id}
@@ -898,8 +1108,7 @@ export function SmartTrainingView({
                       type="button"
                       disabled={
                         cardState.kind !== 'awaiting-move' &&
-                        cardState.kind !== 'alternative' &&
-                        cardState.kind !== 'book_alternative'
+                        cardState.kind !== 'good_alt'
                       }
                       onClick={handleHint}
                       className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/90 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-amber-500/50 disabled:cursor-not-allowed disabled:opacity-45"

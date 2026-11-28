@@ -1048,6 +1048,58 @@ const CURATED_BOOK_ALTERNATIVES: Record<string, BookAlternative[]> = {
       note: '6. Qe2 — корректная перестановка ходов, если затем сразу рокировать.',
     },
   ],
+  // Marshall Defense move 3 (after 1. d4 d5 2. c4 Nf6)
+  [nodeIdAfter(['d4', 'd5', 'c4', 'Nf6'])]: [
+    {
+      san: 'Nc3',
+      note: '3. Nc3 — спокойный развивающий ход, не ошибка. Но 3. cxd5 Nxd5 4. e4 гораздо острее: мы с темпом захватываем весь центр!',
+    },
+  ],
+};
+
+const CURATED_WHY_NOT_ALTERNATIVE: Record<string, string> = {
+  // QGD Exchange move 3
+  [nodeIdAfter(['d4', 'd5', 'c4', 'e6'])]:
+    'Почему не 3. Nf3? Раннее 3. Nc3 сразу давит на d5 и оставляет нам гибкую схему с Nge2 и прорывом f3–e4.',
+  // QGD Exchange move 5
+  [nodeIdAfter(['d4', 'd5', 'c4', 'e6', 'Nc3', 'Nf6', 'cxd5', 'exd5'])]:
+    'Почему не 5. Nxd5? После 5... Qxd5 ферзь чёрных отыгрывает пешку с темпом — сначала нужна связка Bg5.',
+  // QGD Exchange move 7
+  [nodeIdAfter(['d4', 'd5', 'c4', 'e6', 'Nc3', 'Nf6', 'cxd5', 'exd5', 'Bg5', 'Be7', 'e3', 'c6'])]:
+    'Почему не 7. Nf3? Слон на d3 прицеливается к h7 и оставляет открытой возможность поставить коня на e2 ради плана f3–e4.',
+  // QGD Exchange move 9
+  [nodeIdAfter(['d4', 'd5', 'c4', 'e6', 'Nc3', 'Nf6', 'cxd5', 'exd5', 'Bg5', 'Be7', 'e3', 'c6', 'Bd3', 'Nbd7', 'Qc2', 'O-O'])]:
+    'Почему не 9. Nf3? Конь на e2 не перекрывает пешку f и сохраняет в запасе мощный центральный штурм f3 + e4.',
+  // QGD 3... Be7 move 5
+  [nodeIdAfter(['d4', 'd5', 'c4', 'e6', 'Nc3', 'Be7', 'cxd5', 'exd5'])]:
+    'Почему не 5. Bg5? В отличие от порядка с 3... Nf6, здесь слон e7 просто съест вашего слона на g5.',
+  // Slav move 3
+  [nodeIdAfter(['d4', 'd5', 'c4', 'c6'])]:
+    'Почему не 3. Nc3? Ход 3. Nf3 сразу отнимает поле e5 и не пускает острый контргамбит Винавера 3... e5.',
+  // Slav Mainline move 5
+  [nodeIdAfter(['d4', 'd5', 'c4', 'c6', 'Nf3', 'Nf6', 'Nc3', 'dxc4'])]:
+    'Почему не 5. e3? Без профилактического 5. a4 чёрные закрепят лишнюю пешку c4 ходом 5... b5.',
+  // Slav Mainline move 6
+  [nodeIdAfter(['d4', 'd5', 'c4', 'c6', 'Nf3', 'Nf6', 'Nc3', 'dxc4', 'a4', 'Bf5'])]:
+    'Почему не 6. Ne5? Атака Краузе ведёт к форсированной теории, а 6. e3 проще, надёжнее и сразу отыгрывает пешку.',
+  // Semi-Slav move 6
+  [nodeIdAfter(['d4', 'd5', 'c4', 'c6', 'Nf3', 'Nf6', 'Nc3', 'e6', 'e3', 'Nbd7'])]:
+    'Почему не 6. Qc2? Ход 6. Bd3 быстрее приближает рокировку и сразу нацеливает слона на h7.',
+  // Semi-Slav move 8
+  [nodeIdAfter(['d4', 'd5', 'c4', 'c6', 'Nf3', 'Nf6', 'Nc3', 'e6', 'e3', 'Nbd7', 'Bd3', 'dxc4', 'Bxc4', 'b5'])]:
+    'Почему не 8. O-O? Слон на c4 под боем пешки b5 — сначала нужно отвести его на d3.',
+  // QGA move 3
+  [nodeIdAfter(['d4', 'd5', 'c4', 'dxc4'])]:
+    'Почему не 3. e3 или 3. e4? Ход 3. Nf3 — самый надёжный порядок, который сразу пресекает подрыв 3... e5.',
+  // QGA Classical move 6
+  [nodeIdAfter(['d4', 'd5', 'c4', 'dxc4', 'Nf3', 'Nf6', 'e3', 'e6', 'Bxc4', 'c5'])]:
+    'Почему не 6. dxc5? Вскрытие линии d до рокировки позволяет чёрным разменять ферзей с шахом на d1.',
+  // Marshall move 3
+  [nodeIdAfter(['d4', 'd5', 'c4', 'Nf6'])]:
+    'Почему не 3. Nc3? Взятие 3. cxd5 отвлекает коня на уязвимое поле d5 и даёт нам темп для захвата центра ходом 4. e4.',
+  // Albin move 4
+  [nodeIdAfter(['d4', 'd5', 'c4', 'e5', 'dxe5', 'd4'])]:
+    'Почему не 4. e3? Это сразу попадает под связку 4... Bb4+ и знаменитую ловушку Ласкера с ...dxe3.',
 };
 
 function buildRepertoireGraph(): {
@@ -1148,6 +1200,7 @@ function buildRepertoireGraph(): {
             highlights: ann?.highlights,
             commonMistakes: ann?.commonMistakes,
             bookAlternatives: CURATED_BOOK_ALTERNATIVES[currentId],
+            whyNotAlternative: CURATED_WHY_NOT_ALTERNATIVE[currentId],
             nextNodeId: nextId,
           };
         }

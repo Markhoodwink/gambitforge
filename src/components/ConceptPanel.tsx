@@ -27,8 +27,12 @@ export type BoardFeedback =
   | { kind: 'idle' }
   | { kind: 'correct'; san: string }
   | { kind: 'checking'; playedSan: string }
-  | { kind: 'book_alternative'; playedSan: string; note: string }
-  | { kind: 'alternative'; playedSan: string }
+  | {
+      kind: 'good_alt';
+      playedSan: string;
+      attemptCount: number;
+      note?: string;
+    }
   | {
       kind: 'refutation';
       playedSan: string;
@@ -315,28 +319,38 @@ export function ConceptPanel({
           </div>
         )}
 
-        {/* Книжная альтернатива / перестановка */}
-        {!isInspecting && feedback.kind === 'book_alternative' && (
+        {/* Направленная эскалация на хорошей альтернативе */}
+        {!isInspecting && feedback.kind === 'good_alt' && (
           <div className="mb-4 rounded-lg border border-sky-500/40 bg-sky-950/35 px-4 py-3 text-sm text-sky-100">
             <div className="font-semibold text-sky-300">
-              Книжный ход / Перестановка (без штрафа) · {feedback.playedSan}
+              {feedback.attemptCount === 1
+                ? `Хороший ход (${feedback.playedSan}), без штрафа!`
+                : `Снова неплохой ход (${feedback.playedSan}), без штрафа`}
             </div>
             <p className="mt-1 text-xs leading-relaxed text-sky-100/90">
-              {feedback.note}
+              {feedback.attemptCount === 1 ? (
+                <>
+                  Но в нашем репертуаре другая идея:{' '}
+                  <strong className="text-white">
+                    «{currentNode.conceptTitle}»
+                  </strong>
+                  . Найдите ход под эту цель.
+                </>
+              ) : (
+                <>
+                  Подсказка без штрафа: посмотрите на{' '}
+                  <strong className="text-amber-300">
+                    подсвеченную фигуру
+                  </strong>{' '}
+                  для идеи «{currentNode.conceptTitle}».
+                </>
+              )}
             </p>
-          </div>
-        )}
-
-        {/* Играбельная альтернатива */}
-        {!isInspecting && feedback.kind === 'alternative' && (
-          <div className="mb-4 rounded-lg border border-sky-500/40 bg-sky-950/35 px-4 py-3 text-sm text-sky-100">
-            <div className="font-semibold text-sky-300">
-              Играбельная альтернатива! ({feedback.playedSan})
-            </div>
-            <p className="mt-1 text-xs leading-relaxed text-sky-100/90">
-              Ваш ход объективно хорош, но в нашем репертуаре мы играем
-              точнее. Попробуйте найти ход по плану — без штрафа.
-            </p>
+            {feedback.note && (
+              <p className="mt-1.5 text-[11px] leading-relaxed text-slate-400">
+                {feedback.note}
+              </p>
+            )}
           </div>
         )}
 
@@ -376,6 +390,15 @@ export function ConceptPanel({
             <p className="mt-1.5 text-sm leading-relaxed text-slate-300">
               {currentNode.explanation ?? activeBranch.description}
             </p>
+
+            {currentNode.whyNotAlternative && (
+              <div className="mt-3 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs leading-relaxed text-slate-300">
+                <span className="font-semibold text-amber-300">
+                  Почему именно этот ход?{' '}
+                </span>
+                {currentNode.whyNotAlternative}
+              </div>
+            )}
 
             {currentNode.turn === 'w' && currentNode.expectedMove && (
               <MnemonicNoteBox

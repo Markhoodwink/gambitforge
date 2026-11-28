@@ -180,6 +180,8 @@ export function App() {
   const [inspectedPly, setInspectedPly] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<BoardFeedback>({ kind: 'idle' });
   const [hintLevel, setHintLevel] = useState<0 | 1 | 2>(0);
+  const [exploreGoodAltAttempts, setExploreGoodAltAttempts] =
+    useState<number>(0);
   const [isBusy, setIsBusy] = useState<boolean>(true);
   const [progress, setProgress] = useState<ProgressMap>(() => loadProgress());
   const [profile, setProfile] = useState<UserProfile>(() => loadProfile());
@@ -480,6 +482,7 @@ export function App() {
       setInspectedPly(null);
       setFeedback({ kind: 'idle' });
       setHintLevel(0);
+      setExploreGoodAltAttempts(0);
       setRefutationArrow(null);
       rewindSnapshotRef.current = null;
       setIsBusy(true);
@@ -510,6 +513,7 @@ export function App() {
       setInspectedPly(null);
       setFeedback({ kind: 'idle' });
       setHintLevel(0);
+      setExploreGoodAltAttempts(0);
       setRefutationArrow(null);
       rewindSnapshotRef.current = null;
       setIsBusy(false);
@@ -625,9 +629,10 @@ export function App() {
     ) {
       const orig = currentNode.expectedMove.uci.slice(0, 2) as cg.Key;
       const dest = currentNode.expectedMove.uci.slice(2, 4) as cg.Key;
-      if (hintLevel === 1) {
+      if (hintLevel === 1 || exploreGoodAltAttempts >= 2) {
         shapes.push({ orig, brush: 'yellow' });
-      } else if (hintLevel === 2) {
+      }
+      if (hintLevel === 2) {
         shapes.push({ orig, dest, brush: 'green' });
       }
     }
@@ -642,6 +647,7 @@ export function App() {
     isLineComplete,
     activeMiddlegamePlan,
     hintLevel,
+    exploreGoodAltAttempts,
     currentNode,
   ]);
 
@@ -681,6 +687,7 @@ export function App() {
         setPlayedPlyCount(newPlyCount);
         setFeedback({ kind: 'correct', san: evaluation.san });
         setHintLevel(0);
+        setExploreGoodAltAttempts(0);
         playMoveSound('success', mutedRef.current);
 
         const nextNode = evaluation.nextNodeId
@@ -766,16 +773,19 @@ export function App() {
         return;
       }
 
-      // Step B2: Curated bookAlternative (0ms, zero penalty, smooth 1-ply rewind)
+      // Step B2: Curated bookAlternative (0ms, zero penalty, goal-guided escalation)
       if (evaluation.kind === 'book_alternative') {
         const preFen = boardFen;
         const preLastMove = lastMove;
+        const nextAttempts = exploreGoodAltAttempts + 1;
+        setExploreGoodAltAttempts(nextAttempts);
         setIsBusy(true);
         setBoardFen(evaluation.afterMoveFen);
         setLastMove([orig, dest]);
         setFeedback({
-          kind: 'book_alternative',
+          kind: 'good_alt',
           playedSan: evaluation.san,
+          attemptCount: nextAttempts,
           note: evaluation.note,
         });
         schedule(() => {
@@ -806,7 +816,13 @@ export function App() {
         if (exploreCheckTokenRef.current !== token) return;
 
         if (diag.kind === 'alternative') {
-          setFeedback({ kind: 'alternative', playedSan: evaluation.san });
+          const nextAttempts = exploreGoodAltAttempts + 1;
+          setExploreGoodAltAttempts(nextAttempts);
+          setFeedback({
+            kind: 'good_alt',
+            playedSan: evaluation.san,
+            attemptCount: nextAttempts,
+          });
           schedule(() => {
             if (exploreCheckTokenRef.current !== token) return;
             setBoardFen(preFen);
@@ -867,6 +883,7 @@ export function App() {
       lastMove,
       playedPlyCount,
       activeBranch.canonicalMoves,
+      exploreGoodAltAttempts,
       schedule,
       updateProgressWithSync,
       updateProfileWithSync,
@@ -885,6 +902,7 @@ export function App() {
     setFeedback({ kind: 'idle' });
     setRefutationArrow(null);
     setHintLevel(0);
+    setExploreGoodAltAttempts(0);
     setIsBusy(false);
     rewindSnapshotRef.current = null;
     decisionShownAtRef.current = Date.now();

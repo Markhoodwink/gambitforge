@@ -5,8 +5,15 @@ import {
   type StockfishEvalResult,
 } from './stockfishWorker';
 
+export const STRONG_EQUIVALENT_CP = 35;
+export const PLAYABLE_THRESHOLD_CP = 60;
+
 export type UnexpectedMoveDiagnosis =
-  | { kind: 'alternative'; evalDropCp: number }
+  | {
+      kind: 'alternative';
+      tier: 'strong_equivalent' | 'playable_alternative';
+      evalDropCp: number;
+    }
   | { kind: 'blunder'; evalDropCp: number };
 
 const evalCache = new Map<string, StockfishEvalResult>();
@@ -31,22 +38,36 @@ export async function evaluateWithCache(
 /**
  * Classifies an off-repertoire White move by centipawn loss relative to the
  * expected/baseline evaluation (from White's perspective):
- * - evalDropCp <= 40: Playable Alternative (no penalty)
- * - evalDropCp > 40: Real Mistake / Blunder
+ * - evalDropCp <= 35: strong_equivalent (counts as solved in Flexible mode)
+ * - evalDropCp <= 60 (or custom thresholdCp): playable_alternative (no penalty in Strict mode)
+ * - evalDropCp > thresholdCp: blunder
  */
 export function classifyUnexpectedMove(
   expectedEvalCp: number,
-  playedEvalCp: number
+  playedEvalCp: number,
+  thresholdCp: number = PLAYABLE_THRESHOLD_CP
 ): UnexpectedMoveDiagnosis {
   const evalDropCp = Math.max(0, expectedEvalCp - playedEvalCp);
-  if (evalDropCp <= 40) {
-    return { kind: 'alternative', evalDropCp };
+  if (evalDropCp <= STRONG_EQUIVALENT_CP && STRONG_EQUIVALENT_CP <= thresholdCp) {
+    return {
+      kind: 'alternative',
+      tier: 'strong_equivalent',
+      evalDropCp,
+    };
+  }
+  if (evalDropCp <= thresholdCp) {
+    return {
+      kind: 'alternative',
+      tier: 'playable_alternative',
+      evalDropCp,
+    };
   }
   return { kind: 'blunder', evalDropCp };
 }
 
 export interface LiveMoveDiagnosisResult {
   kind: 'alternative' | 'blunder';
+  tier?: 'strong_equivalent' | 'playable_alternative';
   evalDropCp: number;
   refutationSan?: string;
   refutationOrig?: cg.Key;
@@ -57,9 +78,9 @@ export interface LiveMoveDiagnosisResult {
 export async function diagnoseUnexpectedMove(
   preMoveFen: string,
   afterUserMoveFen: string,
-  expectedMoveSan?: string
+  expectedMoveSan?: string,
+  thresholdCp: number = PLAYABLE_THRESHOLD_CP
 ): Promise<LiveMoveDiagnosisResult> {
-  // Evaluate baseline (or expectedMove resulting position) vs user's resulting position
   let baselineEvalCp: number;
   if (expectedMoveSan) {
     const expChess = new Chess(preMoveFen);
@@ -72,16 +93,20 @@ export async function diagnoseUnexpectedMove(
   }
 
   const playedEval = await evaluateWithCache(afterUserMoveFen, 10);
-  const classified = classifyUnexpectedMove(baselineEvalCp, playedEval.scoreCp);
+  const classified = classifyUnexpectedMove(
+    baselineEvalCp,
+    playedEval.scoreCp,
+    thresholdCp
+  );
 
   if (classified.kind === 'alternative') {
     return {
       kind: 'alternative',
+      tier: classified.tier,
       evalDropCp: classified.evalDropCp,
     };
   }
 
-  // Play Stockfish's best refutation move on the board
   const afterChess = new Chess(afterUserMoveFen);
   let refutationSan = playedEval.bestMoveSan;
   let refutationOrig: cg.Key | undefined;

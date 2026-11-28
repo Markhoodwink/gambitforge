@@ -1,6 +1,35 @@
-import type { DailyActivity, MnemonicNote, UserProfile } from '../types/opening';
+import type {
+  DailyActivity,
+  MnemonicNote,
+  TrainingStrictness,
+  UserProfile,
+} from '../types/opening';
 
 const PROFILE_STORAGE_KEY = 'gambitforge_profile_v1';
+const TRAINING_PREFS_KEY = 'gambitforge_training_prefs_v1';
+
+export function loadTrainingStrictness(): TrainingStrictness {
+  const storage = getStorage();
+  if (!storage) return 'strict';
+  try {
+    const raw = storage.getItem(TRAINING_PREFS_KEY);
+    if (!raw) return 'strict';
+    const parsed = JSON.parse(raw) as { strictness?: unknown };
+    return parsed.strictness === 'flexible' ? 'flexible' : 'strict';
+  } catch {
+    return 'strict';
+  }
+}
+
+export function saveTrainingStrictness(strictness: TrainingStrictness): void {
+  const storage = getStorage();
+  if (!storage) return;
+  try {
+    storage.setItem(TRAINING_PREFS_KEY, JSON.stringify({ strictness }));
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 function getStorage(): Storage | null {
   if (typeof window === 'undefined') return null;
