@@ -1,0 +1,112 @@
+export type BrushColor = 'green' | 'red' | 'yellow' | 'blue';
+
+export interface BoardArrow {
+  orig: string;
+  dest: string;
+  brush: BrushColor;
+}
+
+export interface BoardHighlight {
+  square: string;
+  brush: BrushColor;
+}
+
+export interface ExpectedMove {
+  san: string;
+  uci: string;
+}
+
+export interface CommonMistake {
+  moveSan: string;
+  refutationSan: string;
+  reason: string;
+}
+
+export interface OpponentReply {
+  san: string;
+  uci: string;
+  weight: number;
+  nextNodeId: string;
+}
+
+/**
+ * Graph node keyed by normalized FEN (board, turn, castling, en passant)
+ * so transpositions across move orders merge into a single canonical node.
+ */
+export interface OpeningNode {
+  id: string;
+  fen: string;
+  moveNumber: number;
+  branchName: string;
+  turn: 'w' | 'b';
+  expectedMove?: ExpectedMove;
+  conceptTitle?: string;
+  explanation?: string;
+  arrows?: BoardArrow[];
+  highlights?: BoardHighlight[];
+  commonMistakes?: CommonMistake[];
+  opponentReplies?: OpponentReply[];
+  nextNodeId?: string;
+}
+
+export type OpeningGraph = Record<string, OpeningNode>;
+
+export interface OpeningBranch {
+  id: string;
+  name: string;
+  shortName: string;
+  eco: string;
+  replyGroup: '2... e6' | '2... c6' | '2... dxc4' | '2... Nf6' | '2... e5';
+  poolShare: number;
+  description: string;
+  /** First opponent reply SAN from the 1. d4 d5 2. c4 root position */
+  rootReplySan: string;
+  /** Full canonical move sequence (SAN) from move 1 for display & line stepping */
+  canonicalMoves: string[];
+}
+
+export type StudyMode = 'learn' | 'test';
+export type AppViewMode = 'train' | 'explore' | 'sparring' | 'map';
+
+export type FsrsStatus = 'new' | 'learning' | 'review' | 'mastered';
+
+export interface SerializedFsrsCard {
+  due: string;
+  stability: number;
+  difficulty: number;
+  scheduled_days: number;
+  reps: number;
+  lapses: number;
+  learning_steps: number;
+  state: number;
+  last_review?: string;
+}
+
+/**
+ * Full ts-fsrs card + latency telemetry stored per OpeningNode.id in localStorage.
+ */
+export interface NodeProgressRecord {
+  nodeId: string;
+  card: SerializedFsrsCard;
+  attempts: number;
+  lapses: number;
+  avgLatencyMs: number;
+  lastReviewedAt: string | null;
+  status: FsrsStatus;
+}
+
+export type ProgressMap = Record<string, NodeProgressRecord>;
+
+export interface ColdStartContext {
+  nodeId: string;
+  branchId: string;
+  branchName: string;
+  poolShare: number;
+  moveNumber: number;
+  preBlackFen: string;
+  preBlackLastMove: [string, string];
+  blackMoveSan: string;
+  blackMoveFrom: string;
+  blackMoveTo: string;
+  targetFen: string;
+}

@@ -1,0 +1,36 @@
+{
+  "syncedAt": "2026-11-28T14:50:15.034Z",
+  "source": "baseline-fallback",
+  "ratingBand": "1600-2000",
+  "branchShares": {
+    "qgd-exchange-main": 26,
+    "qgd-exchange-be7": 10,
+    "slav-mainline": 18,
+    "semi-slav-meran": 11,
+    "qga-classical": 14,
+    "qga-greedy-b5": 7,
+    "marshall-defense": 9,
+    "albin-fianchetto": 5
+  },
+  "nodeReplyWeights": {
+    "rnbqkbnr/ppp1pppp/8/3p4/2PP4/8/PP2PPPP/RNBQKBNR b KQkq -": {
+      "e6": 0.36,
+      "c6": 0.29,
+      "dxc4": 0.21,
+      "Nf6": 0.09,
+      "e5": 0.05
+    },
+    "rnbqkbnr/ppp2ppp/4p3/3p4/2PP4/2N5/PP2PPPP/R1BQKBNR b KQkq -": {
+      "Nf6": 0.72,
+      "Be7": 0.28
+    },
+    "rnbqkb1r/pp2pppp/2p2n2/3p4/2PP4/2N2N2/PP2PPPP/R1BQKB1R b KQkq -": {
+      "dxc4": 0.62,
+      "e6": 0.38
+    },
+    "rnbqkbnr/ppp1pppp/8/8/2pP4/5N2/PP2PPPP/RNBQKB1R b KQkq -": {
+      "Nf6": 0.67,
+      "b5": 0.33
+    }
+  }
+}

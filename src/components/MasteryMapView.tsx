@@ -1,0 +1,359 @@
+import { useMemo, useRef, useState } from 'react';
+import { Chess } from 'chess.js';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Download,
+  Flame,
+  Map as MapIcon,
+  Upload,
+} from 'lucide-react';
+import {
+  QG_ALL_DECISION_IDS,
+  QG_BRANCHES,
+  QG_COLD_START_MAP,
+  QG_NODES,
+} from '../data/queensGambitRepertoire';
+import { formatLatencySeconds } from '../engine/cognitiveEngine';
+import { normalizeFen } from '../engine/openingGraph';
+import {
+  exportProgressJson,
+  importProgressJson,
+} from '../engine/progressBackup';
+import { saveProgress } from '../engine/progressStore';
+import type { FsrsStatus, ProgressMap } from '../types/opening';
+
+export interface MasteryMapViewProps {
+  progress: ProgressMap;
+  onProgressChange: (next: ProgressMap) => void;
+  onJumpToBranchPly: (branchId: string, plyCount: number) => void;
+  onStartWeakSpotDrill: (weakNodeIds: string[]) => void;
+}
+
+interface BranchCell {
+  nodeId: string;
+  moveNumber: number;
+  san: string;
+  plyCount: number;
+  status: FsrsStatus;
+  hasWarning: boolean;
+}
+
+function getBranchCells(
+  branchId: string,
+  progress: ProgressMap
+): BranchCell[] {
+  const branch = QG_BRANCHES.find((b) => b.id === branchId);
+  if (!branch) return [];
+
+  const chess = new Chess();
+  const cells: BranchCell[] = [];
+
+  for (let i = 0; i < branch.canonicalMoves.length; i += 1) {
+    const san = branch.canonicalMoves[i];
+    if (i >= 3 && chess.turn() === 'w') {
+      const nodeId = normalizeFen(chess.fen());
+      const node = QG_NODES[nodeId];
+      if (node?.expectedMove) {
+        const rec = progress[nodeId];
+        const status: FsrsStatus = rec?.status ?? 'new';
+        const hasWarning =
+          Boolean(rec) && (rec.lapses >= 2 || rec.avgLatencyMs > 12000);
+        cells.push({
+          nodeId,
+          moveNumber: chess.moveNumber(),
+          san: node.expectedMove.san,
+          plyCount: i,
+          status,
+          hasWarning,
+        });
+      }
+    }
+    chess.move(san);
+  }
+  return cells;
+}
+
+function cellClasses(status: FsrsStatus): string {
+  if (status === 'mastered') {
+    return 'border-emerald-500/45 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30';
+  }
+  if (status === 'review') {
+    return 'border-sky-500/45 bg-sky-500/20 text-sky-200 hover:bg-sky-500/30';
+  }
+  if (status === 'learning') {
+    return 'border-amber-500/45 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30';
+  }
+  return 'border-slate-700/80 bg-slate-900 text-slate-400 hover:border-slate-600 hover:text-slate-200';
+}
+
+export function MasteryMapView({
+  progress,
+  onProgressChange,
+  onJumpToBranchPly,
+  onStartWeakSpotDrill,
+}: MasteryMapViewProps) {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [backupNotice, setBackupNotice] = useState<{
+    kind: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+
+  const weakSpots = useMemo(() => {
+    const candidates = QG_ALL_DECISION_IDS.map((id) => {
+      const rec = progress[id];
+      const ctx = QG_COLD_START_MAP[id];
+      const node = QG_NODES[id];
+      const riskScore =
+        (rec?.lapses ?? 0) * 10000 +
+        (rec?.avgLatencyMs ?? 0) +
+        (rec?.status === 'learning' ? 1500 : 0);
+      return {
+        id,
+        rec,
+        ctx,
+        node,
+        riskScore,
+      };
+    })
+      .filter((item) => item.rec && (item.rec.lapses > 0 || item.rec.avgLatencyMs > 6000 || item.rec.status === 'learning'))
+      .sort((a, b) => b.riskScore - a.riskScore)
+      .slice(0, 5);
+
+    return candidates;
+  }, [progress]);
+
+  const handleExport = () => {
+    const json = exportProgressJson(progress);
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `gambitforge-progress-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setBackupNotice({ kind: 'ok', text: 'Резервная копия прогресса скачана.' });
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    const text = await file.text();
+    const res = importProgressJson(text);
+    if (!res.ok) {
+      setBackupNotice({ kind: 'err', text: res.error });
+      return;
+    }
+
+    saveProgress(res.progress);
+    onProgressChange(res.progress);
+    setBackupNotice({
+      kind: 'ok',
+      text: `Импортировано карточек: ${res.count}.`,
+    });
+  };
+
+  return (
+    <div className="flex flex-col gap-6">
+      {/* Тепловая карта по веткам и ходам */}
+      <section className="rounded-xl border border-slate-800/90 bg-slate-900/75 p-5 shadow-lg shadow-black/20">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <MapIcon className="h-4 w-4 text-amber-400" />
+            <h2 className="text-base font-semibold text-slate-100">
+              Карта знаний по веткам (ходы 3–10)
+            </h2>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-sm bg-slate-700" />
+              Новая
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-sm bg-amber-500/60" />
+              Изучается
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-sm bg-sky-500/60" />
+              На повторении
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500/60" />
+              Закреплено
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-rose-500" />
+              Риск / медленно
+            </span>
+          </div>
+        </div>
+
+        <div className="space-y-2.5">
+          {QG_BRANCHES.map((branch) => {
+            const cells = getBranchCells(branch.id, progress);
+            return (
+              <div
+                key={branch.id}
+                className="flex flex-col gap-2 rounded-lg border border-slate-800/80 bg-slate-950/60 p-3 lg:flex-row lg:items-center lg:justify-between"
+              >
+                <div className="min-w-0 lg:w-72">
+                  <div className="flex items-center gap-1.5">
+                    <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-300">
+                      {branch.eco}
+                    </span>
+                    <span className="font-mono text-[11px] text-amber-300/90">
+                      ~{branch.poolShare}%
+                    </span>
+                  </div>
+                  <div className="mt-1 truncate text-xs font-semibold text-slate-200">
+                    {branch.shortName}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-8">
+                  {cells.map((cell) => (
+                    <button
+                      key={cell.nodeId}
+                      type="button"
+                      onClick={() => onJumpToBranchPly(branch.id, cell.plyCount)}
+                      title={`Ход ${cell.moveNumber}. ${cell.san} — открыть в изучении`}
+                      className={`relative flex flex-col items-center justify-center rounded-md border px-2 py-1.5 font-mono text-[11px] font-semibold transition ${cellClasses(
+                        cell.status
+                      )}`}
+                    >
+                      <span className="text-[9px] opacity-70">
+                        {cell.moveNumber}.
+                      </span>
+                      <span>{cell.san}</span>
+                      {cell.hasWarning && (
+                        <span className="absolute -top-1 -right-1 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-slate-950" />
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        {/* Слабые места */}
+        <section className="rounded-xl border border-slate-800/90 bg-slate-900/75 p-5 shadow-lg shadow-black/20">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Flame className="h-4 w-4 text-rose-400" />
+              <h2 className="text-base font-semibold text-slate-100">
+                Слабые места
+              </h2>
+            </div>
+
+            {weakSpots.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onStartWeakSpotDrill(weakSpots.map((w) => w.id))}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-rose-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-rose-400"
+              >
+                Отработать слабые места
+              </button>
+            )}
+          </div>
+
+          {weakSpots.length === 0 ? (
+            <p className="text-sm text-slate-400">
+              Пока нет проблемных позиций — пройдите сессию в «Умной тренировке» или
+              «Спарринге», чтобы алгоритм выявил уязвимые ходы.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {weakSpots.map(({ id, rec, ctx, node }) => (
+                <div
+                  key={id}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-950/60 px-3.5 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <div className="truncate text-xs font-semibold text-slate-200">
+                      {node?.conceptTitle ?? ctx?.branchName}
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-slate-400">
+                      {ctx?.branchName} · Ход {ctx?.moveNumber}.{' '}
+                      <span className="font-mono text-emerald-300">
+                        {node?.expectedMove?.san}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right font-mono text-[11px]">
+                    <div className="text-rose-300">
+                      Ошибок: {rec?.lapses ?? 0}
+                    </div>
+                    <div className="text-slate-400">
+                      {formatLatencySeconds(rec?.avgLatencyMs ?? 0)}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Резервное копирование JSON */}
+        <section className="rounded-xl border border-slate-800/90 bg-slate-900/75 p-5 shadow-lg shadow-black/20">
+          <h2 className="text-base font-semibold text-slate-100">
+            Резервная копия прогресса (JSON)
+          </h2>
+          <p className="mt-1.5 text-sm text-slate-400">
+            Экспортируйте память FSRS в файл, чтобы перенести прогресс между
+            компьютером и телефоном.
+          </p>
+
+          <div className="mt-4 flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={handleExport}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-100 transition hover:border-amber-500/50 hover:bg-slate-700"
+            >
+              <Download className="h-3.5 w-3.5 text-amber-400" />
+              Экспорт JSON
+            </button>
+
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950/70 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:border-slate-600 hover:bg-slate-800"
+            >
+              <Upload className="h-3.5 w-3.5 text-emerald-400" />
+              Импорт JSON
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/json,.json"
+              onChange={handleImportFile}
+              className="hidden"
+            />
+          </div>
+
+          {backupNotice && (
+            <div
+              className={`mt-3 inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs ${
+                backupNotice.kind === 'ok'
+                  ? 'bg-emerald-500/15 text-emerald-300'
+                  : 'bg-rose-500/15 text-rose-300'
+              }`}
+            >
+              {backupNotice.kind === 'ok' ? (
+                <CheckCircle2 className="h-3.5 w-3.5" />
+              ) : (
+                <AlertCircle className="h-3.5 w-3.5" />
+              )}
+              {backupNotice.text}
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
