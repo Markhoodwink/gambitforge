@@ -3,6 +3,7 @@ import { normalizeFen, toUci } from '../engine/openingGraph';
 import type {
   BoardArrow,
   BoardHighlight,
+  BookAlternative,
   ColdStartContext,
   CommonMistake,
   OpeningBranch,
@@ -985,6 +986,70 @@ function getSyncedWeight(nodeId: string, san: string, fallback: number): number 
   return weights[nodeId]?.[san] ?? fallback;
 }
 
+function nodeIdAfter(moves: string[]): string {
+  const chess = new Chess();
+  for (const san of moves) {
+    chess.move(san);
+  }
+  return normalizeFen(chess.fen());
+}
+
+const CURATED_BOOK_ALTERNATIVES: Record<string, BookAlternative[]> = {
+  // Slav move 3 (after 1. d4 d5 2. c4 c6)
+  [nodeIdAfter(['d4', 'd5', 'c4', 'c6'])]: [
+    {
+      san: 'Nc3',
+      note: '3. Nc3 — отличный книжный ход, который после 3... Nf6 4. Nf3 ведёт к той же позиции перестановкой. В нашем репертуаре начинаем с 3. Nf3, чтобы сразу отсечь острый контргамбит Винавера 3... e5.',
+    },
+  ],
+  // QGD move 3 (after 1. d4 d5 2. c4 e6)
+  [nodeIdAfter(['d4', 'd5', 'c4', 'e6'])]: [
+    {
+      san: 'Nf3',
+      note: '3. Nf3 — солидный книжный ход. Мы предпочитаем 3. Nc3, чтобы в разменном варианте сохранить гибкость для схемы с Nge2 и планом f3–e4.',
+    },
+  ],
+  // QGA move 3 (after 1. d4 d5 2. c4 dxc4)
+  [nodeIdAfter(['d4', 'd5', 'c4', 'dxc4'])]: [
+    {
+      san: 'e3',
+      note: '3. e3 — классический книжный ход с быстрым отыгрышем пешки. Наш выбор 3. Nf3 сразу препятствует контрудару 3... e5.',
+    },
+    {
+      san: 'e4',
+      note: '3. e4 — агрессивный книжный ход с захватом центра. 3. Nf3 надёжнее и избегает форсированных осложнений после 3... e5 и 3... c5.',
+    },
+  ],
+  // QGD Exchange move 7 (after 6... c6)
+  [nodeIdAfter(['d4', 'd5', 'c4', 'e6', 'Nc3', 'Nf6', 'cxd5', 'exd5', 'Bg5', 'Be7', 'e3', 'c6'])]: [
+    {
+      san: 'Qc2',
+      note: '7. Qc2 — равноценная книжная перестановка (после 7... Nbd7 8. Bd3 позиция совпадает).',
+    },
+  ],
+  // Slav Mainline move 6 (after 5... Bf5)
+  [nodeIdAfter(['d4', 'd5', 'c4', 'c6', 'Nf3', 'Nf6', 'Nc3', 'dxc4', 'a4', 'Bf5'])]: [
+    {
+      san: 'Ne5',
+      note: '6. Ne5 — популярная главная ветка (атака Краузе). Наш выбор 6. e3 проще, надёжнее и быстрее заканчивает развитие.',
+    },
+  ],
+  // Semi-Slav move 6 (after 5... Nbd7)
+  [nodeIdAfter(['d4', 'd5', 'c4', 'c6', 'Nf3', 'Nf6', 'Nc3', 'e6', 'e3', 'Nbd7'])]: [
+    {
+      san: 'Qc2',
+      note: '6. Qc2 — сильная книжная альтернатива. Ходом 6. Bd3 мы держим структуру проще и сразу готовы к рокировке.',
+    },
+  ],
+  // QGA Classical move 6 (after 5... c5)
+  [nodeIdAfter(['d4', 'd5', 'c4', 'dxc4', 'Nf3', 'Nf6', 'e3', 'e6', 'Bxc4', 'c5'])]: [
+    {
+      san: 'Qe2',
+      note: '6. Qe2 — корректная перестановка ходов, если затем сразу рокировать.',
+    },
+  ],
+};
+
 function buildRepertoireGraph(): {
   rootId: string;
   rootFen: string;
@@ -1082,6 +1147,7 @@ function buildRepertoireGraph(): {
             arrows: ann?.arrows,
             highlights: ann?.highlights,
             commonMistakes: ann?.commonMistakes,
+            bookAlternatives: CURATED_BOOK_ALTERNATIVES[currentId],
             nextNodeId: nextId,
           };
         }

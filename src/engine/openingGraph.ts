@@ -55,6 +55,13 @@ export type MoveEvaluation =
       reason: string;
     }
   | {
+      kind: 'book_alternative';
+      san: string;
+      uci: string;
+      afterMoveFen: string;
+      note: string;
+    }
+  | {
       kind: 'other';
       san: string;
       uci: string;
@@ -114,6 +121,17 @@ export function evaluateWhiteMove(
         reason: matchedMistake.reason,
       };
     }
+  }
+
+  const matchedAlt = node.bookAlternatives?.find((a) => a.san === played.san);
+  if (matchedAlt) {
+    return {
+      kind: 'book_alternative',
+      san: played.san,
+      uci,
+      afterMoveFen,
+      note: matchedAlt.note,
+    };
   }
 
   return {
@@ -247,6 +265,19 @@ export function validateOpeningGraph(
         } catch {
           errors.push(
             `Node "${node.id}" refutation "${mistake.refutationSan}" after "${mistake.moveSan}" is illegal.`
+          );
+        }
+      }
+    }
+
+    if (node.bookAlternatives) {
+      for (const alt of node.bookAlternatives) {
+        const altTest = new Chess(node.fen);
+        try {
+          altTest.move(alt.san);
+        } catch {
+          errors.push(
+            `Node "${node.id}" bookAlternative "${alt.san}" is illegal.`
           );
         }
       }

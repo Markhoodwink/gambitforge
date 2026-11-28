@@ -193,4 +193,20 @@ describe("Queen's Gambit 10-move repertoire integrity", () => {
       expect(normalizeFen(chess.fen())).toBe(nodeId);
     }
   });
+
+  it('validates all curated bookAlternatives SAN moves are strictly legal via chess.js', () => {
+    const nodesWithAlts = Object.values(QG_NODES).filter(
+      (n) => (n.bookAlternatives?.length ?? 0) > 0
+    );
+    expect(nodesWithAlts).toHaveLength(7);
+
+    for (const node of nodesWithAlts) {
+      for (const alt of node.bookAlternatives ?? []) {
+        const chess = new Chess(node.fen);
+        const move = chess.move(alt.san);
+        expect(move).toBeTruthy();
+        expect(alt.note.trim().length).toBeGreaterThan(0);
+      }
+    }
+  });
 });

@@ -22,6 +22,11 @@ export interface CommonMistake {
   reason: string;
 }
 
+export interface BookAlternative {
+  san: string;
+  note: string;
+}
+
 export interface OpponentReply {
   san: string;
   uci: string;
@@ -45,6 +50,7 @@ export interface OpeningNode {
   arrows?: BoardArrow[];
   highlights?: BoardHighlight[];
   commonMistakes?: CommonMistake[];
+  bookAlternatives?: BookAlternative[];
   opponentReplies?: OpponentReply[];
   nextNodeId?: string;
 }

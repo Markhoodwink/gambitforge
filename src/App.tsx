@@ -766,6 +766,26 @@ export function App() {
         return;
       }
 
+      // Step B2: Curated bookAlternative (0ms, zero penalty, smooth 1-ply rewind)
+      if (evaluation.kind === 'book_alternative') {
+        const preFen = boardFen;
+        const preLastMove = lastMove;
+        setIsBusy(true);
+        setBoardFen(evaluation.afterMoveFen);
+        setLastMove([orig, dest]);
+        setFeedback({
+          kind: 'book_alternative',
+          playedSan: evaluation.san,
+          note: evaluation.note,
+        });
+        schedule(() => {
+          setBoardFen(preFen);
+          setLastMove(preLastMove);
+          setIsBusy(false);
+        }, 420);
+        return;
+      }
+
       // Step C: Live Stockfish Diagnostics
       const token = ++exploreCheckTokenRef.current;
       const preFen = boardFen;

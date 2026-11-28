@@ -27,6 +27,7 @@ export type BoardFeedback =
   | { kind: 'idle' }
   | { kind: 'correct'; san: string }
   | { kind: 'checking'; playedSan: string }
+  | { kind: 'book_alternative'; playedSan: string; note: string }
   | { kind: 'alternative'; playedSan: string }
   | {
       kind: 'refutation';
@@ -311,6 +312,18 @@ export function ConceptPanel({
           <div className="mb-4 inline-flex items-center gap-2 rounded-lg border border-sky-500/35 bg-sky-950/35 px-3.5 py-2 text-xs font-medium text-sky-200">
             <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-400" />
             Движок проверяет ваш ход ({feedback.playedSan})...
+          </div>
+        )}
+
+        {/* Книжная альтернатива / перестановка */}
+        {!isInspecting && feedback.kind === 'book_alternative' && (
+          <div className="mb-4 rounded-lg border border-sky-500/40 bg-sky-950/35 px-4 py-3 text-sm text-sky-100">
+            <div className="font-semibold text-sky-300">
+              Книжный ход / Перестановка (без штрафа) · {feedback.playedSan}
+            </div>
+            <p className="mt-1 text-xs leading-relaxed text-sky-100/90">
+              {feedback.note}
+            </p>
           </div>
         )}
 

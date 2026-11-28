@@ -65,6 +65,7 @@ type CardUiState =
   | { kind: 'animating-entry' }
   | { kind: 'awaiting-move' }
   | { kind: 'checking'; playedSan: string }
+  | { kind: 'book_alternative'; playedSan: string; note: string }
   | { kind: 'alternative'; playedSan: string }
   | {
       kind: 'refutation';
@@ -202,7 +203,11 @@ export function SmartTrainingView({
   }, [activeCardKey]);
 
   useEffect(() => {
-    if (cardState.kind !== 'awaiting-move' && cardState.kind !== 'alternative') {
+    if (
+      cardState.kind !== 'awaiting-move' &&
+      cardState.kind !== 'alternative' &&
+      cardState.kind !== 'book_alternative'
+    ) {
       return;
     }
     const id = window.setInterval(() => {
@@ -270,7 +275,8 @@ export function SmartTrainingView({
       if (!currentCard || !currentNode || !currentColdCtx) return;
       if (
         cardState.kind !== 'awaiting-move' &&
-        cardState.kind !== 'alternative'
+        cardState.kind !== 'alternative' &&
+        cardState.kind !== 'book_alternative'
       ) {
         return;
       }
@@ -356,6 +362,27 @@ export function SmartTrainingView({
             reason: evaluation.reason,
           });
         }, 400);
+        return;
+      }
+
+      // Step B2: Curated bookAlternative (0ms, zero penalty, smooth 1-ply rewind)
+      if (evaluation.kind === 'book_alternative') {
+        const preFen = currentColdCtx.targetFen;
+        const preLast: [cg.Key, cg.Key] = [
+          currentColdCtx.blackMoveFrom as cg.Key,
+          currentColdCtx.blackMoveTo as cg.Key,
+        ];
+        setBoardFen(evaluation.afterMoveFen);
+        setLastMove([orig, dest]);
+        setCardState({
+          kind: 'book_alternative',
+          playedSan: evaluation.san,
+          note: evaluation.note,
+        });
+        schedule(() => {
+          setBoardFen(preFen);
+          setLastMove(preLast);
+        }, 420);
         return;
       }
 
@@ -460,7 +487,9 @@ export function SmartTrainingView({
     if (
       !boardFen ||
       !currentCard ||
-      (cardState.kind !== 'awaiting-move' && cardState.kind !== 'alternative')
+      (cardState.kind !== 'awaiting-move' &&
+        cardState.kind !== 'alternative' &&
+        cardState.kind !== 'book_alternative')
     ) {
       return new Map<cg.Key, cg.Key[]>();
     }
@@ -755,6 +784,18 @@ export function SmartTrainingView({
                 </div>
               )}
 
+              {/* Книжная альтернатива / перестановка */}
+              {cardState.kind === 'book_alternative' && (
+                <div className="mb-4 rounded-lg border border-sky-500/40 bg-sky-950/35 px-4 py-3 text-sm text-sky-100">
+                  <div className="font-semibold text-sky-300">
+                    Книжный ход / Перестановка (без штрафа) · {cardState.playedSan}
+                  </div>
+                  <p className="mt-1 text-xs leading-relaxed text-sky-100/90">
+                    {cardState.note}
+                  </p>
+                </div>
+              )}
+
               {/* Играбельная альтернатива */}
               {cardState.kind === 'alternative' && (
                 <div className="mb-4 rounded-lg border border-sky-500/40 bg-sky-950/35 px-4 py-3 text-sm text-sky-100">
@@ -857,7 +898,8 @@ export function SmartTrainingView({
                       type="button"
                       disabled={
                         cardState.kind !== 'awaiting-move' &&
-                        cardState.kind !== 'alternative'
+                        cardState.kind !== 'alternative' &&
+                        cardState.kind !== 'book_alternative'
                       }
                       onClick={handleHint}
                       className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/90 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-amber-500/50 disabled:cursor-not-allowed disabled:opacity-45"
