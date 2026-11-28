@@ -19,13 +19,16 @@ import {
   User,
   Volume2,
   VolumeX,
+  Zap,
 } from 'lucide-react';
 import { AuthModal } from './components/AuthModal';
+import { BlitzDrillView } from './components/BlitzDrillView';
 import { ChessBoard } from './components/ChessBoard';
 import { ConceptPanel, type BoardFeedback } from './components/ConceptPanel';
 import { MasteryMapView } from './components/MasteryMapView';
 import { SmartTrainingView } from './components/SmartTrainingView';
 import { SparringView } from './components/SparringView';
+import { MIDDLEGAME_PLANS } from './data/middlegamePlans';
 import {
   QG_ALL_DECISION_IDS,
   QG_BRANCHES,
@@ -35,11 +38,22 @@ import {
   QG_STATS_META,
 } from './data/queensGambitRepertoire';
 import { playMoveSound } from './engine/cognitiveEngine';
+import { diagnoseUnexpectedMove } from './engine/moveDiagnostics';
 import {
   evaluateWhiteMove,
   getLegalDests,
   normalizeFen,
 } from './engine/openingGraph';
+import {
+  clearProfile,
+  loadProfile,
+  recordProfileActivity,
+  saveProfile,
+  setDailyGoal,
+  setLinkedAccount,
+  setMnemonicNote,
+  updateBlitzBest,
+} from './engine/profileStore';
 import {
   exportProgressJson,
   importProgressJson,
@@ -54,7 +68,9 @@ import {
 import {
   apiCheckMe,
   apiLogout,
+  apiPullProfile,
   apiPullProgress,
+  apiPushProfile,
   apiPushProgress,
   clearAuthSession,
   formatLastSyncedRussian,
@@ -65,9 +81,11 @@ import {
 } from './engine/syncClient';
 import type {
   AppViewMode,
+  ExternalPlatform,
   OpeningNode,
   ProgressMap,
   StudyMode,
+  UserProfile,
 } from './types/opening';
 
 const INITIAL_LAST_MOVE: [cg.Key, cg.Key] = ['c2', 'c4'];
@@ -136,6 +154,7 @@ function syncLabelRussian(status: SyncStatus): string {
 
 export function App() {
   const [viewMode, setViewMode] = useState<AppViewMode>('train');
+  const [trainSubTab, setTrainSubTab] = useState<'fsrs' | 'blitz'>('fsrs');
   const [muted, setMuted] = useState<boolean>(false);
   const [dataMenuOpen, setDataMenuOpen] = useState<boolean>(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState<boolean>(false);
@@ -163,6 +182,7 @@ export function App() {
   const [hintLevel, setHintLevel] = useState<0 | 1 | 2>(0);
   const [isBusy, setIsBusy] = useState<boolean>(true);
   const [progress, setProgress] = useState<ProgressMap>(() => loadProgress());
+  const [profile, setProfile] = useState<UserProfile>(() => loadProfile());
   const [refutationArrow, setRefutationArrow] = useState<DrawShape | null>(null);
 
   const rewindSnapshotRef = useRef<{
@@ -178,10 +198,13 @@ export function App() {
   const headerFileInputRef = useRef<HTMLInputElement | null>(null);
   const dataMenuRef = useRef<HTMLDivElement | null>(null);
   const accountMenuRef = useRef<HTMLDivElement | null>(null);
+  const exploreCheckTokenRef = useRef<number>(0);
 
   const progressRef = useRef<ProgressMap>(progress);
+  const profileRef = useRef<UserProfile>(profile);
   const authSessionRef = useRef<AuthSession | null>(authSession);
   const pushDebounceTimerRef = useRef<number | null>(null);
+  const profileDebounceTimerRef = useRef<number | null>(null);
   const pendingReplaceRef = useRef<boolean>(false);
   const lastPullMsRef = useRef<number>(0);
 
@@ -192,6 +215,10 @@ export function App() {
   useEffect(() => {
     progressRef.current = progress;
   }, [progress]);
+
+  useEffect(() => {
+    profileRef.current = profile;
+  }, [profile]);
 
   useEffect(() => {
     authSessionRef.current = authSession;
@@ -250,6 +277,18 @@ export function App() {
     []
   );
 
+  const flushProfilePush = useCallback(async () => {
+    const sess = authSessionRef.current;
+    if (!sess) return;
+    try {
+      const syncedProfile = await apiPushProfile(sess.token, profileRef.current);
+      profileRef.current = syncedProfile;
+      setProfile(syncedProfile);
+    } catch {
+      // Non-fatal: localStorage retains latest profile state
+    }
+  }, []);
+
   const updateProgressWithSync = useCallback(
     (
       nextProgress: ProgressMap,
@@ -284,6 +323,32 @@ export function App() {
     [flushCloudPush]
   );
 
+  const updateProfileWithSync = useCallback(
+    (nextProfile: UserProfile, immediate = false) => {
+      saveProfile(nextProfile);
+      profileRef.current = nextProfile;
+      setProfile(nextProfile);
+
+      if (!authSessionRef.current) return;
+
+      if (profileDebounceTimerRef.current !== null) {
+        window.clearTimeout(profileDebounceTimerRef.current);
+        profileDebounceTimerRef.current = null;
+      }
+
+      if (immediate) {
+        void flushProfilePush();
+        return;
+      }
+
+      profileDebounceTimerRef.current = window.setTimeout(() => {
+        profileDebounceTimerRef.current = null;
+        void flushProfilePush();
+      }, 400);
+    },
+    [flushProfilePush]
+  );
+
   const pullAndMergeCloud = useCallback(async () => {
     const sess = authSessionRef.current;
     if (!sess) return;
@@ -291,12 +356,14 @@ export function App() {
     lastPullMsRef.current = Date.now();
 
     try {
-      const { mergedProgress, syncedAt } = await apiPullProgress(
-        sess.token,
-        progressRef.current
-      );
+      const [{ mergedProgress, syncedAt }, mergedProfile] = await Promise.all([
+        apiPullProgress(sess.token, progressRef.current),
+        apiPullProfile(sess.token, profileRef.current),
+      ]);
       progressRef.current = mergedProgress;
       setProgress(mergedProgress);
+      profileRef.current = mergedProfile;
+      setProfile(mergedProfile);
       setLastSyncedAt(syncedAt);
       setSyncStatus('synced');
     } catch (err) {
@@ -310,7 +377,6 @@ export function App() {
     }
   }, []);
 
-  // Initial auth check & pull on mount
   useEffect(() => {
     const sess = loadAuthSession();
     if (!sess) return;
@@ -337,7 +403,6 @@ export function App() {
     };
   }, [pullAndMergeCloud]);
 
-  // Auto-pull on visibilitychange / online (> 15s throttle)
   useEffect(() => {
     const maybePull = () => {
       if (!authSessionRef.current) return;
@@ -403,6 +468,7 @@ export function App() {
   const startBranchLine = useCallback(
     (branchId: string) => {
       clearTimers();
+      exploreCheckTokenRef.current += 1;
       const branch =
         QG_BRANCHES.find((b) => b.id === branchId) ?? QG_BRANCHES[0];
 
@@ -431,6 +497,7 @@ export function App() {
   const handleJumpToBranchPly = useCallback(
     (branchId: string, plyCount: number) => {
       clearTimers();
+      exploreCheckTokenRef.current += 1;
       const branch =
         QG_BRANCHES.find((b) => b.id === branchId) ?? QG_BRANCHES[0];
       const pos = getPositionAtPly(branch.canonicalMoves, plyCount);
@@ -454,6 +521,7 @@ export function App() {
 
   const handleStartWeakSpotDrill = useCallback((weakIds: string[]) => {
     setTargetedWeakIds(weakIds);
+    setTrainSubTab('fsrs');
     setTrainSessionKey((k) => k + 1);
     setViewMode('train');
   }, []);
@@ -476,13 +544,16 @@ export function App() {
     (!QG_NODES[currentNodeId]?.opponentReplies ||
       QG_NODES[currentNodeId]?.opponentReplies?.length === 0);
 
+  const activeMiddlegamePlan = MIDDLEGAME_PLANS[activeBranch.id] ?? null;
+
   const dests = useMemo(() => {
     if (
       inspectedPly !== null ||
       isBusy ||
       isLineComplete ||
       feedback.kind === 'refutation' ||
-      feedback.kind === 'correct'
+      feedback.kind === 'correct' ||
+      feedback.kind === 'checking'
     ) {
       return new Map<cg.Key, cg.Key[]>();
     }
@@ -505,6 +576,20 @@ export function App() {
     }
 
     const shapes: DrawShape[] = [];
+    if (isLineComplete && inspectedPly === null && activeMiddlegamePlan) {
+      for (const a of activeMiddlegamePlan.planArrows) {
+        shapes.push({
+          orig: a.orig as cg.Key,
+          dest: a.dest as cg.Key,
+          brush: a.brush,
+        });
+      }
+      for (const h of activeMiddlegamePlan.planHighlights) {
+        shapes.push({ orig: h.square as cg.Key, brush: h.brush });
+      }
+      return shapes;
+    }
+
     const showNodeVisuals =
       mode === 'learn' ||
       feedback.kind === 'correct' ||
@@ -555,22 +640,28 @@ export function App() {
     refutationArrow,
     mode,
     isLineComplete,
+    activeMiddlegamePlan,
     hintLevel,
     currentNode,
   ]);
 
   const handleMove = useCallback(
     (orig: cg.Key, dest: cg.Key) => {
-      if (inspectedPly !== null || isBusy || feedback.kind === 'refutation') {
+      if (
+        inspectedPly !== null ||
+        isBusy ||
+        feedback.kind === 'refutation' ||
+        feedback.kind === 'checking'
+      ) {
         return;
       }
       const node = QG_NODES[currentNodeId];
       if (!node || node.turn !== 'w' || !node.expectedMove) return;
 
       const evaluation = evaluateWhiteMove(node, boardFen, orig, dest);
-
       if (evaluation.kind === 'illegal') return;
 
+      // Step A: Matches expectedMove
       if (evaluation.kind === 'expected') {
         const latencyMs = Math.max(0, Date.now() - decisionShownAtRef.current);
         const nextProg = recordExploreOutcome(
@@ -580,6 +671,9 @@ export function App() {
           latencyMs
         );
         updateProgressWithSync(nextProg);
+        updateProfileWithSync(
+          recordProfileActivity(profileRef.current, { reviews: 1, correct: 1 })
+        );
 
         const newPlyCount = playedPlyCount + 1;
         setBoardFen(evaluation.nextFen);
@@ -628,6 +722,7 @@ export function App() {
         return;
       }
 
+      // Step B: Curated commonMistake
       if (evaluation.kind === 'mistake') {
         const latencyMs = Math.max(0, Date.now() - decisionShownAtRef.current);
         const nextProg = recordExploreOutcome(
@@ -671,19 +766,77 @@ export function App() {
         return;
       }
 
-      const prevFen = boardFen;
-      const prevLastMove = lastMove;
+      // Step C: Live Stockfish Diagnostics
+      const token = ++exploreCheckTokenRef.current;
+      const preFen = boardFen;
+      const preLastMove = lastMove;
+      const preNodeId = currentNodeId;
+      const prePlyCount = playedPlyCount;
+
       setIsBusy(true);
       setBoardFen(evaluation.afterMoveFen);
       setLastMove([orig, dest]);
-      setFeedback({ kind: 'other', playedSan: evaluation.san });
-      playMoveSound('error', mutedRef.current);
+      setFeedback({ kind: 'checking', playedSan: evaluation.san });
 
-      schedule(() => {
-        setBoardFen(prevFen);
-        setLastMove(prevLastMove);
-        setIsBusy(false);
-      }, 360);
+      void diagnoseUnexpectedMove(
+        preFen,
+        evaluation.afterMoveFen,
+        node.expectedMove?.san
+      ).then((diag) => {
+        if (exploreCheckTokenRef.current !== token) return;
+
+        if (diag.kind === 'alternative') {
+          setFeedback({ kind: 'alternative', playedSan: evaluation.san });
+          schedule(() => {
+            if (exploreCheckTokenRef.current !== token) return;
+            setBoardFen(preFen);
+            setLastMove(preLastMove);
+            setIsBusy(false);
+          }, 420);
+          return;
+        }
+
+        // Real blunder -> record FSRS mistake + animate live Stockfish refutation
+        const latencyMs = Math.max(0, Date.now() - decisionShownAtRef.current);
+        const nextProg = recordExploreOutcome(
+          progressRef.current,
+          node.id,
+          'mistake',
+          latencyMs
+        );
+        updateProgressWithSync(nextProg);
+
+        rewindSnapshotRef.current = {
+          fen: preFen,
+          nodeId: preNodeId,
+          lastMove: preLastMove,
+          plyCount: prePlyCount,
+        };
+
+        const dropText = (diag.evalDropCp / 100).toFixed(1);
+        const refSan = diag.refutationSan ?? 'ответ движка';
+
+        schedule(() => {
+          if (exploreCheckTokenRef.current !== token) return;
+          if (diag.afterRefutationFen && diag.refutationOrig && diag.refutationDest) {
+            setBoardFen(diag.afterRefutationFen);
+            setLastMove([diag.refutationOrig, diag.refutationDest]);
+            setRefutationArrow({
+              orig: diag.refutationOrig,
+              dest: diag.refutationDest,
+              brush: 'red',
+            });
+          }
+          playMoveSound('error', mutedRef.current);
+          setFeedback({
+            kind: 'refutation',
+            playedSan: evaluation.san,
+            refutationSan: refSan,
+            reason: `Опровержение движка: ${refSan} · Оценка упала на -${dropText}`,
+          });
+          setIsBusy(false);
+        }, 350);
+      });
     },
     [
       inspectedPly,
@@ -696,6 +849,7 @@ export function App() {
       activeBranch.canonicalMoves,
       schedule,
       updateProgressWithSync,
+      updateProfileWithSync,
     ]
   );
 
@@ -703,6 +857,7 @@ export function App() {
     const snap = rewindSnapshotRef.current;
     if (!snap) return;
     clearTimers();
+    exploreCheckTokenRef.current += 1;
     setBoardFen(snap.fen);
     setCurrentNodeId(snap.nodeId);
     setLastMove(snap.lastMove);
@@ -779,6 +934,13 @@ export function App() {
       setSyncStatus('synced');
       lastPullMsRef.current = Date.now();
       setTrainSessionKey((k) => k + 1);
+
+      void apiPullProfile(res.session.token, profileRef.current).then(
+        (mergedProf) => {
+          profileRef.current = mergedProf;
+          setProfile(mergedProf);
+        }
+      );
     },
     []
   );
@@ -789,19 +951,83 @@ export function App() {
       window.clearTimeout(pushDebounceTimerRef.current);
       pushDebounceTimerRef.current = null;
     }
+    if (profileDebounceTimerRef.current !== null) {
+      window.clearTimeout(profileDebounceTimerRef.current);
+      profileDebounceTimerRef.current = null;
+    }
     if (sess) {
-      await flushCloudPush();
+      await Promise.all([flushCloudPush(), flushProfilePush()]);
       await apiLogout(sess.token);
     }
     const cleared = clearProgress();
+    const clearedProf = clearProfile();
     progressRef.current = cleared;
+    profileRef.current = clearedProf;
     setProgress(cleared);
+    setProfile(clearedProf);
     setAuthSession(null);
     setSyncStatus('guest');
     setLastSyncedAt(null);
     setAccountMenuOpen(false);
     setTrainSessionKey((k) => k + 1);
-  }, [flushCloudPush]);
+  }, [flushCloudPush, flushProfilePush]);
+
+  const handleSaveNote = useCallback(
+    (nodeId: string, text: string) => {
+      updateProfileWithSync(setMnemonicNote(profileRef.current, nodeId, text));
+    },
+    [updateProfileWithSync]
+  );
+
+  const handleRecordTrainingActivity = useCallback(
+    (delta: { reviews?: number; correct?: number }) => {
+      updateProfileWithSync(recordProfileActivity(profileRef.current, delta));
+    },
+    [updateProfileWithSync]
+  );
+
+  const handleUpdateBlitzBest = useCallback(
+    (score: number) => {
+      updateProfileWithSync(updateBlitzBest(profileRef.current, score), true);
+    },
+    [updateProfileWithSync]
+  );
+
+  const handleRecordBlitzRun = useCallback(
+    (stats: { reviews: number; correct: number }) => {
+      updateProfileWithSync(
+        recordProfileActivity(profileRef.current, {
+          reviews: stats.reviews,
+          correct: stats.correct,
+          blitzRuns: 1,
+        }),
+        true
+      );
+    },
+    [updateProfileWithSync]
+  );
+
+  const handleRecordSparringGame = useCallback(() => {
+    updateProfileWithSync(
+      recordProfileActivity(profileRef.current, { sparringGames: 1 })
+    );
+  }, [updateProfileWithSync]);
+
+  const handleSaveLinkedAccount = useCallback(
+    (platform: ExternalPlatform, username: string) => {
+      updateProfileWithSync(
+        setLinkedAccount(profileRef.current, platform, username)
+      );
+    },
+    [updateProfileWithSync]
+  );
+
+  const handleChangeDailyGoal = useCallback(
+    (goal: number) => {
+      updateProfileWithSync(setDailyGoal(profileRef.current, goal));
+    },
+    [updateProfileWithSync]
+  );
 
   return (
     <div className="min-h-screen bg-[#090d16] text-slate-100">
@@ -916,7 +1142,6 @@ export function App() {
                 )}
               </button>
 
-              {/* Меню «Данные» */}
               <div ref={dataMenuRef} className="relative">
                 <button
                   type="button"
@@ -970,7 +1195,6 @@ export function App() {
                 />
               </div>
 
-              {/* Аккаунт и облачная синхронизация */}
               {!authSession ? (
                 <button
                   type="button"
@@ -1050,24 +1274,72 @@ export function App() {
       {/* Рабочая область */}
       <main className="mx-auto max-w-7xl px-4 py-5 sm:py-6 lg:py-8">
         {viewMode === 'train' ? (
-          <SmartTrainingView
-            key={trainSessionKey}
-            progress={progress}
-            onProgressChange={(next) => updateProgressWithSync(next)}
-            muted={muted}
-            targetedWeakIds={targetedWeakIds}
-            onClearTargetedWeak={() => setTargetedWeakIds(null)}
-          />
+          <div className="flex flex-col gap-5">
+            {/* Подвкладки внутри «Тренировка» */}
+            <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-800/90 bg-slate-900/75 p-1.5 sm:w-fit">
+              <button
+                type="button"
+                onClick={() => setTrainSubTab('fsrs')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  trainSubTab === 'fsrs'
+                    ? 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/40'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Brain className="h-3.5 w-3.5" />
+                Умная FSRS
+              </button>
+              <button
+                type="button"
+                onClick={() => setTrainSubTab('blitz')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  trainSubTab === 'blitz'
+                    ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-500/40'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Zap className="h-3.5 w-3.5" />
+                Блиц-интуиция (60с)
+              </button>
+            </div>
+
+            {trainSubTab === 'fsrs' ? (
+              <SmartTrainingView
+                key={trainSessionKey}
+                progress={progress}
+                onProgressChange={(next) => updateProgressWithSync(next)}
+                profile={profile}
+                onSaveNote={handleSaveNote}
+                onRecordActivity={handleRecordTrainingActivity}
+                muted={muted}
+                targetedWeakIds={targetedWeakIds}
+                onClearTargetedWeak={() => setTargetedWeakIds(null)}
+              />
+            ) : (
+              <BlitzDrillView
+                progress={progress}
+                onProgressChange={(next) => updateProgressWithSync(next)}
+                profile={profile}
+                onUpdateBlitzBest={handleUpdateBlitzBest}
+                onRecordBlitzRun={handleRecordBlitzRun}
+                muted={muted}
+              />
+            )}
+          </div>
         ) : viewMode === 'sparring' ? (
           <SparringView
             progress={progress}
             onProgressChange={(next) => updateProgressWithSync(next)}
+            onGameReviewed={handleRecordSparringGame}
             muted={muted}
           />
         ) : viewMode === 'map' ? (
           <MasteryMapView
             progress={progress}
             onProgressChange={(next) => updateProgressWithSync(next)}
+            profile={profile}
+            onSaveLinkedAccount={handleSaveLinkedAccount}
+            onChangeDailyGoal={handleChangeDailyGoal}
             onJumpToBranchPly={handleJumpToBranchPly}
             onStartWeakSpotDrill={handleStartWeakSpotDrill}
           />
@@ -1118,6 +1390,9 @@ export function App() {
               isBusy={isBusy}
               isLineComplete={isLineComplete}
               progress={progress}
+              profile={profile}
+              onSaveNote={handleSaveNote}
+              middlegamePlan={activeMiddlegamePlan}
               branchDecisionIds={BRANCH_DECISION_IDS}
               statsSource={QG_STATS_META.source}
               onHint={handleHint}

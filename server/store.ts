@@ -1,6 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { ProgressMap } from './merge.js';
+import type { ProgressMap, UserProfile } from './merge.js';
 
 export interface StoredUser {
   id: string;
@@ -29,6 +29,7 @@ export interface DatabaseSchema {
   users: Record<string, StoredUser>;
   sessions: Record<string, StoredSession>;
   progress: Record<string, StoredUserProgress>;
+  profiles: Record<string, UserProfile>;
 }
 
 const SESSION_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
@@ -38,6 +39,7 @@ function createEmptyDb(): DatabaseSchema {
     users: {},
     sessions: {},
     progress: {},
+    profiles: {},
   };
 }
 
@@ -66,6 +68,7 @@ export class AtomicFileStore {
         users: parsed.users ?? {},
         sessions: parsed.sessions ?? {},
         progress: parsed.progress ?? {},
+        profiles: parsed.profiles ?? {},
       };
     } catch {
       this.cache = createEmptyDb();

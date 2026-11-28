@@ -4,30 +4,36 @@ import {
   ArrowRight,
   BookOpen,
   CheckCircle2,
+  Compass,
   Eye,
   HelpCircle,
   Lightbulb,
+  Loader2,
   RotateCcw,
   Sparkles,
   Target,
 } from 'lucide-react';
+import { MnemonicNoteBox } from './MnemonicNoteBox';
 import type {
+  MiddlegamePlan,
   OpeningBranch,
   OpeningNode,
   ProgressMap,
   StudyMode,
+  UserProfile,
 } from '../types/opening';
 
 export type BoardFeedback =
   | { kind: 'idle' }
   | { kind: 'correct'; san: string }
+  | { kind: 'checking'; playedSan: string }
+  | { kind: 'alternative'; playedSan: string }
   | {
       kind: 'refutation';
       playedSan: string;
       refutationSan: string;
       reason: string;
-    }
-  | { kind: 'other'; playedSan: string };
+    };
 
 export interface ConceptPanelProps {
   branches: OpeningBranch[];
@@ -44,6 +50,9 @@ export interface ConceptPanelProps {
   isBusy: boolean;
   isLineComplete: boolean;
   progress: ProgressMap;
+  profile: UserProfile;
+  onSaveNote: (nodeId: string, text: string) => void;
+  middlegamePlan: MiddlegamePlan | null;
   branchDecisionIds: Record<string, string[]>;
   statsSource: string;
   onHint: () => void;
@@ -93,6 +102,9 @@ export function ConceptPanel({
   isBusy,
   isLineComplete,
   progress,
+  profile,
+  onSaveNote,
+  middlegamePlan,
   branchDecisionIds,
   statsSource,
   onHint,
@@ -100,6 +112,10 @@ export function ConceptPanel({
   onTryAgain,
 }: ConceptPanelProps) {
   const [groupFilter, setGroupFilter] = useState<'All' | OpeningBranch['replyGroup']>('All');
+  const [quizOpenBranchId, setQuizOpenBranchId] = useState<string | null>(null);
+  const [quizAnswerByBranch, setQuizAnswerByBranch] = useState<
+    Record<string, number>
+  >({});
 
   const movePairs = groupMovesIntoPairs(activeBranch.canonicalMoves);
   const isInspecting = inspectedPly !== null;
@@ -116,6 +132,7 @@ export function ConceptPanel({
     !isLineComplete &&
     feedback.kind !== 'refutation' &&
     feedback.kind !== 'correct' &&
+    feedback.kind !== 'checking' &&
     Boolean(currentNode.expectedMove) &&
     hintLevel < 2;
 
@@ -123,6 +140,9 @@ export function ConceptPanel({
     groupFilter === 'All'
       ? branches
       : branches.filter((b) => b.replyGroup === groupFilter);
+
+  const quizOpen = quizOpenBranchId === activeBranch.id;
+  const selectedQuizIdx = quizAnswerByBranch[activeBranch.id];
 
   return (
     <div className="flex flex-col gap-4">
@@ -259,6 +279,11 @@ export function ConceptPanel({
               Вернуться к активному ходу
               <ArrowRight className="h-3 w-3" />
             </button>
+          ) : feedback.kind === 'checking' ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-2.5 py-0.5 text-xs font-semibold text-sky-300 ring-1 ring-sky-500/30">
+              <Loader2 className="h-3 w-3 animate-spin" />
+              Анализ хода...
+            </span>
           ) : feedback.kind === 'refutation' ? (
             <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-2.5 py-0.5 text-xs font-semibold text-rose-300 ring-1 ring-rose-500/30">
               <AlertTriangle className="h-3.5 w-3.5" />
@@ -281,15 +306,36 @@ export function ConceptPanel({
           )}
         </div>
 
-        {/* Оповещение об опровержении */}
+        {/* Оценка движком */}
+        {!isInspecting && feedback.kind === 'checking' && (
+          <div className="mb-4 inline-flex items-center gap-2 rounded-lg border border-sky-500/35 bg-sky-950/35 px-3.5 py-2 text-xs font-medium text-sky-200">
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-400" />
+            Движок проверяет ваш ход ({feedback.playedSan})...
+          </div>
+        )}
+
+        {/* Играбельная альтернатива */}
+        {!isInspecting && feedback.kind === 'alternative' && (
+          <div className="mb-4 rounded-lg border border-sky-500/40 bg-sky-950/35 px-4 py-3 text-sm text-sky-100">
+            <div className="font-semibold text-sky-300">
+              Играбельная альтернатива! ({feedback.playedSan})
+            </div>
+            <p className="mt-1 text-xs leading-relaxed text-sky-100/90">
+              Ваш ход объективно хорош, но в нашем репертуаре мы играем
+              точнее. Попробуйте найти ход по плану — без штрафа.
+            </p>
+          </div>
+        )}
+
+        {/* Опровержение */}
         {!isInspecting && feedback.kind === 'refutation' && (
           <div className="mb-4 rounded-lg border border-rose-500/40 bg-rose-950/40 p-4">
             <div className="flex items-start gap-3">
               <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-400" />
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-rose-200">
-                  Зевок: <span className="font-mono">{feedback.playedSan}</span>{' '}
-                  <span className="text-rose-400">→</span> Наказание:{' '}
+                  Ошибка: <span className="font-mono">{feedback.playedSan}</span>{' '}
+                  <span className="text-rose-400">→</span> Ответ:{' '}
                   <span className="font-mono">{feedback.refutationSan}</span>
                 </p>
                 <p className="mt-1.5 text-sm leading-relaxed text-rose-100/90">
@@ -308,16 +354,7 @@ export function ConceptPanel({
           </div>
         )}
 
-        {/* Предупреждение о неточном легальном ходе */}
-        {!isInspecting && feedback.kind === 'other' && (
-          <div className="mb-4 rounded-lg border border-amber-500/35 bg-amber-950/35 px-3.5 py-2.5 text-sm text-amber-200">
-            Ход <span className="font-mono font-semibold">{feedback.playedSan}</span>{' '}
-            возможен по правилам, но не соответствует главному плану в этой позиции.
-            Поищите более точное продолжение или возьмите подсказку.
-          </div>
-        )}
-
-        {/* Заголовок и объяснение идеи */}
+        {/* Заголовок, объяснение идеи и личная заметка */}
         {showConceptDetails ? (
           <div>
             <h2 className="text-base font-semibold tracking-tight text-slate-100">
@@ -326,6 +363,16 @@ export function ConceptPanel({
             <p className="mt-1.5 text-sm leading-relaxed text-slate-300">
               {currentNode.explanation ?? activeBranch.description}
             </p>
+
+            {currentNode.turn === 'w' && currentNode.expectedMove && (
+              <MnemonicNoteBox
+                key={currentNode.id}
+                nodeId={currentNode.id}
+                initialText={profile.notes[currentNode.id]?.text ?? ''}
+                onSave={onSaveNote}
+              />
+            )}
+
             {currentNode.expectedMove && !isLineComplete && (
               <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-400">
                 <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono font-semibold text-emerald-300">
@@ -358,6 +405,97 @@ export function ConceptPanel({
           </div>
         )}
       </section>
+
+      {/* План на миттельшпиль после 10-го хода */}
+      {isLineComplete && !isInspecting && middlegamePlan && (
+        <section className="rounded-xl border border-emerald-500/30 bg-slate-900/80 p-5 shadow-lg shadow-black/20">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Compass className="h-4 w-4 text-emerald-400" />
+              <h3 className="text-sm font-bold text-slate-100">
+                План в миттельшпиле: {middlegamePlan.structureName}
+              </h3>
+            </div>
+            <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
+              Ключевой прорыв: {middlegamePlan.keyBreak}
+            </span>
+          </div>
+
+          <ul className="mt-3 space-y-1.5 text-xs leading-relaxed text-slate-300">
+            {middlegamePlan.whitePlan.map((point, idx) => (
+              <li key={idx} className="flex items-start gap-2">
+                <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
+                <span>{point}</span>
+              </li>
+            ))}
+          </ul>
+
+          <p className="mt-3 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs text-slate-400">
+            <strong className="text-slate-300">Контригра чёрных:</strong>{' '}
+            {middlegamePlan.blackCounterplay}
+          </p>
+
+          <div className="mt-3">
+            {!quizOpen ? (
+              <button
+                type="button"
+                onClick={() => setQuizOpenBranchId(activeBranch.id)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/20 px-3.5 py-2 text-xs font-semibold text-emerald-300 ring-1 ring-emerald-500/40 transition hover:bg-emerald-500/30"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                Проверить понимание плана
+              </button>
+            ) : (
+              <div className="rounded-lg border border-slate-800 bg-slate-950/80 p-3.5">
+                <p className="text-xs font-semibold text-slate-100">
+                  {middlegamePlan.planQuiz.question}
+                </p>
+                <div className="mt-2.5 space-y-1.5">
+                  {middlegamePlan.planQuiz.options.map((opt, idx) => {
+                    const isPicked = selectedQuizIdx === idx;
+                    const isCorrect = idx === middlegamePlan.planQuiz.correctIndex;
+                    const answered = selectedQuizIdx !== undefined;
+
+                    return (
+                      <div key={idx}>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setQuizAnswerByBranch((prev) => ({
+                              ...prev,
+                              [activeBranch.id]: idx,
+                            }))
+                          }
+                          className={`w-full rounded-lg border px-3 py-2 text-left text-xs transition ${
+                            !answered
+                              ? 'border-slate-800 bg-slate-900 text-slate-200 hover:border-amber-500/50'
+                              : isCorrect
+                                ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200'
+                                : isPicked
+                                  ? 'border-rose-500/50 bg-rose-500/15 text-rose-200'
+                                  : 'border-slate-800/70 bg-slate-900/50 text-slate-400'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                        {isPicked && (
+                          <p
+                            className={`mt-1 px-1 text-[11px] leading-relaxed ${
+                              isCorrect ? 'text-emerald-300' : 'text-rose-300'
+                            }`}
+                          >
+                            {opt.explanation}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* Интерактивная лента ходов */}
       <section className="rounded-xl border border-slate-800/90 bg-slate-900/75 p-4 shadow-lg shadow-black/20">

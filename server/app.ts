@@ -3,10 +3,19 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import express, { type Express } from 'express';
 import {
+  createEmptyProfile,
   isValidProgressRecord,
+  isValidUserProfile,
+  mergeServerProfiles,
   mergeServerProgressMaps,
   type ProgressMap,
+  type UserProfile,
 } from './merge.js';
+import {
+  ExternalGamesError,
+  fetchExternalQueenGambitGames,
+  type ExternalPlatform,
+} from './externalGames.js';
 import {
   createAuthMiddleware,
   createRateLimiter,
@@ -249,6 +258,61 @@ export function createApp(options: CreateAppOptions = {}): {
       revision: saved.revision,
       payload: saved.payload,
     });
+  });
+
+  app.get('/api/profile', requireAuth, async (req: AuthedRequest, res) => {
+    const db = await store.read();
+    const profile = db.profiles[req.authUser!.id] ?? null;
+    res.json({ profile });
+  });
+
+  app.put('/api/profile', requireAuth, async (req: AuthedRequest, res) => {
+    const body = req.body as { profile?: unknown } | undefined;
+    if (!body || !isValidUserProfile(body.profile)) {
+      res.status(400).json({ error: 'Некорректные данные профиля.' });
+      return;
+    }
+
+    const incoming = body.profile as UserProfile;
+    const userId = req.authUser!.id;
+
+    const saved = await store.mutate((db) => {
+      const existing = db.profiles[userId];
+      const merged = mergeServerProfiles(
+        incoming,
+        existing ?? createEmptyProfile()
+      );
+      db.profiles[userId] = merged;
+      return merged;
+    });
+
+    res.json({ profile: saved });
+  });
+
+  app.get('/api/external/games', authRateLimiter, async (req, res) => {
+    const platformRaw = String(req.query.platform ?? '').toLowerCase();
+    const username = String(req.query.username ?? '');
+    const limit = Number(req.query.limit ?? 60) || 60;
+
+    if (platformRaw !== 'lichess' && platformRaw !== 'chesscom') {
+      res.status(400).json({ error: 'Укажите платформу: lichess или chesscom.' });
+      return;
+    }
+
+    try {
+      const result = await fetchExternalQueenGambitGames(
+        platformRaw as ExternalPlatform,
+        username,
+        limit
+      );
+      res.json(result);
+    } catch (err) {
+      if (err instanceof ExternalGamesError) {
+        res.status(err.status).json({ error: err.message });
+        return;
+      }
+      res.status(500).json({ error: 'Не удалось загрузить партии.' });
+    }
   });
 
   if (existsSync(distDir)) {

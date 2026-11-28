@@ -110,3 +110,61 @@ export interface ColdStartContext {
   blackMoveTo: string;
   targetFen: string;
 }
+
+export interface MnemonicNote {
+  text: string;
+  updatedAt: string;
+}
+
+export interface DailyActivity {
+  reviews: number;
+  correct: number;
+  sparringGames: number;
+  blitzRuns: number;
+}
+
+export interface UserProfile {
+  updatedAt: string;
+  notes: Record<string, MnemonicNote>;
+  dailyStats: Record<string, DailyActivity>;
+  blitzBestScore: number;
+  dailyGoal: number;
+  linkedAccounts: {
+    lichess?: string;
+    chesscom?: string;
+  };
+}
+
+export type ExternalPlatform = 'lichess' | 'chesscom';
+
+export interface ExternalGame {
+  id: string;
+  platform: ExternalPlatform;
+  url: string;
+  date: string;
+  opponent: string;
+  opponentRating: number | null;
+  timeClass: string;
+  result: 'win' | 'draw' | 'loss';
+  movesSan: string[];
+}
+
+export interface MiddlegameQuizOption {
+  label: string;
+  explanation: string;
+}
+
+export interface MiddlegamePlan {
+  branchId: string;
+  structureName: string;
+  keyBreak: string;
+  whitePlan: string[];
+  blackCounterplay: string;
+  planArrows: BoardArrow[];
+  planHighlights: BoardHighlight[];
+  planQuiz: {
+    question: string;
+    options: MiddlegameQuizOption[];
+    correctIndex: number;
+  };
+}

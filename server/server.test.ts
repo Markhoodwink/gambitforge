@@ -1,10 +1,11 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Rating } from 'ts-fsrs';
 import { createApp } from './app.js';
+import { createEmptyProfile } from './merge.js';
 import { gradeNodeWithFsrs } from '../src/engine/progressStore.js';
 
 describe('Express auth & progress sync API', () => {
@@ -160,5 +161,106 @@ describe('Express auth & progress sync API', () => {
       body: JSON.stringify({ username: 'Bob', password: 'secretpassword' }),
     });
     expect(overLimit.status).toBe(403);
+  });
+
+  it('merges /api/profile cleanly and loads legacy db.json lacking profiles field', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'gambitforge-legacy-'));
+    tempDirs.push(dir);
+    const dataPath = path.join(dir, 'db.json');
+
+    // Simulate Sprint 5 db.json with no "profiles" key
+    await writeFile(
+      dataPath,
+      JSON.stringify({
+        users: {},
+        sessions: {},
+        progress: {},
+      }),
+      'utf8'
+    );
+
+    const { app } = createApp({
+      dataPath,
+      maxUsers: 5,
+      distDir: path.join(dir, 'no-dist'),
+      rateLimitMax: 100,
+    });
+
+    const server = await new Promise<import('node:http').Server>((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+    servers.push(server);
+    const port = (server.address() as AddressInfo).port;
+    const baseUrl = `http://127.0.0.1:${port}`;
+
+    const regRes = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'LegacyUser', password: 'password123' }),
+    });
+    expect(regRes.status).toBe(201);
+    const { token } = (await regRes.json()) as { token: string };
+
+    // Initial GET /api/profile should return null cleanly
+    const get1 = await fetch(`${baseUrl}/api/profile`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(get1.status).toBe(200);
+    expect(await get1.json()).toEqual({ profile: null });
+
+    // First PUT profile from PC
+    const profA = {
+      ...createEmptyProfile(),
+      updatedAt: '2026-11-28T10:00:00.000Z',
+      blitzBestScore: 140,
+      notes: {
+        node1: { text: 'Старая заметка', updatedAt: '2026-11-28T10:00:00.000Z' },
+      },
+      dailyStats: {
+        '2026-11-28': { reviews: 8, correct: 7, sparringGames: 1, blitzRuns: 0 },
+      },
+    };
+    const put1 = await fetch(`${baseUrl}/api/profile`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ profile: profA }),
+    });
+    expect(put1.status).toBe(200);
+
+    // Second PUT profile from phone with higher blitzBest, newer note, and higher dailyStats
+    const profB = {
+      ...createEmptyProfile(),
+      updatedAt: '2026-11-28T12:00:00.000Z',
+      blitzBestScore: 210,
+      notes: {
+        node1: { text: 'Новая заметка', updatedAt: '2026-11-28T12:00:00.000Z' },
+        node2: { text: 'Слон на e7!', updatedAt: '2026-11-28T12:00:00.000Z' },
+      },
+      dailyStats: {
+        '2026-11-28': { reviews: 12, correct: 10, sparringGames: 0, blitzRuns: 2 },
+      },
+    };
+    const put2 = await fetch(`${baseUrl}/api/profile`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ profile: profB }),
+    });
+    expect(put2.status).toBe(200);
+    const mergedBody = (await put2.json()) as { profile: typeof profB };
+    expect(mergedBody.profile.blitzBestScore).toBe(210);
+    expect(mergedBody.profile.notes.node1?.text).toBe('Новая заметка');
+    expect(mergedBody.profile.notes.node2?.text).toBe('Слон на e7!');
+    expect(mergedBody.profile.dailyStats['2026-11-28']).toEqual({
+      reviews: 12,
+      correct: 10,
+      sparringGames: 1,
+      blitzRuns: 2,
+    });
   });
 });

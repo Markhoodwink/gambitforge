@@ -11,13 +11,16 @@ import {
   Clock,
   Eye,
   EyeOff,
+  Flame,
   HelpCircle,
   Lightbulb,
+  Loader2,
   RefreshCw,
   RotateCcw,
   Sparkles,
 } from 'lucide-react';
 import { ChessBoard } from './ChessBoard';
+import { MnemonicNoteBox } from './MnemonicNoteBox';
 import {
   QG_ALL_DECISION_IDS,
   QG_BRANCHES,
@@ -30,7 +33,9 @@ import {
   formatRatingBadgeRussian,
   playMoveSound,
 } from '../engine/cognitiveEngine';
+import { diagnoseUnexpectedMove } from '../engine/moveDiagnostics';
 import { evaluateWhiteMove, getLegalDests } from '../engine/openingGraph';
+import { computeStreakStats } from '../engine/profileStore';
 import {
   getMasteryStats,
   gradeNodeWithFsrs,
@@ -43,11 +48,14 @@ import {
   submitSessionCardOutcome,
   type SessionState,
 } from '../engine/sessionQueue';
-import type { ProgressMap } from '../types/opening';
+import type { ProgressMap, UserProfile } from '../types/opening';
 
 export interface SmartTrainingViewProps {
   progress: ProgressMap;
   onProgressChange: (next: ProgressMap) => void;
+  profile: UserProfile;
+  onSaveNote: (nodeId: string, text: string) => void;
+  onRecordActivity: (delta: { reviews?: number; correct?: number }) => void;
   muted: boolean;
   targetedWeakIds?: string[] | null;
   onClearTargetedWeak?: () => void;
@@ -56,13 +64,14 @@ export interface SmartTrainingViewProps {
 type CardUiState =
   | { kind: 'animating-entry' }
   | { kind: 'awaiting-move' }
+  | { kind: 'checking'; playedSan: string }
+  | { kind: 'alternative'; playedSan: string }
   | {
       kind: 'refutation';
       playedSan: string;
       refutationSan: string;
       reason: string;
     }
-  | { kind: 'other'; playedSan: string }
   | { kind: 'solved'; badgeText: string; isTeachStep: boolean };
 
 function getCheckColor(fen: string): cg.Color | false {
@@ -74,6 +83,9 @@ function getCheckColor(fen: string): cg.Color | false {
 export function SmartTrainingView({
   progress,
   onProgressChange,
+  profile,
+  onSaveNote,
+  onRecordActivity,
   muted,
   targetedWeakIds,
   onClearTargetedWeak,
@@ -121,6 +133,7 @@ export function SmartTrainingView({
   const timerStartRef = useRef<number>(0);
   const timersRef = useRef<number[]>([]);
   const mutedRef = useRef<boolean>(muted);
+  const checkTokenRef = useRef<number>(0);
 
   useEffect(() => {
     mutedRef.current = muted;
@@ -141,6 +154,7 @@ export function SmartTrainingView({
   const preparePreBlackState = useCallback(
     (nodeId: string | undefined) => {
       clearTimers();
+      checkTokenRef.current += 1;
       if (!nodeId) return;
       const ctx = QG_COLD_START_MAP[nodeId];
       if (!ctx) return;
@@ -166,7 +180,6 @@ export function SmartTrainingView({
     ? QG_COLD_START_MAP[currentCard.nodeId]
     : undefined;
 
-  // Trigger 250ms Black move animation whenever the active card changes
   const activeCardKey = currentCard
     ? `${currentCard.nodeId}:${currentCard.phase}:${session.completedCards}:${session.totalAttempts}`
     : 'done';
@@ -188,9 +201,8 @@ export function SmartTrainingView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeCardKey]);
 
-  // Live latency ticker while awaiting user move
   useEffect(() => {
-    if (cardState.kind !== 'awaiting-move' && cardState.kind !== 'other') {
+    if (cardState.kind !== 'awaiting-move' && cardState.kind !== 'alternative') {
       return;
     }
     const id = window.setInterval(() => {
@@ -224,10 +236,13 @@ export function SmartTrainingView({
     preparePreBlackState,
   ]);
 
-  // Keyboard shortcut: Enter or Space to advance after solving
   useEffect(() => {
     if (cardState.kind !== 'solved') return;
     const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
+        return;
+      }
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         handleAdvanceNext();
@@ -255,7 +270,7 @@ export function SmartTrainingView({
       if (!currentCard || !currentNode || !currentColdCtx) return;
       if (
         cardState.kind !== 'awaiting-move' &&
-        cardState.kind !== 'other'
+        cardState.kind !== 'alternative'
       ) {
         return;
       }
@@ -263,6 +278,7 @@ export function SmartTrainingView({
       const evaluation = evaluateWhiteMove(currentNode, boardFen, orig, dest);
       if (evaluation.kind === 'illegal') return;
 
+      // Step A: Matches expectedMove
       if (evaluation.kind === 'expected') {
         const latencyMs =
           timerStartRef.current > 0
@@ -276,6 +292,7 @@ export function SmartTrainingView({
         const isTeachStep = currentCard.phase === 'teach';
 
         if (isTeachStep) {
+          onRecordActivity({ reviews: 1, correct: 1 });
           setCardState({
             kind: 'solved',
             isTeachStep: true,
@@ -298,6 +315,10 @@ export function SmartTrainingView({
           latencyMs
         );
         onProgressChange(graded.nextProgress);
+        onRecordActivity({
+          reviews: 1,
+          correct: !hadMistakeInCard && !usedHintInCard ? 1 : 0,
+        });
 
         setCardState({
           kind: 'solved',
@@ -311,6 +332,7 @@ export function SmartTrainingView({
         return;
       }
 
+      // Step B: Curated commonMistake
       if (evaluation.kind === 'mistake') {
         setHadMistakeInCard(true);
         setBoardFen(evaluation.afterMistakeFen);
@@ -337,22 +359,61 @@ export function SmartTrainingView({
         return;
       }
 
-      // Other legal move
-      setHadMistakeInCard(true);
-      const prevFen = currentColdCtx.targetFen;
-      const prevLast: [cg.Key, cg.Key] = [
+      // Step C: Live Stockfish Diagnostics
+      const token = ++checkTokenRef.current;
+      const preFen = currentColdCtx.targetFen;
+      const preLast: [cg.Key, cg.Key] = [
         currentColdCtx.blackMoveFrom as cg.Key,
         currentColdCtx.blackMoveTo as cg.Key,
       ];
+
       setBoardFen(evaluation.afterMoveFen);
       setLastMove([orig, dest]);
-      setCardState({ kind: 'other', playedSan: evaluation.san });
-      playMoveSound('error', mutedRef.current);
+      setCardState({ kind: 'checking', playedSan: evaluation.san });
 
-      schedule(() => {
-        setBoardFen(prevFen);
-        setLastMove(prevLast);
-      }, 360);
+      void diagnoseUnexpectedMove(
+        preFen,
+        evaluation.afterMoveFen,
+        currentNode.expectedMove?.san
+      ).then((diag) => {
+        if (checkTokenRef.current !== token) return;
+
+        if (diag.kind === 'alternative') {
+          // Playable Alternative: zero penalty, smooth 1-ply rewind
+          setCardState({ kind: 'alternative', playedSan: evaluation.san });
+          schedule(() => {
+            if (checkTokenRef.current !== token) return;
+            setBoardFen(preFen);
+            setLastMove(preLast);
+          }, 420);
+          return;
+        }
+
+        // Real Mistake: FSRS Again + live Stockfish refutation playback
+        setHadMistakeInCard(true);
+        const dropText = (diag.evalDropCp / 100).toFixed(1);
+        const refSan = diag.refutationSan ?? 'ответ движка';
+
+        schedule(() => {
+          if (checkTokenRef.current !== token) return;
+          if (diag.afterRefutationFen && diag.refutationOrig && diag.refutationDest) {
+            setBoardFen(diag.afterRefutationFen);
+            setLastMove([diag.refutationOrig, diag.refutationDest]);
+            setRefutationArrow({
+              orig: diag.refutationOrig,
+              dest: diag.refutationDest,
+              brush: 'red',
+            });
+          }
+          playMoveSound('error', mutedRef.current);
+          setCardState({
+            kind: 'refutation',
+            playedSan: evaluation.san,
+            refutationSan: refSan,
+            reason: `Опровержение движка: ${refSan} · Оценка упала на -${dropText}`,
+          });
+        }, 350);
+      });
     },
     [
       currentCard,
@@ -365,6 +426,7 @@ export function SmartTrainingView({
       usedHintInCard,
       progress,
       onProgressChange,
+      onRecordActivity,
       schedule,
     ]
   );
@@ -372,6 +434,7 @@ export function SmartTrainingView({
   const handleTryAgain = useCallback(() => {
     if (!currentColdCtx) return;
     clearTimers();
+    checkTokenRef.current += 1;
     setBoardFen(currentColdCtx.targetFen);
     setLastMove([
       currentColdCtx.blackMoveFrom as cg.Key,
@@ -391,11 +454,13 @@ export function SmartTrainingView({
     [progress]
   );
 
+  const streakStats = useMemo(() => computeStreakStats(profile), [profile]);
+
   const dests = useMemo(() => {
     if (
       !boardFen ||
       !currentCard ||
-      (cardState.kind !== 'awaiting-move' && cardState.kind !== 'other')
+      (cardState.kind !== 'awaiting-move' && cardState.kind !== 'alternative')
     ) {
       return new Map<cg.Key, cg.Key[]>();
     }
@@ -486,8 +551,8 @@ export function SmartTrainingView({
 
   return (
     <div className="flex flex-col gap-5">
-      {/* Панель статистики сессии */}
-      <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+      {/* Панель статистики сессии + серия */}
+      <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-6">
         <div className="rounded-xl border border-slate-800/90 bg-slate-900/75 px-3.5 py-2.5">
           <div className="text-[11px] font-medium text-slate-400">К повторению</div>
           <div className="mt-0.5 font-mono text-lg font-bold text-amber-300">
@@ -507,14 +572,25 @@ export function SmartTrainingView({
           </div>
         </div>
         <div className="rounded-xl border border-slate-800/90 bg-slate-900/75 px-3.5 py-2.5">
-          <div className="text-[11px] font-medium text-slate-400">
-            В буфере Zero-Echo
-          </div>
+          <div className="text-[11px] font-medium text-slate-400">Zero-Echo</div>
           <div className="mt-0.5 font-mono text-lg font-bold text-violet-300">
             {session.pendingEchoQueue.length}
           </div>
         </div>
-        <div className="col-span-2 flex items-center justify-between gap-2 rounded-xl border border-slate-800/90 bg-slate-900/75 px-3.5 py-2.5 sm:col-span-1">
+        <div className="rounded-xl border border-slate-800/90 bg-slate-900/75 px-3.5 py-2.5">
+          <div className="text-[11px] font-medium text-slate-400">Серия / Цель</div>
+          <div className="mt-0.5 flex items-center gap-2 font-mono text-sm font-bold">
+            <span className="inline-flex items-center gap-1 text-amber-400">
+              <Flame className="h-3.5 w-3.5" />
+              {streakStats.currentStreak}д
+            </span>
+            <span className="text-slate-500">·</span>
+            <span className="text-slate-200">
+              {streakStats.todayReviews}/{streakStats.dailyGoal}
+            </span>
+          </div>
+        </div>
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-800/90 bg-slate-900/75 px-3.5 py-2.5">
           <div className="min-w-0 flex-1">
             <div className="text-[11px] font-medium text-slate-400">Сессия</div>
             <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
@@ -671,15 +747,36 @@ export function SmartTrainingView({
                 </div>
               )}
 
-              {/* Опровержение при зевке */}
+              {/* Оценка движком */}
+              {cardState.kind === 'checking' && (
+                <div className="mb-4 inline-flex items-center gap-2 rounded-lg border border-sky-500/35 bg-sky-950/35 px-3.5 py-2 text-xs font-medium text-sky-200">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-400" />
+                  Движок проверяет ваш ход ({cardState.playedSan})...
+                </div>
+              )}
+
+              {/* Играбельная альтернатива */}
+              {cardState.kind === 'alternative' && (
+                <div className="mb-4 rounded-lg border border-sky-500/40 bg-sky-950/35 px-4 py-3 text-sm text-sky-100">
+                  <div className="font-semibold text-sky-300">
+                    Играбельная альтернатива! ({cardState.playedSan})
+                  </div>
+                  <p className="mt-1 text-xs leading-relaxed text-sky-100/90">
+                    Ваш ход объективно хорош, но в нашем репертуаре мы играем
+                    точнее. Попробуйте найти ход по плану — без штрафа.
+                  </p>
+                </div>
+              )}
+
+              {/* Опровержение при зевке или ошибке */}
               {cardState.kind === 'refutation' && (
                 <div className="mb-4 rounded-lg border border-rose-500/40 bg-rose-950/40 p-4">
                   <div className="flex items-start gap-3">
                     <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-400" />
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-semibold text-rose-200">
-                        Зевок: <span className="font-mono">{cardState.playedSan}</span>{' '}
-                        <span className="text-rose-400">→</span> Наказание:{' '}
+                        Ошибка: <span className="font-mono">{cardState.playedSan}</span>{' '}
+                        <span className="text-rose-400">→</span> Ответ:{' '}
                         <span className="font-mono">{cardState.refutationSan}</span>
                       </p>
                       <p className="mt-1.5 text-sm leading-relaxed text-rose-100/90">
@@ -698,16 +795,7 @@ export function SmartTrainingView({
                 </div>
               )}
 
-              {/* Неточный легальный ход */}
-              {cardState.kind === 'other' && (
-                <div className="mb-4 rounded-lg border border-amber-500/35 bg-amber-950/35 px-3.5 py-2.5 text-sm text-amber-200">
-                  Ход <span className="font-mono font-semibold">{cardState.playedSan}</span>{' '}
-                  возможен, но не решает главную задачу позиции. Попробуйте ещё раз
-                  или возьмите подсказку.
-                </div>
-              )}
-
-              {/* Показ идеи (для новой карты или после решения) */}
+              {/* Показ идеи и заметки */}
               {currentCard.phase === 'teach' || cardState.kind === 'solved' ? (
                 <div>
                   <h2 className="text-base font-semibold tracking-tight text-slate-100">
@@ -716,6 +804,13 @@ export function SmartTrainingView({
                   <p className="mt-1.5 text-sm leading-relaxed text-slate-300">
                     {currentNode.explanation}
                   </p>
+
+                  <MnemonicNoteBox
+                    key={currentNode.id}
+                    nodeId={currentNode.id}
+                    initialText={profile.notes[currentNode.id]?.text ?? ''}
+                    onSave={onSaveNote}
+                  />
 
                   {currentCard.phase === 'teach' && cardState.kind !== 'solved' && (
                     <div className="mt-3 flex items-center gap-2 text-xs text-amber-300">
@@ -762,7 +857,7 @@ export function SmartTrainingView({
                       type="button"
                       disabled={
                         cardState.kind !== 'awaiting-move' &&
-                        cardState.kind !== 'other'
+                        cardState.kind !== 'alternative'
                       }
                       onClick={handleHint}
                       className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/90 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-amber-500/50 disabled:cursor-not-allowed disabled:opacity-45"

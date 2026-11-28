@@ -1,6 +1,7 @@
 import { saveProgress } from './progressStore';
+import { mergeClientProfiles, saveProfile } from './profileStore';
 import { mergeProgressMaps } from './syncMerge';
-import type { ProgressMap } from '../types/opening';
+import type { ProgressMap, UserProfile } from '../types/opening';
 
 const AUTH_STORAGE_KEY = 'gambitforge_auth_v1';
 
@@ -299,6 +300,54 @@ export async function apiPullProgress(
   }
 
   return { mergedProgress: merged, syncedAt };
+}
+
+export async function apiPushProfile(
+  token: string,
+  profile: UserProfile
+): Promise<UserProfile> {
+  const data = await apiJson<{ profile: UserProfile }>(
+    './api/profile',
+    {
+      method: 'PUT',
+      body: JSON.stringify({ profile }),
+    },
+    token
+  );
+  saveProfile(data.profile);
+  return data.profile;
+}
+
+export async function apiPullProfile(
+  token: string,
+  localProfile: UserProfile
+): Promise<UserProfile> {
+  const data = await apiJson<{ profile: UserProfile | null }>(
+    './api/profile',
+    { method: 'GET' },
+    token
+  );
+
+  if (!data.profile) {
+    if (
+      Object.keys(localProfile.notes).length > 0 ||
+      Object.keys(localProfile.dailyStats).length > 0 ||
+      localProfile.blitzBestScore > 0
+    ) {
+      return apiPushProfile(token, localProfile);
+    }
+    return localProfile;
+  }
+
+  const merged = mergeClientProfiles(localProfile, data.profile);
+  saveProfile(merged);
+
+  const needsPush =
+    JSON.stringify(merged) !== JSON.stringify(data.profile);
+  if (needsPush) {
+    return apiPushProfile(token, merged);
+  }
+  return merged;
 }
 
 export function formatLastSyncedRussian(iso: string | null): string {

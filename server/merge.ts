@@ -24,6 +24,30 @@ export interface NodeProgressRecord {
 
 export type ProgressMap = Record<string, NodeProgressRecord>;
 
+export interface MnemonicNote {
+  text: string;
+  updatedAt: string;
+}
+
+export interface DailyActivity {
+  reviews: number;
+  correct: number;
+  sparringGames: number;
+  blitzRuns: number;
+}
+
+export interface UserProfile {
+  updatedAt: string;
+  notes: Record<string, MnemonicNote>;
+  dailyStats: Record<string, DailyActivity>;
+  blitzBestScore: number;
+  dailyGoal: number;
+  linkedAccounts: {
+    lichess?: string;
+    chesscom?: string;
+  };
+}
+
 function parseIsoMs(iso: string | null | undefined): number {
   if (!iso) return 0;
   const t = Date.parse(iso);
@@ -97,4 +121,100 @@ export function isValidProgressRecord(
     return false;
   }
   return true;
+}
+
+export function createEmptyProfile(): UserProfile {
+  return {
+    updatedAt: new Date(0).toISOString(),
+    notes: {},
+    dailyStats: {},
+    blitzBestScore: 0,
+    dailyGoal: 15,
+    linkedAccounts: {},
+  };
+}
+
+export function isValidUserProfile(val: unknown): val is UserProfile {
+  if (!val || typeof val !== 'object') return false;
+  const p = val as Record<string, unknown>;
+  if (typeof p.updatedAt !== 'string') return false;
+  if (typeof p.blitzBestScore !== 'number' || p.blitzBestScore < 0) return false;
+  if (typeof p.dailyGoal !== 'number' || p.dailyGoal < 1) return false;
+  if (!p.notes || typeof p.notes !== 'object') return false;
+  if (!p.dailyStats || typeof p.dailyStats !== 'object') return false;
+  if (!p.linkedAccounts || typeof p.linkedAccounts !== 'object') return false;
+
+  for (const note of Object.values(p.notes as Record<string, unknown>)) {
+    if (!note || typeof note !== 'object') return false;
+    const n = note as Record<string, unknown>;
+    if (typeof n.text !== 'string' || n.text.length > 300 || typeof n.updatedAt !== 'string') {
+      return false;
+    }
+  }
+
+  for (const day of Object.values(p.dailyStats as Record<string, unknown>)) {
+    if (!day || typeof day !== 'object') return false;
+    const d = day as Record<string, unknown>;
+    if (
+      typeof d.reviews !== 'number' ||
+      typeof d.correct !== 'number' ||
+      typeof d.sparringGames !== 'number' ||
+      typeof d.blitzRuns !== 'number'
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+export function mergeServerProfiles(
+  incoming: UserProfile,
+  existing: UserProfile | undefined
+): UserProfile {
+  if (!existing) return incoming;
+
+  const notes: Record<string, MnemonicNote> = { ...existing.notes };
+  for (const [nodeId, note] of Object.entries(incoming.notes)) {
+    const prev = notes[nodeId];
+    if (!prev || parseIsoMs(note.updatedAt) >= parseIsoMs(prev.updatedAt)) {
+      notes[nodeId] = {
+        text: note.text.slice(0, 240),
+        updatedAt: note.updatedAt,
+      };
+    }
+  }
+
+  const dailyStats: Record<string, DailyActivity> = { ...existing.dailyStats };
+  for (const [dateKey, day] of Object.entries(incoming.dailyStats)) {
+    const prev = dailyStats[dateKey];
+    if (!prev) {
+      dailyStats[dateKey] = { ...day };
+    } else {
+      dailyStats[dateKey] = {
+        reviews: Math.max(prev.reviews, day.reviews),
+        correct: Math.max(prev.correct, day.correct),
+        sparringGames: Math.max(prev.sparringGames, day.sparringGames),
+        blitzRuns: Math.max(prev.blitzRuns, day.blitzRuns),
+      };
+    }
+  }
+
+  const incNewer = parseIsoMs(incoming.updatedAt) >= parseIsoMs(existing.updatedAt);
+  const linkedAccounts = {
+    ...(incNewer ? existing.linkedAccounts : incoming.linkedAccounts),
+    ...(incNewer ? incoming.linkedAccounts : existing.linkedAccounts),
+  };
+
+  return {
+    updatedAt:
+      parseIsoMs(incoming.updatedAt) >= parseIsoMs(existing.updatedAt)
+        ? incoming.updatedAt
+        : existing.updatedAt,
+    notes,
+    dailyStats,
+    blitzBestScore: Math.max(existing.blitzBestScore, incoming.blitzBestScore),
+    dailyGoal: incNewer ? incoming.dailyGoal : existing.dailyGoal,
+    linkedAccounts,
+  };
 }

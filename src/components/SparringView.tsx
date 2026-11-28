@@ -34,6 +34,7 @@ import type { ProgressMap } from '../types/opening';
 export interface SparringViewProps {
   progress: ProgressMap;
   onProgressChange: (next: ProgressMap) => void;
+  onGameReviewed?: () => void;
   muted: boolean;
 }
 
@@ -84,6 +85,7 @@ function qualityBadge(quality: MoveQuality | undefined): {
 export function SparringView({
   progress,
   onProgressChange,
+  onGameReviewed,
   muted,
 }: SparringViewProps) {
   const [style, setStyle] = useState<'deviate' | 'book_only'>('deviate');
@@ -193,6 +195,7 @@ export function SparringView({
       if (sessionTokenRef.current !== token) return;
       setMoveHistory(updated);
       setPhase('review');
+      onGameReviewed?.();
       const firstIssue = updated.find(
         (m) => m.quality === 'mistake' || m.quality === 'inaccuracy'
       );
@@ -200,7 +203,7 @@ export function SparringView({
         firstIssue ? firstIssue.ply : updated[updated.length - 1]?.ply ?? null
       );
     },
-    []
+    [onGameReviewed]
   );
 
   const playBlackTurn = useCallback(
