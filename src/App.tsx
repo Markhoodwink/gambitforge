@@ -63,6 +63,7 @@ import {
 import {
   clearProfile,
   loadProfile,
+  recordPlanQuizAnswer,
   recordProfileActivity,
   saveProfile,
   setDailyGoal,
@@ -83,6 +84,7 @@ import {
   recordExploreOutcome,
   saveProgress,
 } from './engine/progressStore';
+import { clearActiveSessionSnapshot } from './engine/sessionPersistence';
 import { getScheduleSummary } from './engine/sessionQueue';
 import {
   apiCheckMe,
@@ -952,6 +954,7 @@ export function App() {
       : 0;
 
   const handleClearProgress = useCallback(() => {
+    clearActiveSessionSnapshot();
     const empty = clearProgress();
     updateProgressWithSync(empty, { replace: true, immediate: true });
     setTrainSessionKey((k) => k + 1);
@@ -977,6 +980,7 @@ export function App() {
     const text = await file.text();
     const res = importProgressJson(text);
     if (res.ok) {
+      clearActiveSessionSnapshot();
       updateProgressWithSync(res.progress, { immediate: true });
       setTrainSessionKey((k) => k + 1);
     }
@@ -1044,6 +1048,15 @@ export function App() {
   const handleRecordTrainingActivity = useCallback(
     (delta: { reviews?: number; correct?: number; newLearned?: number }) => {
       updateProfileWithSync(recordProfileActivity(profileRef.current, delta));
+    },
+    [updateProfileWithSync]
+  );
+
+  const handleRecordPlanQuiz = useCallback(
+    (branchId: string, correct: boolean) => {
+      updateProfileWithSync(
+        recordPlanQuizAnswer(profileRef.current, branchId, correct)
+      );
     },
     [updateProfileWithSync]
   );
@@ -1504,11 +1517,15 @@ export function App() {
             {trainSubTab === 'fsrs' ? (
               <SmartTrainingView
                 key={trainSessionKey}
+                accountKey={
+                  authSession ? authSession.username.toLowerCase() : 'guest'
+                }
                 progress={progress}
                 onProgressChange={(next) => updateProgressWithSync(next)}
                 profile={profile}
                 onSaveNote={handleSaveNote}
                 onRecordActivity={handleRecordTrainingActivity}
+                onRecordPlanQuiz={handleRecordPlanQuiz}
                 onSetDailyNewLimit={handleSetDailyNewLimit}
                 onUnlockExtraNew={handleUnlockExtraNew}
                 onSwitchToSparring={() => setViewMode('sparring')}

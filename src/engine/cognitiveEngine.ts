@@ -38,21 +38,29 @@ export function formatIntervalRussian(
   dueIso: string,
   now: Date = new Date()
 ): string {
-  const diffMs = Math.max(0, new Date(dueIso).getTime() - now.getTime());
+  const dueDate = new Date(dueIso);
+  const diffMs = Math.max(0, dueDate.getTime() - now.getTime());
   const diffMinutes = Math.round(diffMs / 60000);
   const diffHours = Math.round(diffMs / 3600000);
   const diffDays = Math.round(diffMs / 86400000);
 
+  const tomorrow = new Date(now);
+  tomorrow.setDate(now.getDate() + 1);
+  const isLocalTomorrow =
+    dueDate.getFullYear() === tomorrow.getFullYear() &&
+    dueDate.getMonth() === tomorrow.getMonth() &&
+    dueDate.getDate() === tomorrow.getDate();
+
   if (diffMinutes < 60) {
     return `Повтор через ${Math.max(1, diffMinutes)} мин.`;
+  }
+  if ((isLocalTomorrow && diffMs >= 12 * 3600000) || diffDays === 1) {
+    return 'Повтор завтра';
   }
   if (diffHours < 24) {
     return `Повтор через ${diffHours} ч.`;
   }
-  if (diffDays === 1) {
-    return 'Повтор завтра';
-  }
-  return `Повтор через ${pluralizeDays(diffDays)}`;
+  return `Повтор через ${pluralizeDays(Math.max(2, diffDays))}`;
 }
 
 export function formatLatencySeconds(latencyMs: number): string {

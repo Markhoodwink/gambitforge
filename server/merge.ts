@@ -37,6 +37,12 @@ export interface DailyActivity {
   newLearned?: number;
 }
 
+export interface PlanQuizRecord {
+  lastAnsweredAt: string;
+  nextDueAt: string;
+  streak: number;
+}
+
 export interface UserProfile {
   updatedAt: string;
   notes: Record<string, MnemonicNote>;
@@ -47,6 +53,7 @@ export interface UserProfile {
   extraNewByDate?: Record<string, number>;
   extraNewUnlockedDate?: string;
   extraNewUnlockedCount?: number;
+  planQuizHistory?: Record<string, PlanQuizRecord>;
   linkedAccounts: {
     lichess?: string;
     chesscom?: string;
@@ -135,8 +142,9 @@ export function createEmptyProfile(): UserProfile {
     dailyStats: {},
     blitzBestScore: 0,
     dailyGoal: 15,
-    dailyNewLimit: 8,
+    dailyNewLimit: 6,
     extraNewByDate: {},
+    planQuizHistory: {},
     linkedAccounts: {},
   };
 }
@@ -184,6 +192,24 @@ export function isValidUserProfile(val: unknown): val is UserProfile {
     }
     if (d.newLearned !== undefined && typeof d.newLearned !== 'number') {
       return false;
+    }
+  }
+
+  if (p.planQuizHistory !== undefined) {
+    if (!p.planQuizHistory || typeof p.planQuizHistory !== 'object') {
+      return false;
+    }
+    for (const rec of Object.values(p.planQuizHistory as Record<string, unknown>)) {
+      if (!rec || typeof rec !== 'object') return false;
+      const r = rec as Record<string, unknown>;
+      if (
+        typeof r.lastAnsweredAt !== 'string' ||
+        typeof r.nextDueAt !== 'string' ||
+        typeof r.streak !== 'number' ||
+        r.streak < 0
+      ) {
+        return false;
+      }
     }
   }
 
@@ -253,6 +279,19 @@ export function mergeServerProfiles(
     ...(incNewer ? incoming.linkedAccounts : existing.linkedAccounts),
   };
 
+  const planQuizHistory: Record<string, PlanQuizRecord> = {
+    ...(existing.planQuizHistory ?? {}),
+  };
+  for (const [branchId, rec] of Object.entries(incoming.planQuizHistory ?? {})) {
+    const prev = planQuizHistory[branchId];
+    if (
+      !prev ||
+      parseIsoMs(rec.lastAnsweredAt) >= parseIsoMs(prev.lastAnsweredAt)
+    ) {
+      planQuizHistory[branchId] = rec;
+    }
+  }
+
   return {
     updatedAt:
       parseIsoMs(incoming.updatedAt) >= parseIsoMs(existing.updatedAt)
@@ -263,8 +302,8 @@ export function mergeServerProfiles(
     blitzBestScore: Math.max(existing.blitzBestScore, incoming.blitzBestScore),
     dailyGoal: incNewer ? incoming.dailyGoal : existing.dailyGoal,
     dailyNewLimit: incNewer
-      ? (incoming.dailyNewLimit ?? existing.dailyNewLimit ?? 8)
-      : (existing.dailyNewLimit ?? incoming.dailyNewLimit ?? 8),
+      ? (incoming.dailyNewLimit ?? existing.dailyNewLimit ?? 6)
+      : (existing.dailyNewLimit ?? incoming.dailyNewLimit ?? 6),
     extraNewByDate,
     ...(latestExtraDate
       ? {
@@ -272,6 +311,7 @@ export function mergeServerProfiles(
           extraNewUnlockedCount: extraNewByDate[latestExtraDate],
         }
       : {}),
+    ...(Object.keys(planQuizHistory).length > 0 ? { planQuizHistory } : {}),
     linkedAccounts,
   };
 }

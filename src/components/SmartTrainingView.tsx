@@ -21,6 +21,7 @@ import {
   Loader2,
   Lock,
   Moon,
+  Play,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -34,6 +35,7 @@ import {
 } from 'lucide-react';
 import { Rating } from 'ts-fsrs';
 import { ChessBoard } from './ChessBoard';
+import { MemoryScheduleModal } from './MemoryScheduleModal';
 import { MnemonicNoteBox } from './MnemonicNoteBox';
 import { MIDDLEGAME_PLANS } from '../data/middlegamePlans';
 import {
@@ -57,6 +59,7 @@ import {
 import { evaluateWhiteMove, getLegalDests } from '../engine/openingGraph';
 import {
   computeStreakStats,
+  getDateKey,
   getRemainingNewToday,
   loadTrainingFormat,
   loadTrainingStrictness,
@@ -66,7 +69,17 @@ import {
 import {
   getMasteryStats,
   gradeNodeWithFsrs,
+  markNodeAsTaught,
 } from '../engine/progressStore';
+import {
+  clearActiveSessionSnapshot,
+  createSnapshotFromSession,
+  loadActiveSessionSnapshot,
+  restoreSessionFromSnapshot,
+  saveActiveSessionSnapshot,
+  serializeScopeKey,
+  type PersistedSessionSnapshot,
+} from '../engine/sessionPersistence';
 import {
   buildCramDryRunSession,
   buildEarlyCheckSession,
@@ -89,6 +102,7 @@ import type {
 } from '../types/opening';
 
 export interface SmartTrainingViewProps {
+  accountKey: string;
   progress: ProgressMap;
   onProgressChange: (next: ProgressMap) => void;
   profile: UserProfile;
@@ -98,6 +112,7 @@ export interface SmartTrainingViewProps {
     correct?: number;
     newLearned?: number;
   }) => void;
+  onRecordPlanQuiz: (branchId: string, correct: boolean) => void;
   onSetDailyNewLimit: (limit: number) => void;
   onUnlockExtraNew: (amount: number) => void;
   onSwitchToSparring: () => void;
@@ -153,7 +168,18 @@ function formatLongCountdown(msRemaining: number): string {
   return `${hours}ч ${mins}м`;
 }
 
-const DAILY_NEW_PRESETS = [5, 8, 12];
+const DAILY_NEW_PRESETS = [4, 6, 10];
+
+function formatMoveSequence(moves: string[]): string {
+  const parts: string[] = [];
+  for (let i = 0; i < moves.length; i += 2) {
+    const moveNum = Math.floor(i / 2) + 1;
+    const white = moves[i];
+    const black = moves[i + 1];
+    parts.push(black ? `${moveNum}.${white} ${black}` : `${moveNum}.${white}`);
+  }
+  return parts.join(' ');
+}
 
 const DEFENSE_GROUP_OPTIONS: Array<{ group: DefenseGroup; label: string }> = [
   { group: 'e6', label: 'Отказанный (2... e6 · 4 ветки)' },
@@ -194,11 +220,13 @@ function getBranchTerminalFen(branchId: string): string {
 }
 
 export function SmartTrainingView({
+  accountKey,
   progress,
   onProgressChange,
   profile,
   onSaveNote,
   onRecordActivity,
+  onRecordPlanQuiz,
   onSetDailyNewLimit,
   onUnlockExtraNew,
   onSwitchToSparring,
@@ -217,9 +245,6 @@ export function SmartTrainingView({
   );
   const [interleave8020, setInterleave8020] = useState<boolean>(true);
   const [scopeMenuOpen, setScopeMenuOpen] = useState<boolean>(false);
-  const [sessionMode, setSessionMode] = useState<'scientific' | 'cram_dry_run'>(
-    'scientific'
-  );
 
   const scopeInfo = useMemo(
     () =>
@@ -232,43 +257,76 @@ export function SmartTrainingView({
     [trainingScope]
   );
 
-  const [session, setSession] = useState<SessionState>(() => {
+  const [initialBoot] = useState<{
+    session: SessionState;
+    taughtNodeIds: string[];
+    activeChunkStep: 0 | 1 | 2;
+    sessionMode: 'scientific' | 'cram_dry_run';
+  }>(() => {
+    const hasTargeted = Boolean(targetedWeakIds && targetedWeakIds.length > 0);
+    const snapshot: PersistedSessionSnapshot | null = hasTargeted
+      ? null
+      : loadActiveSessionSnapshot({
+          accountKey,
+          dateKey: getDateKey(),
+          scopeKey: serializeScopeKey(trainingScope),
+          formatMode: loadTrainingFormat(),
+        });
+
+    if (snapshot) {
+      return restoreSessionFromSnapshot(snapshot);
+    }
+
     const initialScope = resolveScopeNodeIds({
       scope: trainingScope,
       allNodeIds: QG_ALL_DECISION_IDS,
       branches: QG_BRANCHES,
       branchDecisionIds: QG_BRANCH_DECISION_IDS,
     });
-    return createSessionState(
-      targetedWeakIds && targetedWeakIds.length > 0
-        ? buildWeakSpotSession({
-            weakNodeIds: targetedWeakIds,
-            allNodeIds: QG_ALL_DECISION_IDS,
-            progress,
-            coldStartMap: QG_COLD_START_MAP,
-          })
-        : buildSmartSessionQueue({
-            allNodeIds: QG_ALL_DECISION_IDS,
-            progress,
-            coldStartMap: QG_COLD_START_MAP,
-            remainingNewToday: getRemainingNewToday(profile),
-            scopeNodeIds:
-              trainingScope.kind === 'all'
-                ? undefined
-                : initialScope.focusedNodeIds,
-            otherNodeIds: initialScope.otherNodeIds,
-            interleaveFocused: true,
-            trainingFormat: loadTrainingFormat(),
-            branchDecisionIds: QG_BRANCH_DECISION_IDS,
-            scopeBranchIds: initialScope.scopeBranchIds,
-          })
-    );
+    const cards = hasTargeted
+      ? buildWeakSpotSession({
+          weakNodeIds: targetedWeakIds!,
+          allNodeIds: QG_ALL_DECISION_IDS,
+          progress,
+          coldStartMap: QG_COLD_START_MAP,
+        })
+      : buildSmartSessionQueue({
+          allNodeIds: QG_ALL_DECISION_IDS,
+          progress,
+          coldStartMap: QG_COLD_START_MAP,
+          remainingNewToday: getRemainingNewToday(profile),
+          scopeNodeIds:
+            trainingScope.kind === 'all'
+              ? undefined
+              : initialScope.focusedNodeIds,
+          otherNodeIds: initialScope.otherNodeIds,
+          interleaveFocused: true,
+          trainingFormat: loadTrainingFormat(),
+          branchDecisionIds: QG_BRANCH_DECISION_IDS,
+          scopeBranchIds: initialScope.scopeBranchIds,
+          planQuizHistory: profile.planQuizHistory,
+        });
+
+    return {
+      session: createSessionState(cards),
+      taughtNodeIds: [],
+      activeChunkStep: 0,
+      sessionMode: 'scientific',
+    };
   });
+
+  const [sessionMode, setSessionMode] = useState<'scientific' | 'cram_dry_run'>(
+    initialBoot.sessionMode
+  );
+  const [session, setSession] = useState<SessionState>(initialBoot.session);
+  const [taughtNodeIds, setTaughtNodeIds] = useState<string[]>(
+    initialBoot.taughtNodeIds
+  );
 
   const firstActiveNodeId =
     session.currentCard?.exerciseType === 'chunk3' &&
     session.currentCard.chunkNodeIds
-      ? session.currentCard.chunkNodeIds[0]
+      ? session.currentCard.chunkNodeIds[initialBoot.activeChunkStep]
       : session.currentCard?.exerciseType === 'plan_check'
         ? undefined
         : session.currentCard?.nodeId;
@@ -297,7 +355,9 @@ export function SmartTrainingView({
   const [elapsedMs, setElapsedMs] = useState<number>(0);
   const [refutationArrow, setRefutationArrow] = useState<DrawShape | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
-  const [chunkStepIndex, setChunkStepIndex] = useState<0 | 1 | 2>(0);
+  const [chunkStepIndex, setChunkStepIndex] = useState<0 | 1 | 2>(
+    initialBoot.activeChunkStep
+  );
   const [chunkResults, setChunkResults] = useState<
     Array<{ san: string; conceptTitle: string; clean: boolean }>
   >([]);
@@ -306,6 +366,8 @@ export function SmartTrainingView({
   >(null);
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState<boolean>(false);
   const [mobileWhyOpen, setMobileWhyOpen] = useState<boolean>(false);
+  const [scheduleModalOpen, setScheduleModalOpen] = useState<boolean>(false);
+  const [isReplayingPath, setIsReplayingPath] = useState<boolean>(false);
 
   const timerStartRef = useRef<number>(0);
   const pauseStartedAtRef = useRef<number | null>(null);
@@ -372,6 +434,7 @@ export function SmartTrainingView({
       setElapsedMs(0);
       setRefutationArrow(null);
       setMobileWhyOpen(false);
+      setIsReplayingPath(false);
 
       if (!card) return;
       if (card.exerciseType === 'plan_check') {
@@ -426,6 +489,37 @@ export function SmartTrainingView({
     return () => window.clearInterval(id);
   }, [currentCard]);
 
+  // Persist active training session across tab switches & PWA restarts
+  useEffect(() => {
+    if (targetedWeakIds && targetedWeakIds.length > 0) return;
+    if (!session.currentCard) {
+      clearActiveSessionSnapshot();
+      return;
+    }
+    const snapshot = createSnapshotFromSession({
+      key: {
+        accountKey,
+        dateKey: getDateKey(),
+        scopeKey: serializeScopeKey(trainingScope),
+        formatMode: trainingFormat,
+        sessionMode,
+      },
+      session,
+      taughtNodeIds,
+      activeChunkStep: chunkStepIndex,
+    });
+    saveActiveSessionSnapshot(snapshot);
+  }, [
+    targetedWeakIds,
+    accountKey,
+    trainingScope,
+    trainingFormat,
+    sessionMode,
+    session,
+    taughtNodeIds,
+    chunkStepIndex,
+  ]);
+
   const activeCardKey = currentCard
     ? `${currentCard.nodeId}:${currentCard.phase}:${currentCard.exerciseType ?? 'single'}:${session.completedCards}:${session.totalAttempts}:${sessionMode}`
     : 'done';
@@ -434,7 +528,7 @@ export function SmartTrainingView({
     if (!currentCard || currentCard.exerciseType === 'plan_check') return;
     const targetId =
       currentCard.exerciseType === 'chunk3' && currentCard.chunkNodeIds
-        ? currentCard.chunkNodeIds[0]
+        ? currentCard.chunkNodeIds[chunkStepIndex]
         : currentCard.nodeId;
     const ctx = QG_COLD_START_MAP[targetId];
     if (!ctx) return;
@@ -523,8 +617,10 @@ export function SmartTrainingView({
       format?: TrainingFormat;
     }) => {
       clearTimers();
+      clearActiveSessionSnapshot();
       onClearTargetedWeak?.();
       setSessionMode('scientific');
+      setTaughtNodeIds([]);
       const nextScope = opts?.scope ?? trainingScope;
       const nextInterleave = opts?.interleave ?? interleave8020;
       const nextFormat = opts?.format ?? trainingFormat;
@@ -548,6 +644,7 @@ export function SmartTrainingView({
         trainingFormat: nextFormat,
         branchDecisionIds: QG_BRANCH_DECISION_IDS,
         scopeBranchIds: resolved.scopeBranchIds,
+        planQuizHistory: profile.planQuizHistory,
       });
       const nextSession = createSessionState(cards);
       setSession(nextSession);
@@ -568,8 +665,10 @@ export function SmartTrainingView({
   const startDryRunSession = useCallback(
     (allowUnseenInFocused = false) => {
       clearTimers();
+      clearActiveSessionSnapshot();
       onClearTargetedWeak?.();
       setSessionMode('cram_dry_run');
+      setTaughtNodeIds([]);
       const cards = buildCramDryRunSession({
         allNodeIds: QG_ALL_DECISION_IDS,
         progress,
@@ -662,11 +761,25 @@ export function SmartTrainingView({
 
       if (sessionMode !== 'cram_dry_run') {
         if (isTeachStep) {
-          onRecordActivity({ reviews: 1, correct: 1 });
+          const alreadyTaught =
+            taughtNodeIds.includes(activeNodeId) ||
+            (progress[activeNodeId]?.attempts ?? 0) > 0;
+          if (!alreadyTaught) {
+            const nextProgress = markNodeAsTaught(progress, activeNodeId);
+            onProgressChange(nextProgress);
+            setTaughtNodeIds((prev) =>
+              prev.includes(activeNodeId) ? prev : [...prev, activeNodeId]
+            );
+            onRecordActivity({ reviews: 1, correct: 1, newLearned: 1 });
+          } else {
+            onRecordActivity({ reviews: 1, correct: 1 });
+          }
           resolvedBadgeText =
             'Запомнили идею — проверим без подсказок через несколько позиций (Zero-Echo)';
         } else {
-          const wasNew = (progress[activeNodeId]?.attempts ?? 0) === 0;
+          const wasNew =
+            !taughtNodeIds.includes(activeNodeId) &&
+            (progress[activeNodeId]?.attempts ?? 0) === 0;
           const rating = flexibleExpectedSan
             ? Rating.Good
             : computeAutoRating({
@@ -771,6 +884,7 @@ export function SmartTrainingView({
       chunkStepIndex,
       onRecordActivity,
       progress,
+      taughtNodeIds,
       onProgressChange,
       pauseTimer,
       schedule,
@@ -1158,7 +1272,101 @@ export function SmartTrainingView({
     1,
     ...scheduleSummary.forecast7Days.map((d) => d.count)
   );
-  const activeNewLimit = profile.dailyNewLimit ?? 8;
+  const activeNewLimit = profile.dailyNewLimit ?? 6;
+  const activeScopeNodes =
+    trainingScope.kind === 'all'
+      ? QG_ALL_DECISION_IDS
+      : scopeInfo.focusedNodeIds;
+
+  const teachBranch =
+    currentCard && !isChunkCard && !isPlanCheckCard
+      ? QG_BRANCHES.find((b) => b.id === currentCard.branchId)
+      : undefined;
+  const teachContextMoves = useMemo(
+    () =>
+      teachBranch && currentCard?.phase === 'teach' && currentColdCtx
+        ? teachBranch.canonicalMoves.slice(0, currentColdCtx.plyIndex)
+        : [],
+    [teachBranch, currentCard?.phase, currentColdCtx]
+  );
+  const teachMovePathText =
+    teachContextMoves.length > 0 ? formatMoveSequence(teachContextMoves) : '';
+
+  const cardReasonBadge = useMemo(() => {
+    if (!currentCard || isPlanCheckCard) return null;
+    if (isChunkCard) return 'Связка 3 ходов';
+    if (currentCard.phase === 'teach') {
+      return `Новая ветка · Ступень ${currentColdCtx?.tier ?? 1}/3`;
+    }
+    if (currentCard.phase === 'echo') return 'Проверка Zero-Echo';
+    const rec = activeNodeId ? progress[activeNodeId] : undefined;
+    if (rec && rec.lapses >= 2) {
+      return `Частая ошибка (${rec.lapses} промахов)`;
+    }
+    if (sessionMode === 'cram_dry_run') return 'Внеплановая разминка';
+    if (rec?.lastReviewedAt) {
+      const elapsedDays = Math.floor(
+        (nowMs - Date.parse(rec.lastReviewedAt)) / 86400000
+      );
+      if (elapsedDays >= 1) {
+        return `Плановый повтор · пауза ${elapsedDays} дн.`;
+      }
+    }
+    return 'Плановый повтор';
+  }, [
+    currentCard,
+    isPlanCheckCard,
+    isChunkCard,
+    currentColdCtx?.tier,
+    activeNodeId,
+    progress,
+    sessionMode,
+    nowMs,
+  ]);
+
+  const handleReplayFromStart = useCallback(() => {
+    if (
+      !currentColdCtx ||
+      teachContextMoves.length === 0 ||
+      cardState.kind === 'solved'
+    ) {
+      return;
+    }
+    clearTimers();
+    pauseTimer();
+    setIsReplayingPath(true);
+
+    const chess = new Chess();
+    setBoardFen(chess.fen());
+    setLastMove(undefined);
+
+    teachContextMoves.forEach((san, idx) => {
+      schedule(() => {
+        const mv = chess.move(san);
+        setBoardFen(chess.fen());
+        setLastMove([mv.from as cg.Key, mv.to as cg.Key]);
+        playMoveSound(mv.captured ? 'capture' : 'move', mutedRef.current);
+
+        if (idx === teachContextMoves.length - 1) {
+          setIsReplayingPath(false);
+          setBoardFen(currentColdCtx.targetFen);
+          setLastMove([
+            currentColdCtx.blackMoveFrom as cg.Key,
+            currentColdCtx.blackMoveTo as cg.Key,
+          ]);
+          resumeTimer();
+        }
+      }, (idx + 1) * 240);
+    });
+  }, [
+    currentColdCtx,
+    teachContextMoves,
+    cardState.kind,
+    clearTimers,
+    pauseTimer,
+    schedule,
+    resumeTimer,
+  ]);
 
   return (
     <div className="flex flex-col gap-2.5 lg:gap-4">
@@ -1182,10 +1390,18 @@ export function SmartTrainingView({
             Нов <strong className="text-[var(--info)]">{scheduleSummary.remainingNewToday}</strong>
           </span>
           <span className="opacity-35">·</span>
-          <span className="inline-flex items-center gap-0.5">
+          <button
+            type="button"
+            onClick={() => {
+              setNowMs(Date.now());
+              setScheduleModalOpen(true);
+            }}
+            title="Расписание памяти FSRS"
+            className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 transition hover:bg-[var(--bg-surface-2)] hover:text-[var(--text-primary)]"
+          >
             <Lock className="h-2.5 w-2.5 opacity-70" />
             {scheduleSummary.lockedCount}
-          </span>
+          </button>
           <span className="opacity-35">·</span>
           <span className="inline-flex items-center gap-0.5 text-[var(--accent)]">
             <Flame className="h-3 w-3" />
@@ -1249,15 +1465,25 @@ export function SmartTrainingView({
           </div>
         </div>
 
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5">
-          <div className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--text-muted)]">
-            <Lock className="h-3 w-3 opacity-70" />
-            На консолидации
+        <button
+          type="button"
+          onClick={() => {
+            setNowMs(Date.now());
+            setScheduleModalOpen(true);
+          }}
+          className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-left transition hover:border-[var(--accent-border)]"
+        >
+          <div className="flex items-center justify-between gap-1 text-[11px] font-medium text-[var(--text-muted)]">
+            <span className="inline-flex items-center gap-1">
+              <Lock className="h-3 w-3 opacity-70" />
+              На консолидации
+            </span>
+            <Calendar className="h-3 w-3 text-[var(--accent)] opacity-80" />
           </div>
           <div className="mt-0.5 font-mono text-lg font-bold text-[var(--text-primary)]">
             {scheduleSummary.lockedCount}
           </div>
-        </div>
+        </button>
 
         <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5">
           <div className="text-[11px] font-medium text-[var(--text-muted)]">Закреплено</div>
@@ -1853,6 +2079,7 @@ export function SmartTrainingView({
                       disabled={answered}
                       onClick={() => {
                         setPlanCheckSelectedIdx(idx);
+                        onRecordPlanQuiz(currentCard.branchId, isCorrect);
                         onRecordActivity({
                           reviews: 1,
                           correct: isCorrect ? 1 : 0,
@@ -1964,6 +2191,17 @@ export function SmartTrainingView({
             </div>
 
             <div className="flex shrink-0 items-center gap-1.5">
+              {currentCard.phase === 'teach' && teachMovePathText && (
+                <button
+                  type="button"
+                  disabled={isReplayingPath || cardState.kind === 'solved'}
+                  onClick={handleReplayFromStart}
+                  className="inline-flex items-center gap-1 rounded border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent)] disabled:opacity-40"
+                >
+                  <Play className="h-2.5 w-2.5" />
+                  С 1-го
+                </button>
+              )}
               {(isChunkCard || currentCard.phase !== 'teach') &&
                 cardState.kind !== 'solved' && (
                   <button
@@ -2076,28 +2314,73 @@ export function SmartTrainingView({
                   <span className="font-mono text-xs text-[var(--text-muted)]">
                     Ход {currentColdCtx!.moveNumber}
                   </span>
+
+                  {cardReasonBadge && (
+                    <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)]">
+                      {cardReasonBadge}
+                    </span>
+                  )}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setShowBranchLabel((v) => !v)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-muted)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
-                >
-                  {showBranchLabel ? (
-                    <EyeOff className="h-3 w-3" />
-                  ) : (
-                    <Eye className="h-3 w-3" />
-                  )}
-                  {showBranchLabel ? 'Скрыть ветку' : 'Показывать ветку'}
-                </button>
+                {currentCard.phase !== 'teach' && (
+                  <button
+                    type="button"
+                    onClick={() => setShowBranchLabel((v) => !v)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-muted)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                  >
+                    {showBranchLabel ? (
+                      <EyeOff className="h-3 w-3" />
+                    ) : (
+                      <Eye className="h-3 w-3" />
+                    )}
+                    {showBranchLabel ? 'Скрыть ветку' : 'Показывать ветку'}
+                  </button>
+                )}
               </div>
 
-              {(showBranchLabel || cardState.kind === 'solved') && (
-                <div className="mb-2 lg:mb-3">
-                  <span className="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-primary)]">
-                    {QG_BRANCHES.find((b) => b.id === currentCard.branchId)
-                      ?.shortName ?? currentColdCtx!.branchName}
+              {(cardReasonBadge ||
+                currentCard.phase === 'teach' ||
+                showBranchLabel ||
+                cardState.kind === 'solved') && (
+                <div
+                  className={`mb-2 flex flex-wrap items-center gap-2 lg:mb-3 ${
+                    currentCard.phase !== 'teach' &&
+                    !showBranchLabel &&
+                    cardState.kind !== 'solved'
+                      ? 'lg:hidden'
+                      : ''
+                  }`}
+                >
+                  {(currentCard.phase === 'teach' ||
+                    showBranchLabel ||
+                    cardState.kind === 'solved') && (
+                    <span className="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-primary)]">
+                      {QG_BRANCHES.find((b) => b.id === currentCard.branchId)
+                        ?.shortName ?? currentColdCtx!.branchName}
+                    </span>
+                  )}
+                  {cardReasonBadge && (
+                    <span className="rounded border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-2 py-0.5 text-[10px] font-medium text-[var(--text-muted)] lg:hidden">
+                      {cardReasonBadge}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {currentCard.phase === 'teach' && teachMovePathText && (
+                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-2.5 py-1.5 text-[11px]">
+                  <span className="font-mono text-[var(--text-muted)]">
+                    {teachMovePathText}
                   </span>
+                  <button
+                    type="button"
+                    disabled={isReplayingPath || cardState.kind === 'solved'}
+                    onClick={handleReplayFromStart}
+                    className="hidden shrink-0 items-center gap-1 rounded border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent)] transition hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] disabled:opacity-40 lg:inline-flex"
+                  >
+                    <Play className="h-2.5 w-2.5" />
+                    Показать с 1-го хода
+                  </button>
                 </div>
               )}
 
@@ -2541,6 +2824,16 @@ export function SmartTrainingView({
           </div>
         </div>
       )}
+
+      <MemoryScheduleModal
+        open={scheduleModalOpen}
+        onClose={() => setScheduleModalOpen(false)}
+        progress={progress}
+        nodeIds={activeScopeNodes}
+        scheduleSummary={scheduleSummary}
+        scopeLabel={getScopeLabel(trainingScope)}
+        nowMs={nowMs}
+      />
     </div>
   );
 }

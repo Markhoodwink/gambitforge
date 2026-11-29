@@ -1,6 +1,7 @@
 import type {
   DailyActivity,
   MnemonicNote,
+  PlanQuizRecord,
   TrainingFormat,
   TrainingStrictness,
   UserProfile,
@@ -86,8 +87,9 @@ export function createDefaultProfile(): UserProfile {
     dailyStats: {},
     blitzBestScore: 0,
     dailyGoal: 15,
-    dailyNewLimit: 8,
+    dailyNewLimit: 6,
     extraNewByDate: {},
+    planQuizHistory: {},
     linkedAccounts: {},
   };
 }
@@ -118,10 +120,14 @@ export function loadProfile(): UserProfile {
       dailyNewLimit:
         typeof parsed.dailyNewLimit === 'number' && parsed.dailyNewLimit > 0
           ? parsed.dailyNewLimit
-          : 8,
+          : 6,
       extraNewByDate:
         parsed.extraNewByDate && typeof parsed.extraNewByDate === 'object'
           ? parsed.extraNewByDate
+          : {},
+      planQuizHistory:
+        parsed.planQuizHistory && typeof parsed.planQuizHistory === 'object'
+          ? parsed.planQuizHistory
           : {},
       linkedAccounts:
         parsed.linkedAccounts && typeof parsed.linkedAccounts === 'object'
@@ -250,10 +256,52 @@ export function getRemainingNewToday(
   now: Date = new Date()
 ): number {
   const key = getDateKey(now);
-  const baseLimit = profile.dailyNewLimit ?? 8;
+  const baseLimit = profile.dailyNewLimit ?? 6;
   const extra = getExtraNewForDate(profile, key);
   const learnedToday = profile.dailyStats[key]?.newLearned ?? 0;
   return Math.max(0, baseLimit + extra - learnedToday);
+}
+
+/**
+ * Updates per-branch middlegame plan quiz cooldown:
+ * - Correct: streak 1 -> 3d, 2 -> 7d, 3 -> 14d, 4+ -> 30d
+ * - Wrong: streak = 0 -> 1d (tomorrow)
+ */
+export function recordPlanQuizAnswer(
+  profile: UserProfile,
+  branchId: string,
+  correct: boolean,
+  now: Date = new Date()
+): UserProfile {
+  const prev = profile.planQuizHistory?.[branchId];
+  const nextStreak = correct ? (prev?.streak ?? 0) + 1 : 0;
+  const cooldownDays = !correct
+    ? 1
+    : nextStreak === 1
+      ? 3
+      : nextStreak === 2
+        ? 7
+        : nextStreak === 3
+          ? 14
+          : 30;
+  const nextDueAt = new Date(
+    now.getTime() + cooldownDays * 86400000
+  ).toISOString();
+
+  const next: UserProfile = {
+    ...profile,
+    updatedAt: now.toISOString(),
+    planQuizHistory: {
+      ...(profile.planQuizHistory ?? {}),
+      [branchId]: {
+        lastAnsweredAt: now.toISOString(),
+        nextDueAt,
+        streak: nextStreak,
+      },
+    },
+  };
+  saveProfile(next);
+  return next;
 }
 
 export function setMnemonicNote(
@@ -373,6 +421,19 @@ export function mergeClientProfiles(
   }
   const latestExtraDate = Object.keys(extraNewByDate).sort().at(-1);
 
+  const planQuizHistory: Record<string, PlanQuizRecord> = {
+    ...(remote.planQuizHistory ?? {}),
+  };
+  for (const [branchId, rec] of Object.entries(local.planQuizHistory ?? {})) {
+    const prev = planQuizHistory[branchId];
+    if (
+      !prev ||
+      Date.parse(rec.lastAnsweredAt) >= Date.parse(prev.lastAnsweredAt)
+    ) {
+      planQuizHistory[branchId] = rec;
+    }
+  }
+
   const localNewer = Date.parse(local.updatedAt) >= Date.parse(remote.updatedAt);
   return {
     updatedAt: localNewer ? local.updatedAt : remote.updatedAt,
@@ -381,8 +442,8 @@ export function mergeClientProfiles(
     blitzBestScore: Math.max(local.blitzBestScore, remote.blitzBestScore),
     dailyGoal: localNewer ? local.dailyGoal : remote.dailyGoal,
     dailyNewLimit: localNewer
-      ? (local.dailyNewLimit ?? remote.dailyNewLimit ?? 8)
-      : (remote.dailyNewLimit ?? local.dailyNewLimit ?? 8),
+      ? (local.dailyNewLimit ?? remote.dailyNewLimit ?? 6)
+      : (remote.dailyNewLimit ?? local.dailyNewLimit ?? 6),
     extraNewByDate,
     ...(latestExtraDate
       ? {
@@ -390,6 +451,7 @@ export function mergeClientProfiles(
           extraNewUnlockedCount: extraNewByDate[latestExtraDate],
         }
       : {}),
+    planQuizHistory,
     linkedAccounts: {
       ...(localNewer ? remote.linkedAccounts : local.linkedAccounts),
       ...(localNewer ? local.linkedAccounts : remote.linkedAccounts),

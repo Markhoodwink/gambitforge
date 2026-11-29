@@ -5,7 +5,7 @@ import {
   formatIntervalRussian,
   formatRatingBadgeRussian,
 } from './cognitiveEngine';
-import { gradeNodeWithFsrs } from './progressStore';
+import { enforceNextDayFloor, gradeNodeWithFsrs } from './progressStore';
 import type { ProgressMap } from '../types/opening';
 
 describe('cognitiveEngine latency-aware FSRS grading', () => {
@@ -57,5 +57,43 @@ describe('cognitiveEngine latency-aware FSRS grading', () => {
     expect(formatRatingBadgeRussian(Rating.Easy, 2800, fourDaysLater, now)).toBe(
       'Уверенно (2.8с) · Повтор через 4 дн.'
     );
+  });
+
+  it('never schedules sub-day 9-minute intervals on Hard/Good/Easy graduations', () => {
+    const now = new Date('2026-11-29T10:00:00.000Z');
+    const minHoursMs = now.getTime() + 16 * 3600000;
+    const tomorrowFloor = enforceNextDayFloor(now, now).getTime();
+
+    for (const rating of [Rating.Hard, Rating.Good, Rating.Easy] as const) {
+      const fresh = gradeNodeWithFsrs({}, `node-${rating}`, rating, 5000, now);
+      const freshDueMs = new Date(fresh.dueIso).getTime();
+      expect(freshDueMs).toBeGreaterThanOrEqual(minHoursMs);
+      expect(freshDueMs).toBeGreaterThanOrEqual(tomorrowFloor);
+      expect(formatIntervalRussian(fresh.dueIso, now)).not.toContain('мин.');
+
+      // Also verify graduating out of Zero-Echo after an Again lapse
+      const lapsed = gradeNodeWithFsrs(
+        fresh.nextProgress,
+        `node-${rating}`,
+        Rating.Again,
+        9000,
+        now
+      );
+      expect(new Date(lapsed.dueIso).getTime()).toBe(now.getTime());
+
+      const graduated = gradeNodeWithFsrs(
+        lapsed.nextProgress,
+        `node-${rating}`,
+        rating,
+        3500,
+        now
+      );
+      expect(new Date(graduated.dueIso).getTime()).toBeGreaterThanOrEqual(
+        minHoursMs
+      );
+      expect(formatIntervalRussian(graduated.dueIso, now)).not.toContain(
+        'мин.'
+      );
+    }
   });
 });

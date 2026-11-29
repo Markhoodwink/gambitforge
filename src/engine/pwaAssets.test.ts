@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { inflateSync } from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../server/app.js';
 import { SITE_THEME_META_COLORS } from './siteTheme';
@@ -84,6 +85,37 @@ describe('PWA manifest, PNG icons, theme meta colors, and server headers', () =>
       checkPng(icon.src, dim);
     }
     checkPng('icons/apple-touch-icon.png', 180);
+
+    // Verify icon-maskable-512.png corners are 100% opaque #131210 obsidian (no white ring)
+    const maskableBuf = readFileSync(
+      path.join(publicDir, 'icons/icon-maskable-512.png')
+    );
+    const idatParts: Buffer[] = [];
+    let offset = 8;
+    while (offset < maskableBuf.length) {
+      const len = maskableBuf.readUInt32BE(offset);
+      const type = maskableBuf.subarray(offset + 4, offset + 8).toString('ascii');
+      if (type === 'IDAT') {
+        idatParts.push(maskableBuf.subarray(offset + 8, offset + 8 + len));
+      }
+      offset += 12 + len;
+    }
+    const rawPixels = inflateSync(Buffer.concat(idatParts));
+    const stride = 512 * 4 + 1;
+    for (const [px, py] of [
+      [0, 0],
+      [511, 0],
+      [0, 511],
+      [511, 511],
+    ]) {
+      const idx = py * stride + 1 + px * 4;
+      expect([
+        rawPixels[idx],
+        rawPixels[idx + 1],
+        rawPixels[idx + 2],
+        rawPixels[idx + 3],
+      ]).toEqual([19, 18, 16, 255]);
+    }
   });
 
   it('maps each site theme to the exact Android status bar color', () => {

@@ -1,6 +1,7 @@
 import type {
   ColdStartContext,
   OpeningBranch,
+  PlanQuizRecord,
   ProgressMap,
   TrainingFormat,
   TrainingScope,
@@ -57,6 +58,7 @@ export interface BuildSessionParams {
   trainingFormat?: TrainingFormat;
   branchDecisionIds?: Record<string, string[]>;
   scopeBranchIds?: string[];
+  planQuizHistory?: Record<string, PlanQuizRecord>;
 }
 
 export interface ChunkDrillSpec {
@@ -187,6 +189,8 @@ function applyTrainingFormatAndPlans({
   trainingFormat,
   branchDecisionIds,
   scopeBranchIds,
+  planQuizHistory,
+  now = new Date(),
   isDryRun = false,
 }: {
   cards: SessionCard[];
@@ -195,6 +199,8 @@ function applyTrainingFormatAndPlans({
   trainingFormat: TrainingFormat;
   branchDecisionIds?: Record<string, string[]>;
   scopeBranchIds?: string[];
+  planQuizHistory?: Record<string, PlanQuizRecord>;
+  now?: Date;
   isDryRun?: boolean;
 }): SessionCard[] {
   if (!branchDecisionIds || trainingFormat === 'single') {
@@ -270,30 +276,49 @@ function applyTrainingFormatAndPlans({
     transformed.push(card);
   }
 
-  // Insert Plan Check ("Скан плана") once every ~5-6 cards in mixed mode
+  // Insert Plan Check ("Скан плана") respecting per-branch SRS cooldowns, max 1 per 6-card batch
   if (trainingFormat === 'mixed' && transformed.length >= 4) {
+    const nowMs = now.getTime();
     const candidateBranches =
       scopeBranchIds && scopeBranchIds.length > 0
         ? scopeBranchIds
         : Object.keys(branchDecisionIds);
 
-    const eligibleBranches = candidateBranches.filter((bId) => {
-      const seq = branchDecisionIds[bId] ?? [];
-      return seq.some(
-        (nid) =>
-          (progress[nid]?.attempts ?? 0) > 0 &&
-          (coldStartMap[nid]?.moveNumber ?? 0) >= 7
-      );
-    });
+    const eligibleBranches = candidateBranches
+      .filter((bId) => {
+        const seq = branchDecisionIds[bId] ?? [];
+        const learnedMovesCount = seq.filter(
+          (nid) => (progress[nid]?.attempts ?? 0) > 0
+        ).length;
+        if (learnedMovesCount < 3) return false;
+
+        const hist = planQuizHistory?.[bId];
+        if (!hist) return true;
+        const dueMs = Date.parse(hist.nextDueAt);
+        return !Number.isFinite(dueMs) || dueMs <= nowMs;
+      })
+      .sort((a, b) => {
+        const histA = planQuizHistory?.[a];
+        const histB = planQuizHistory?.[b];
+        const dueA = histA ? Date.parse(histA.nextDueAt) : 0;
+        const dueB = histB ? Date.parse(histB.nextDueAt) : 0;
+        return dueA - dueB;
+      });
 
     if (eligibleBranches.length > 0) {
+      const maxPlans = Math.min(
+        eligibleBranches.length,
+        Math.max(1, Math.floor(transformed.length / 6))
+      );
       const withPlans: SessionCard[] = [];
       let planPickIdx = 0;
       for (let i = 0; i < transformed.length; i += 1) {
         withPlans.push(transformed[i]);
-        if ((i === 4 || (i > 4 && (i - 4) % 6 === 0)) && planPickIdx < 2) {
-          const branchId =
-            eligibleBranches[planPickIdx % eligibleBranches.length];
+        if (
+          planPickIdx < maxPlans &&
+          (i === 4 || (i > 4 && (i - 4) % 6 === 0))
+        ) {
+          const branchId = eligibleBranches[planPickIdx];
           planPickIdx += 1;
           withPlans.push({
             nodeId: `plan:${branchId}`,
@@ -306,7 +331,6 @@ function applyTrainingFormatAndPlans({
           });
         }
       }
-      // If session had 4 cards and no slot hit index 4, insert one at the end
       if (planPickIdx === 0 && transformed.length >= 4) {
         const branchId = eligibleBranches[0];
         withPlans.push({
@@ -346,6 +370,7 @@ export function buildSmartSessionQueue({
   trainingFormat = 'single',
   branchDecisionIds,
   scopeBranchIds,
+  planQuizHistory,
 }: BuildSessionParams): SessionCard[] {
   const nowMs = now.getTime();
   const focusPool = scopeNodeIds ?? allNodeIds;
@@ -443,6 +468,8 @@ export function buildSmartSessionQueue({
     trainingFormat,
     branchDecisionIds,
     scopeBranchIds,
+    planQuizHistory,
+    now,
     isDryRun: false,
   });
 }

@@ -114,8 +114,8 @@ function renderIconPng(size, options = {}) {
   const bone = [228, 222, 211]; // #e4ded3
   const navyAccent = [0, 50, 98]; // #003262
 
-  // Normalized emblem scale (maskable keeps ~20% safe padding on all sides)
-  const emblemScale = maskable ? 0.68 : 0.88;
+  // Normalized emblem scale (maskable keeps crown strictly inside the inner 60% safe zone)
+  const emblemScale = maskable ? 0.58 : 0.86;
 
   // Classic royal chess crown polygon inside [-1, 1]
   const crownBody = [
@@ -145,12 +145,11 @@ function renderIconPng(size, options = {}) {
           const ux = ((px + (sx + 0.5) / supersample) / size) * 2 - 1;
           const uy = ((py + (sy + 0.5) / supersample) / size) * 2 - 1;
 
-          // Subtle radial ambient glow on obsidian background
-          const radial = Math.min(1, Math.hypot(ux, uy) / 1.25);
-          let color = mixColor(surface, obsidian, radial * 0.85);
-
-          // Decorative outer emblem frame on non-maskable icons
+          // Full edge-to-edge matte obsidian (#131210) background for maskable icons (zero white border/ring)
+          let color = obsidian;
           if (!maskable) {
+            const radial = Math.min(1, Math.hypot(ux, uy) / 1.25);
+            color = mixColor(surface, obsidian, radial * 0.85);
             const frameSdf = roundedRectSdf(ux, uy, 0, 0, 0.88, 0.88, 0.22);
             if (frameSdf > -0.025 && frameSdf < 0.0) {
               color = mixColor(color, brass, 0.42);

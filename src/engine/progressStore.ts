@@ -14,7 +14,25 @@ import type {
 } from '../types/opening';
 
 const STORAGE_KEY = 'gambitforge_qg_v2';
-const scheduler = fsrs();
+const scheduler = fsrs({
+  enable_short_term: false,
+  request_retention: 0.9,
+  enable_fuzz: true,
+});
+
+/**
+ * Enforces a clean sleep-consolidation floor for graduating passes:
+ * at least next local calendar day at 04:00 AND at least 16 hours ahead.
+ */
+export function enforceNextDayFloor(dueDate: Date, now: Date = new Date()): Date {
+  const nextMorning = new Date(now);
+  nextMorning.setHours(4, 0, 0, 0);
+  nextMorning.setDate(nextMorning.getDate() + 1);
+
+  const minHoursMs = now.getTime() + 16 * 3600_000;
+  const floorMs = Math.max(nextMorning.getTime(), minHoursMs);
+  return dueDate.getTime() >= floorMs ? dueDate : new Date(floorMs);
+}
 
 function getStorage(): Storage | null {
   if (typeof window === 'undefined') return null;
@@ -55,11 +73,71 @@ export function deserializeCard(serialized: SerializedFsrsCard): Card {
   };
 }
 
-export function deriveFsrsStatus(card: Card): FsrsStatus {
-  if (card.reps === 0) return 'new';
+export function deriveFsrsStatus(card: Card, attempts = card.reps): FsrsStatus {
+  if (card.reps === 0 && attempts === 0) return 'new';
   if (card.stability >= 7) return 'mastered';
   if (card.state === State.Review) return 'review';
   return 'learning';
+}
+
+export function getCardRetrievability(
+  record: NodeProgressRecord | undefined,
+  now: Date = new Date()
+): number {
+  if (!record || record.attempts === 0) return 0;
+  if (record.card.reps === 0) return 0.5;
+  const card = deserializeCard(record.card);
+  return Math.max(0, Math.min(1, scheduler.retrievability(card, now)));
+}
+
+export function getAverageRetrievabilityPct(
+  progress: ProgressMap,
+  nodeIds: string[],
+  now: Date = new Date()
+): number {
+  let sum = 0;
+  let count = 0;
+  for (const id of nodeIds) {
+    const rec = progress[id];
+    if (!rec || rec.attempts === 0) continue;
+    sum += getCardRetrievability(rec, now);
+    count += 1;
+  }
+  if (count === 0) return 0;
+  return Math.round((sum / count) * 100);
+}
+
+/**
+ * Immediately moves a newly demonstrated card out of `'new'` into `'learning'`
+ * (due now) so tab switches or restarts never show the same teach tutorial again.
+ */
+export function markNodeAsTaught(
+  current: ProgressMap,
+  nodeId: string,
+  now: Date = new Date()
+): ProgressMap {
+  const existing = current[nodeId];
+  if (existing && existing.attempts > 0) {
+    return current;
+  }
+
+  const card = createEmptyCard(now);
+  const record: NodeProgressRecord = {
+    nodeId,
+    card: serializeCard(card),
+    attempts: 1,
+    lapses: 0,
+    avgLatencyMs: 0,
+    lastReviewedAt: now.toISOString(),
+    status: 'learning',
+  };
+
+  const nextProgress: ProgressMap = {
+    ...current,
+    [nodeId]: record,
+  };
+  saveProgress(nextProgress);
+  return nextProgress;
 }
 
 export function createInitialRecord(
@@ -130,7 +208,13 @@ export function gradeNodeWithFsrs(
   const existing = current[nodeId] ?? createInitialRecord(nodeId, now);
   const currentCard = deserializeCard(existing.card);
   const result = scheduler.next(currentCard, now, rating);
-  const updatedCard = result.card;
+  const updatedCard = {
+    ...result.card,
+    due:
+      rating === Rating.Again
+        ? new Date(now)
+        : enforceNextDayFloor(result.card.due, now),
+  };
 
   const nextAttempts = existing.attempts + 1;
   const nextLapses = existing.lapses + (rating === Rating.Again ? 1 : 0);
@@ -138,7 +222,7 @@ export function gradeNodeWithFsrs(
   const nextAvgLatency =
     validLatency === null
       ? existing.avgLatencyMs
-      : existing.attempts === 0
+      : existing.attempts === 0 || existing.avgLatencyMs === 0
         ? validLatency
         : Math.round(
             (existing.avgLatencyMs * existing.attempts + validLatency) /
@@ -152,7 +236,7 @@ export function gradeNodeWithFsrs(
     lapses: nextLapses,
     avgLatencyMs: nextAvgLatency,
     lastReviewedAt: now.toISOString(),
-    status: deriveFsrsStatus(updatedCard),
+    status: deriveFsrsStatus(updatedCard, nextAttempts),
   };
 
   const nextProgress: ProgressMap = {

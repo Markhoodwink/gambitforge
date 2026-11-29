@@ -154,6 +154,12 @@ export interface DailyActivity {
   newLearned?: number;
 }
 
+export interface PlanQuizRecord {
+  lastAnsweredAt: string;
+  nextDueAt: string;
+  streak: number;
+}
+
 export interface UserProfile {
   updatedAt: string;
   notes: Record<string, MnemonicNote>;
@@ -164,6 +170,7 @@ export interface UserProfile {
   extraNewByDate?: Record<string, number>;
   extraNewUnlockedDate?: string;
   extraNewUnlockedCount?: number;
+  planQuizHistory?: Record<string, PlanQuizRecord>;
   linkedAccounts: {
     lichess?: string;
     chesscom?: string;

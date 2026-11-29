@@ -10,11 +10,12 @@ import {
   createDefaultProfile,
   getDateKey,
   getRemainingNewToday,
+  recordPlanQuizAnswer,
   recordProfileActivity,
   setDailyNewLimit,
   unlockExtraNewToday,
 } from './profileStore';
-import { gradeNodeWithFsrs } from './progressStore';
+import { gradeNodeWithFsrs, markNodeAsTaught } from './progressStore';
 import {
   buildChunkDrill,
   buildCramDryRunSession,
@@ -316,5 +317,100 @@ describe('Zero-Echo sessionQueue scheduler', () => {
     });
     expect(mixedQueue.some((c) => c.exerciseType === 'chunk3')).toBe(true);
     expect(mixedQueue.some((c) => c.exerciseType === 'plan_check')).toBe(true);
+  });
+
+  it('transitions a taught card out of new immediately and respects planQuizHistory cooldowns', () => {
+    const now = new Date('2026-11-29T12:00:00.000Z');
+    const initialQueue = buildSmartSessionQueue({
+      allNodeIds: QG_ALL_DECISION_IDS,
+      progress: {},
+      coldStartMap: QG_COLD_START_MAP,
+      remainingNewToday: 6,
+      now,
+    });
+    const firstNewId = initialQueue[0].nodeId;
+    expect(initialQueue[0].phase).toBe('teach');
+
+    // Teaching immediately marks node as learning and consumes 1 daily new slot
+    const afterTeachProgress = markNodeAsTaught({}, firstNewId, now);
+    expect(afterTeachProgress[firstNewId].status).toBe('learning');
+    expect(afterTeachProgress[firstNewId].attempts).toBe(1);
+
+    const profileAfterTeach = recordProfileActivity(
+      createDefaultProfile(),
+      { reviews: 1, correct: 1, newLearned: 1 },
+      now
+    );
+    expect(getRemainingNewToday(profileAfterTeach, now)).toBe(5);
+
+    // Rebuilding session (e.g. after switching tabs) MUST NOT show firstNewId as 'teach' again
+    const rebuiltQueue = buildSmartSessionQueue({
+      allNodeIds: QG_ALL_DECISION_IDS,
+      progress: afterTeachProgress,
+      coldStartMap: QG_COLD_START_MAP,
+      remainingNewToday: getRemainingNewToday(profileAfterTeach, now),
+      now,
+    });
+    const rebuiltCard = rebuiltQueue.find((c) => c.nodeId === firstNewId);
+    expect(rebuiltCard?.kind).toBe('due');
+    expect(rebuiltCard?.phase).toBe('test');
+
+    // Plan Quiz SRS cooldown test (3d -> 7d -> 14d -> 30d; wrong -> 1d)
+    const past = new Date('2026-11-29T06:00:00.000Z');
+    const branchId = 'qgd-knight-nxd5';
+    let branchProgress: ProgressMap = {};
+    for (const id of QG_BRANCH_DECISION_IDS[branchId]) {
+      branchProgress = gradeNodeWithFsrs(
+        branchProgress,
+        id,
+        Rating.Again,
+        3000,
+        past
+      ).nextProgress;
+    }
+
+    let prof = recordPlanQuizAnswer(createDefaultProfile(), branchId, true, now);
+    expect(prof.planQuizHistory?.[branchId]?.streak).toBe(1);
+
+    // Within 3-day cooldown -> no plan_check for that branch
+    const suppressed = buildSmartSessionQueue({
+      allNodeIds: QG_ALL_DECISION_IDS,
+      progress: branchProgress,
+      coldStartMap: QG_COLD_START_MAP,
+      remainingNewToday: 0,
+      now: new Date(now.getTime() + 2 * 86400000),
+      scopeNodeIds: QG_BRANCH_DECISION_IDS[branchId],
+      scopeBranchIds: [branchId],
+      trainingFormat: 'mixed',
+      branchDecisionIds: QG_BRANCH_DECISION_IDS,
+      planQuizHistory: prof.planQuizHistory,
+    });
+    expect(suppressed.some((c) => c.exerciseType === 'plan_check')).toBe(false);
+
+    // After 3-day cooldown expires -> plan_check returns
+    const afterCooldown = new Date(now.getTime() + 3 * 86400000 + 60000);
+    const unlocked = buildSmartSessionQueue({
+      allNodeIds: QG_ALL_DECISION_IDS,
+      progress: branchProgress,
+      coldStartMap: QG_COLD_START_MAP,
+      remainingNewToday: 0,
+      now: afterCooldown,
+      scopeNodeIds: QG_BRANCH_DECISION_IDS[branchId],
+      scopeBranchIds: [branchId],
+      trainingFormat: 'mixed',
+      branchDecisionIds: QG_BRANCH_DECISION_IDS,
+      planQuizHistory: prof.planQuizHistory,
+    });
+    expect(unlocked.some((c) => c.exerciseType === 'plan_check')).toBe(true);
+
+    // Wrong answer resets streak to 0 and schedules 1-day cooldown
+    prof = recordPlanQuizAnswer(prof, branchId, false, afterCooldown);
+    expect(prof.planQuizHistory?.[branchId]?.streak).toBe(0);
+    const diffDays = Math.round(
+      (Date.parse(prof.planQuizHistory![branchId].nextDueAt) -
+        afterCooldown.getTime()) /
+        86400000
+    );
+    expect(diffDays).toBe(1);
   });
 });

@@ -244,6 +244,13 @@ describe('Express auth & progress sync API', () => {
       },
       extraNewUnlockedDate: '2026-11-28',
       extraNewUnlockedCount: 4,
+      planQuizHistory: {
+        'qgd-exchange-main': {
+          lastAnsweredAt: '2026-11-28T11:45:00.000Z',
+          nextDueAt: '2026-12-01T11:45:00.000Z',
+          streak: 1,
+        },
+      },
       dailyStats: {
         '2026-11-28': {
           reviews: 12,
@@ -269,6 +276,7 @@ describe('Express auth & progress sync API', () => {
     expect(mergedBody.profile.extraNewByDate?.['2026-11-28']).toBe(4);
     expect(mergedBody.profile.notes.node1?.text).toBe('Новая заметка');
     expect(mergedBody.profile.notes.node2?.text).toBe('Слон на e7!');
+    expect(mergedBody.profile.planQuizHistory?.['qgd-exchange-main']?.streak).toBe(1);
     expect(mergedBody.profile.dailyStats['2026-11-28']).toEqual({
       reviews: 12,
       correct: 10,
