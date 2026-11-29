@@ -10,6 +10,21 @@ import type {
 const PROFILE_STORAGE_KEY = 'gambitforge_profile_v1';
 const TRAINING_PREFS_KEY = 'gambitforge_training_prefs_v1';
 
+export const DAILY_NEW_PRESETS = [4, 6, 10] as const;
+
+/**
+ * Normalizes legacy daily new-card limits (e.g. 5 -> 4, 8 -> 6, 12 -> 10)
+ * onto the active `[4, 6, 10]` presets so UI controls always match cleanly.
+ */
+export function normalizeDailyNewLimit(limit: unknown): number {
+  if (typeof limit !== 'number' || !Number.isFinite(limit) || limit <= 0) {
+    return 6;
+  }
+  if (limit <= 5) return 4;
+  if (limit <= 8) return 6;
+  return 10;
+}
+
 interface StoredTrainingPrefs {
   strictness?: unknown;
   format?: unknown;
@@ -117,10 +132,7 @@ export function loadProfile(): UserProfile {
         typeof parsed.dailyGoal === 'number' && parsed.dailyGoal > 0
           ? parsed.dailyGoal
           : 15,
-      dailyNewLimit:
-        typeof parsed.dailyNewLimit === 'number' && parsed.dailyNewLimit > 0
-          ? parsed.dailyNewLimit
-          : 6,
+      dailyNewLimit: normalizeDailyNewLimit(parsed.dailyNewLimit),
       extraNewByDate:
         parsed.extraNewByDate && typeof parsed.extraNewByDate === 'object'
           ? parsed.extraNewByDate
@@ -214,7 +226,7 @@ export function setDailyNewLimit(
   const next: UserProfile = {
     ...profile,
     updatedAt: now.toISOString(),
-    dailyNewLimit: Math.max(1, Math.min(50, Math.round(limit))),
+    dailyNewLimit: normalizeDailyNewLimit(limit),
   };
   saveProfile(next);
   return next;
@@ -256,7 +268,7 @@ export function getRemainingNewToday(
   now: Date = new Date()
 ): number {
   const key = getDateKey(now);
-  const baseLimit = profile.dailyNewLimit ?? 6;
+  const baseLimit = normalizeDailyNewLimit(profile.dailyNewLimit);
   const extra = getExtraNewForDate(profile, key);
   const learnedToday = profile.dailyStats[key]?.newLearned ?? 0;
   return Math.max(0, baseLimit + extra - learnedToday);
@@ -450,9 +462,11 @@ export function mergeClientProfiles(
     dailyStats,
     blitzBestScore: Math.max(local.blitzBestScore, remote.blitzBestScore),
     dailyGoal: localNewer ? local.dailyGoal : remote.dailyGoal,
-    dailyNewLimit: localNewer
-      ? (local.dailyNewLimit ?? remote.dailyNewLimit ?? 6)
-      : (remote.dailyNewLimit ?? local.dailyNewLimit ?? 6),
+    dailyNewLimit: normalizeDailyNewLimit(
+      localNewer
+        ? (local.dailyNewLimit ?? remote.dailyNewLimit)
+        : (remote.dailyNewLimit ?? local.dailyNewLimit)
+    ),
     extraNewByDate,
     ...(latestExtraDate
       ? {

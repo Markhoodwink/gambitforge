@@ -621,6 +621,36 @@ export interface ScheduleSummary {
 
 const RU_WEEKDAYS = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
 
+export function startOfLocalDay(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+/**
+ * Formats a future/today FSRS due timestamp using the exact same local calendar-day
+ * boundary as `forecast7Days` so chart buckets and list labels never contradict.
+ */
+export function formatScheduleDayLabel(
+  dueAt: string | Date,
+  now: Date = new Date()
+): string {
+  const dueDate = dueAt instanceof Date ? dueAt : new Date(dueAt);
+  const startToday = startOfLocalDay(now).getTime();
+  const startDue = startOfLocalDay(dueDate).getTime();
+  const dayDiff = Math.round((startDue - startToday) / 86_400_000);
+
+  if (dayDiff <= 0) {
+    const msLeft = dueDate.getTime() - now.getTime();
+    if (msLeft <= 0) return 'сейчас';
+    const totalMin = Math.max(1, Math.round(msLeft / 60000));
+    const hrs = Math.floor(totalMin / 60);
+    const mins = totalMin % 60;
+    return hrs > 0 ? `сегодня · ${hrs}ч ${mins}м` : `сегодня · ${mins}м`;
+  }
+  if (dayDiff === 1) return 'завтра';
+  const weekday = RU_WEEKDAYS[dueDate.getDay()];
+  return `${weekday} · ${dayDiff} дн.`;
+}
+
 export function getScheduleSummary(
   progress: ProgressMap,
   allNodeIds: string[],

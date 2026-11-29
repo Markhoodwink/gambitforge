@@ -68,6 +68,7 @@ import {
   getRemainingNewToday,
   loadTrainingFormat,
   loadTrainingStrictness,
+  normalizeDailyNewLimit,
   saveTrainingFormat,
   saveTrainingStrictness,
 } from '../engine/profileStore';
@@ -1322,7 +1323,9 @@ export function SmartTrainingView({
     1,
     ...scheduleSummary.forecast7Days.map((d) => d.count)
   );
-  const activeNewLimit = profile.dailyNewLimit ?? 6;
+  const activeNewLimit = normalizeDailyNewLimit(profile.dailyNewLimit);
+  const dailyNewTotalAllowed =
+    activeNewLimit + (profile.extraNewByDate?.[getDateKey()] ?? 0);
   const activeScopeNodes =
     trainingScope.kind === 'all'
       ? QG_ALL_DECISION_IDS
@@ -1505,12 +1508,12 @@ export function SmartTrainingView({
           <div className="text-[11px] font-medium text-[var(--text-muted)]">
             Новые сегодня
           </div>
-          <div className="mt-0.5 flex items-baseline gap-1.5 font-mono">
+          <div className="mt-0.5 flex flex-wrap items-baseline gap-1.5 font-mono">
             <span className="text-lg font-bold text-[var(--info)]">
-              {scheduleSummary.remainingNewToday}
+              {scheduleSummary.remainingNewToday} из {dailyNewTotalAllowed}
             </span>
             <span className="text-[10px] text-[var(--text-muted)]/75">
-              всего {scheduleSummary.totalUnseenNew}
+              в базе ещё {scheduleSummary.totalUnseenNew}
             </span>
           </div>
         </div>
@@ -1839,10 +1842,14 @@ export function SmartTrainingView({
               </div>
               <div>
                 <h2 className="font-serif-title text-lg font-bold text-[var(--text-primary)]">
-                  Блок завершён!
+                  Порция пройдена!
                 </h2>
                 <p className="text-xs text-[var(--text-muted)]">
-                  Все позиции блока прошли через буфер Zero-Echo.
+                  Новые позиции подаются порциями по 4, чтобы буфер Zero-Echo успел их закрепить. На сегодня осталось:{' '}
+                  <strong className="text-[var(--text-primary)]">
+                    {scheduleSummary.dueNowCount} повт., {scheduleSummary.remainingNewToday} новых
+                  </strong>
+                  .
                 </p>
               </div>
             </div>
@@ -1885,7 +1892,7 @@ export function SmartTrainingView({
                 className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-5 py-2.5 text-xs font-semibold text-[var(--accent-contrast)] transition hover:bg-[var(--accent-hover)] sm:w-auto"
               >
                 <Sparkles className="h-4 w-4" />
-                Продолжить ({scheduleSummary.dueNowCount} повт.,{' '}
+                Следующая порция ({scheduleSummary.dueNowCount} повт.,{' '}
                 {scheduleSummary.remainingNewToday} новых)
               </button>
             </div>

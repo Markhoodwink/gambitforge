@@ -219,6 +219,15 @@ export function isValidUserProfile(val: unknown): val is UserProfile {
   return true;
 }
 
+function normalizeServerDailyNewLimit(limit: unknown): number {
+  if (typeof limit !== 'number' || !Number.isFinite(limit) || limit <= 0) {
+    return 6;
+  }
+  if (limit <= 5) return 4;
+  if (limit <= 8) return 6;
+  return 10;
+}
+
 export function mergeServerProfiles(
   incoming: UserProfile,
   existing: UserProfile | undefined
@@ -304,9 +313,11 @@ export function mergeServerProfiles(
     dailyStats,
     blitzBestScore: Math.max(existing.blitzBestScore, incoming.blitzBestScore),
     dailyGoal: incNewer ? incoming.dailyGoal : existing.dailyGoal,
-    dailyNewLimit: incNewer
-      ? (incoming.dailyNewLimit ?? existing.dailyNewLimit ?? 6)
-      : (existing.dailyNewLimit ?? incoming.dailyNewLimit ?? 6),
+    dailyNewLimit: normalizeServerDailyNewLimit(
+      incNewer
+        ? (incoming.dailyNewLimit ?? existing.dailyNewLimit)
+        : (existing.dailyNewLimit ?? incoming.dailyNewLimit)
+    ),
     extraNewByDate,
     ...(latestExtraDate
       ? {

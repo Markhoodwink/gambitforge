@@ -10,18 +10,24 @@ import {
   createDefaultProfile,
   getDateKey,
   getRemainingNewToday,
+  normalizeDailyNewLimit,
   recordPlanQuizAnswer,
   recordProfileActivity,
   setDailyNewLimit,
   unlockExtraNewToday,
 } from './profileStore';
-import { gradeNodeWithFsrs, markNodeAsTaught } from './progressStore';
+import {
+  getCardRetrievability,
+  gradeNodeWithFsrs,
+  markNodeAsTaught,
+} from './progressStore';
 import {
   buildChunkDrill,
   buildCramDryRunSession,
   buildSmartSessionQueue,
   buildTrainingSession,
   createSessionState,
+  formatScheduleDayLabel,
   getScheduleSummary,
   resolveScopeNodeIds,
   submitSessionCardOutcome,
@@ -167,10 +173,10 @@ describe('Zero-Echo sessionQueue scheduler', () => {
 
   it('enforces dailyNewLimit and supports +4 extra new cards today', () => {
     const now = new Date('2026-11-28T12:00:00.000Z');
-    let profile = setDailyNewLimit(createDefaultProfile(), 5, now);
-    expect(getRemainingNewToday(profile, now)).toBe(5);
+    let profile = setDailyNewLimit(createDefaultProfile(), 4, now);
+    expect(getRemainingNewToday(profile, now)).toBe(4);
 
-    profile = recordProfileActivity(profile, { reviews: 5, newLearned: 5 }, now);
+    profile = recordProfileActivity(profile, { reviews: 4, newLearned: 4 }, now);
     expect(getRemainingNewToday(profile, now)).toBe(0);
 
     const queueAtCap = buildSmartSessionQueue({
@@ -412,5 +418,55 @@ describe('Zero-Echo sessionQueue scheduler', () => {
         86400000
     );
     expect(diffDays).toBe(1);
+  });
+
+  it('aligns formatScheduleDayLabel with forecast7Days calendar days, normalizes legacy limits, and decays retrievability smoothly', () => {
+    // 1. Calendar-day consistency: 10:00 Sunday -> 04:00 Tuesday is 42h (< 48h),
+    // but it is day +2 (Tuesday), NEVER 'завтра'
+    const sundayMorning = new Date(2026, 10, 29, 10, 0, 0); // Sun Nov 29
+    const mondayMorning = new Date(2026, 10, 30, 8, 0, 0); // Mon Nov 30 (+1)
+    const tuesdayEarly = new Date(2026, 11, 1, 4, 0, 0); // Tue Dec 1 (+2, 42h away)
+
+    expect(formatScheduleDayLabel(mondayMorning, sundayMorning)).toBe('завтра');
+    const tuesdayLabel = formatScheduleDayLabel(tuesdayEarly, sundayMorning);
+    expect(tuesdayLabel).not.toBe('завтра');
+    expect(tuesdayLabel).toBe('Вт · 2 дн.');
+
+    // Verify forecast7Days buckets match: index 1 = Завтра (Mon), index 2 = Вт (Tue)
+    const p1 = gradeNodeWithFsrs({}, 'n-mon', Rating.Good, 5000, sundayMorning);
+    const p2 = gradeNodeWithFsrs(
+      p1.nextProgress,
+      'n-tue',
+      Rating.Good,
+      5000,
+      sundayMorning
+    );
+    p2.nextProgress['n-mon'].card.due = mondayMorning.toISOString();
+    p2.nextProgress['n-tue'].card.due = tuesdayEarly.toISOString();
+    const summary = getScheduleSummary(
+      p2.nextProgress,
+      ['n-mon', 'n-tue'],
+      createDefaultProfile(),
+      sundayMorning
+    );
+    expect(summary.forecast7Days[1].count).toBe(1);
+    expect(summary.forecast7Days[2].count).toBe(1);
+
+    // 2. Legacy dailyNewLimit normalization
+    expect(normalizeDailyNewLimit(5)).toBe(4);
+    expect(normalizeDailyNewLimit(8)).toBe(6);
+    expect(normalizeDailyNewLimit(12)).toBe(10);
+    expect(normalizeDailyNewLimit(undefined)).toBe(6);
+
+    // 3. Fractional retrievability decreases smoothly over hours for low-stability cards
+    const graded = gradeNodeWithFsrs({}, 'n-decay', Rating.Hard, 13000, sundayMorning);
+    const atReview = getCardRetrievability(graded.record, sundayMorning);
+    const tenHoursLater = getCardRetrievability(
+      graded.record,
+      new Date(sundayMorning.getTime() + 10 * 3600000)
+    );
+    expect(atReview).toBeCloseTo(1, 3);
+    expect(tenHoursLater).toBeLessThan(0.99);
+    expect(tenHoursLater).toBeGreaterThan(0.85);
   });
 });

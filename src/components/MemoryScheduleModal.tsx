@@ -4,12 +4,15 @@ import {
   QG_BRANCHES,
   QG_COLD_START_MAP,
 } from '../data/queensGambitRepertoire';
-import { formatIntervalRussian } from '../engine/cognitiveEngine';
 import {
   getAverageRetrievabilityPct,
   getCardRetrievability,
 } from '../engine/progressStore';
-import type { ScheduleSummary } from '../engine/sessionQueue';
+import {
+  formatScheduleDayLabel,
+  startOfLocalDay,
+  type ScheduleSummary,
+} from '../engine/sessionQueue';
 import type { ProgressMap } from '../types/opening';
 
 export interface MemoryScheduleModalProps {
@@ -51,15 +54,13 @@ export function MemoryScheduleModal({
           moveNumber: number;
           dueLabel: string;
           strengthPct: number;
+          stabilityLabel: string;
         }>,
       };
     }
 
     const now = new Date(nowMs);
-    const tomorrowEnd = new Date(now);
-    tomorrowEnd.setDate(now.getDate() + 1);
-    tomorrowEnd.setHours(23, 59, 59, 999);
-    const tomorrowEndMs = tomorrowEnd.getTime();
+    const startTodayMs = startOfLocalDay(now).getTime();
 
     const avgRetrievabilityPct = getAverageRetrievabilityPct(
       progress,
@@ -75,6 +76,7 @@ export function MemoryScheduleModal({
       branchName: string;
       moveNumber: number;
       strengthPct: number;
+      stabilityLabel: string;
     }> = [];
 
     let unlocksTomorrowCount = 0;
@@ -82,10 +84,14 @@ export function MemoryScheduleModal({
     for (const id of nodeIds) {
       const rec = progress[id];
       if (!rec || rec.attempts === 0) continue;
-      const dueMs = new Date(rec.card.due).getTime();
+      const dueDate = new Date(rec.card.due);
+      const dueMs = dueDate.getTime();
       if (dueMs <= nowMs) continue;
 
-      if (dueMs <= tomorrowEndMs) {
+      const dayDiff = Math.round(
+        (startOfLocalDay(dueDate).getTime() - startTodayMs) / 86_400_000
+      );
+      if (dayDiff === 1) {
         unlocksTomorrowCount += 1;
       }
 
@@ -98,6 +104,7 @@ export function MemoryScheduleModal({
           (ctx ? branchById.get(ctx.branchId) ?? ctx.branchName : 'Ветка'),
         moveNumber: ctx?.moveNumber ?? 0,
         strengthPct: Math.round(getCardRetrievability(rec, now) * 100),
+        stabilityLabel: rec.card.stability.toFixed(1),
       });
     }
 
@@ -111,11 +118,9 @@ export function MemoryScheduleModal({
       nodeId: item.nodeId,
       branchName: item.branchName,
       moveNumber: item.moveNumber,
-      dueLabel: formatIntervalRussian(item.dueIso, now).replace(
-        /^Повтор\s+/i,
-        ''
-      ),
+      dueLabel: formatScheduleDayLabel(item.dueIso, now),
       strengthPct: item.strengthPct,
+      stabilityLabel: item.stabilityLabel,
     }));
 
     return {
@@ -274,8 +279,10 @@ export function MemoryScheduleModal({
                     <div className="truncate font-medium text-[var(--text-primary)]">
                       {item.branchName}
                     </div>
-                    <div className="mt-0.5 flex items-center gap-2 text-[11px] text-[var(--text-muted)]">
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
                       <span className="font-mono">Ход {item.moveNumber}</span>
+                      <span>·</span>
+                      <span className="font-mono">S = {item.stabilityLabel} дн.</span>
                       <span>·</span>
                       <span>Прочность {item.strengthPct}%</span>
                     </div>

@@ -86,8 +86,15 @@ export function getCardRetrievability(
 ): number {
   if (!record || record.attempts === 0) return 0;
   if (record.card.reps === 0) return 0.5;
-  const card = deserializeCard(record.card);
-  return Math.max(0, Math.min(1, scheduler.retrievability(card, now)));
+  const lastMs = record.card.last_review
+    ? new Date(record.card.last_review).getTime()
+    : record.lastReviewedAt
+      ? new Date(record.lastReviewedAt).getTime()
+      : now.getTime();
+  const elapsedDays = Math.max(0, (now.getTime() - lastMs) / 86_400_000);
+  const stability = Math.max(0.05, record.card.stability);
+  const r = Math.pow(1 + (19 / 81) * (elapsedDays / stability), -0.5);
+  return Math.max(0, Math.min(1, r));
 }
 
 export function getAverageRetrievabilityPct(

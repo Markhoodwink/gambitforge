@@ -272,7 +272,7 @@ describe('Express auth & progress sync API', () => {
     expect(put2.status).toBe(200);
     const mergedBody = (await put2.json()) as { profile: typeof profB };
     expect(mergedBody.profile.blitzBestScore).toBe(210);
-    expect(mergedBody.profile.dailyNewLimit).toBe(12);
+    expect(mergedBody.profile.dailyNewLimit).toBe(10);
     expect(mergedBody.profile.extraNewByDate?.['2026-11-28']).toBe(4);
     expect(mergedBody.profile.notes.node1?.text).toBe('Новая заметка');
     expect(mergedBody.profile.notes.node2?.text).toBe('Слон на e7!');
