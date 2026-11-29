@@ -1,10 +1,19 @@
 import { Chess } from 'chess.js';
-import { QG_BRANCHES, QG_NODES } from '../data/queensGambitRepertoire';
+import { OPENINGS_REGISTRY } from '../data/openingsRegistry';
 import { normalizeFen } from './openingGraph';
-import type { ExternalGame } from '../types/opening';
+import type {
+  ExternalGame,
+  OpeningBranch,
+  OpeningDeck,
+  OpeningId,
+  OpeningNode,
+  PlayerColor,
+} from '../types/opening';
 
 export interface WhiteLeakItem {
   gameId: string;
+  openingId?: OpeningId;
+  userColor?: PlayerColor;
   platform: ExternalGame['platform'];
   gameUrl: string;
   date: string;
@@ -27,6 +36,7 @@ export interface WhiteLeakItem {
 
 export interface TranspositionItem {
   gameId: string;
+  openingId?: OpeningId;
   moveNumber: number;
   playedSan: string;
   expectedSan: string;
@@ -36,6 +46,7 @@ export interface TranspositionItem {
 
 export interface BookAlternativeItem {
   gameId: string;
+  openingId?: OpeningId;
   gameUrl: string;
   opponent: string;
   result: ExternalGame['result'];
@@ -48,6 +59,7 @@ export interface BookAlternativeItem {
 
 export interface BlackDeviationItem {
   gameId: string;
+  openingId?: OpeningId;
   opponent: string;
   moveNumber: number;
   playedSan: string;
@@ -56,6 +68,7 @@ export interface BlackDeviationItem {
 
 export interface BranchRealStats {
   branchId: string;
+  openingId?: OpeningId;
   branchName: string;
   eco: string;
   games: number;
@@ -77,14 +90,17 @@ export interface GameLeakReport {
   branchStats: BranchRealStats[];
 }
 
-function findMatchingBranchId(movesPlayedSoFar: string[]): {
+function findMatchingBranchId(
+  branches: OpeningBranch[],
+  movesPlayedSoFar: string[]
+): {
   branchId: string;
   branchName: string;
 } {
-  let best = QG_BRANCHES[0];
+  let best = branches[0];
   let bestMatchLen = -1;
 
-  for (const branch of QG_BRANCHES) {
+  for (const branch of branches) {
     let len = 0;
     for (
       let i = 0;
@@ -106,69 +122,93 @@ function findMatchingBranchId(movesPlayedSoFar: string[]): {
   return { branchId: best.id, branchName: best.shortName };
 }
 
-function findBranchNameForNode(nodeId: string, fallback: string): string {
-  return QG_NODES[nodeId]?.branchName ?? fallback;
+function findBranchNameForNode(
+  graph: Record<string, OpeningNode>,
+  nodeId: string,
+  fallback: string
+): string {
+  return graph[nodeId]?.branchName ?? fallback;
 }
 
-export function analyzeGamesForLeaks(games: ExternalGame[]): GameLeakReport {
+function findMatchingDeckForGame(
+  game: ExternalGame,
+  openings: OpeningDeck[]
+): OpeningDeck | null {
+  const userColor: PlayerColor = game.userColor ?? 'white';
+  for (const deck of openings) {
+    if (deck.playerColor !== userColor) continue;
+    if (game.movesSan.length <= deck.rootMovesSan.length) continue;
+    const prefixMatches = deck.rootMovesSan.every(
+      (san, idx) => game.movesSan[idx] === san
+    );
+    if (prefixMatches) return deck;
+  }
+  return null;
+}
+
+export function analyzeGamesForLeaks(
+  games: ExternalGame[],
+  openings: OpeningDeck[] = OPENINGS_REGISTRY
+): GameLeakReport {
   const leaks: WhiteLeakItem[] = [];
   const transpositions: TranspositionItem[] = [];
   const bookAlternatives: BookAlternativeItem[] = [];
   const blackDeviations: BlackDeviationItem[] = [];
   const branchMap = new Map<string, BranchRealStats>();
 
-  for (const b of QG_BRANCHES) {
-    branchMap.set(b.id, {
-      branchId: b.id,
-      branchName: b.shortName,
-      eco: b.eco,
-      games: 0,
-      wins: 0,
-      draws: 0,
-      losses: 0,
-      hits: 0,
-      leaks: 0,
-    });
+  for (const deck of openings) {
+    for (const b of deck.branches) {
+      branchMap.set(b.id, {
+        branchId: b.id,
+        openingId: deck.id,
+        branchName: b.shortName,
+        eco: b.eco,
+        games: 0,
+        wins: 0,
+        draws: 0,
+        losses: 0,
+        hits: 0,
+        leaks: 0,
+      });
+    }
   }
 
+  let matchedGamesCount = 0;
   let winsTotal = 0;
-  let totalWhiteBookOpportunities = 0;
-  let totalWhiteBookMatches = 0;
+  let totalPlayerBookOpportunities = 0;
+  let totalPlayerBookMatches = 0;
 
   for (const game of games) {
+    const deck = findMatchingDeckForGame(game, openings);
+    if (!deck) continue;
+
+    matchedGamesCount += 1;
     if (game.result === 'win') winsTotal += 1;
     const chess = new Chess();
 
-    if (
-      game.movesSan.length < 4 ||
-      game.movesSan[0] !== 'd4' ||
-      game.movesSan[1] !== 'd5' ||
-      game.movesSan[2] !== 'c4'
-    ) {
-      continue;
-    }
-
     try {
-      chess.move('d4');
-      chess.move('d5');
-      chess.move('c4');
+      for (const rootSan of deck.rootMovesSan) {
+        chess.move(rootSan);
+      }
     } catch {
       continue;
     }
 
-    const prefixPlayed = ['d4', 'd5', 'c4'];
-    let matchedBranch = findMatchingBranchId(prefixPlayed);
+    const userColor: PlayerColor = game.userColor ?? deck.playerColor;
+    const playerTurn = userColor === 'black' ? 'b' : 'w';
+    const prefixPlayed = [...deck.rootMovesSan];
+    let matchedBranch = findMatchingBranchId(deck.branches, prefixPlayed);
     let outcome:
       | 'repertoire_hit'
       | 'book_alternative'
       | 'white_leak'
       | 'black_deviated_first' = 'repertoire_hit';
 
-    for (let ply = 3; ply < game.movesSan.length; ply += 1) {
+    for (let ply = deck.rootMovesSan.length; ply < game.movesSan.length; ply += 1) {
       const san = game.movesSan[ply];
       const fenBefore = chess.fen();
       const nodeId = normalizeFen(fenBefore);
-      const node = QG_NODES[nodeId];
+      const node = deck.graph[nodeId];
       if (!node) {
         break;
       }
@@ -176,12 +216,12 @@ export function analyzeGamesForLeaks(games: ExternalGame[]): GameLeakReport {
       const moveNumber = chess.moveNumber();
       if (moveNumber > 10) break;
 
-      if (chess.turn() === 'w') {
+      if (chess.turn() === playerTurn) {
         if (!node.expectedMove) break;
-        totalWhiteBookOpportunities += 1;
+        totalPlayerBookOpportunities += 1;
 
         if (san === node.expectedMove.san) {
-          totalWhiteBookMatches += 1;
+          totalPlayerBookMatches += 1;
         } else {
           // Check 1: Transposition lookahead across next 1..4 plies
           let transposedTo: {
@@ -206,7 +246,7 @@ export function analyzeGamesForLeaks(games: ExternalGame[]): GameLeakReport {
             }
             if (lookPly > ply) {
               const candId = normalizeFen(lookChess.fen());
-              if (candId !== nodeId && QG_NODES[candId]) {
+              if (candId !== nodeId && deck.graph[candId]) {
                 transposedTo = {
                   ply: lookPly,
                   rejoinedMoveNumber: lookChess.moveNumber(),
@@ -220,24 +260,25 @@ export function analyzeGamesForLeaks(games: ExternalGame[]): GameLeakReport {
           }
 
           if (transposedTo) {
-            totalWhiteBookMatches += 1;
-            const branchInfo = findMatchingBranchId(prefixPlayed);
+            totalPlayerBookMatches += 1;
+            const branchInfo = findMatchingBranchId(deck.branches, prefixPlayed);
             transpositions.push({
               gameId: game.id,
+              openingId: deck.id,
               moveNumber,
               playedSan: san,
               expectedSan: node.expectedMove.san,
               rejoinedAtMove: transposedTo.rejoinedMoveNumber,
               branchName: findBranchNameForNode(
+                deck.graph,
                 transposedTo.rejoinedNodeId,
                 branchInfo.branchName
               ),
             });
 
-            // Advance replay state directly to the rejoined graph node
             chess.load(transposedTo.finalFen);
             prefixPlayed.push(...transposedTo.appliedMoves);
-            matchedBranch = findMatchingBranchId(prefixPlayed);
+            matchedBranch = findMatchingBranchId(deck.branches, prefixPlayed);
             ply = transposedTo.ply;
             continue;
           }
@@ -245,12 +286,13 @@ export function analyzeGamesForLeaks(games: ExternalGame[]): GameLeakReport {
           // Check 2: Curated book alternative
           const bookAlt = node.bookAlternatives?.find((a) => a.san === san);
           if (bookAlt) {
-            totalWhiteBookMatches += 1;
+            totalPlayerBookMatches += 1;
             outcome = 'book_alternative';
-            const branchInfo = findMatchingBranchId(prefixPlayed);
+            const branchInfo = findMatchingBranchId(deck.branches, prefixPlayed);
             matchedBranch = branchInfo;
             bookAlternatives.push({
               gameId: game.id,
+              openingId: deck.id,
               gameUrl: game.url,
               opponent: game.opponent,
               result: game.result,
@@ -276,10 +318,12 @@ export function analyzeGamesForLeaks(games: ExternalGame[]): GameLeakReport {
           );
 
           outcome = 'white_leak';
-          const branchInfo = findMatchingBranchId(prefixPlayed);
+          const branchInfo = findMatchingBranchId(deck.branches, prefixPlayed);
           matchedBranch = branchInfo;
           leaks.push({
             gameId: game.id,
+            openingId: deck.id,
+            userColor,
             platform: game.platform,
             gameUrl: game.url,
             date: game.date,
@@ -306,10 +350,11 @@ export function analyzeGamesForLeaks(games: ExternalGame[]): GameLeakReport {
         const isBookReply = node.opponentReplies?.some((r) => r.san === san);
         if (!isBookReply) {
           outcome = 'black_deviated_first';
-          const branchInfo = findMatchingBranchId(prefixPlayed);
+          const branchInfo = findMatchingBranchId(deck.branches, prefixPlayed);
           matchedBranch = branchInfo;
           blackDeviations.push({
             gameId: game.id,
+            openingId: deck.id,
             opponent: game.opponent,
             moveNumber,
             playedSan: san,
@@ -322,7 +367,7 @@ export function analyzeGamesForLeaks(games: ExternalGame[]): GameLeakReport {
       try {
         chess.move(san);
         prefixPlayed.push(san);
-        matchedBranch = findMatchingBranchId(prefixPlayed);
+        matchedBranch = findMatchingBranchId(deck.branches, prefixPlayed);
       } catch {
         break;
       }
@@ -342,13 +387,13 @@ export function analyzeGamesForLeaks(games: ExternalGame[]): GameLeakReport {
     }
   }
 
-  const totalGames = games.length;
+  const totalGames = matchedGamesCount;
   const winRatePct =
     totalGames > 0 ? Math.round((winsTotal / totalGames) * 100) : 0;
   const theoryAccuracyPct =
-    totalWhiteBookOpportunities > 0
+    totalPlayerBookOpportunities > 0
       ? Math.round(
-          (totalWhiteBookMatches / totalWhiteBookOpportunities) * 100
+          (totalPlayerBookMatches / totalPlayerBookOpportunities) * 100
         )
       : 100;
 

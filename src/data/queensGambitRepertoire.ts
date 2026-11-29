@@ -1882,6 +1882,8 @@ function buildRepertoireGraph(): {
 
   nodes[rootId] = {
     id: rootId,
+    openingId: 'queens-gambit',
+    playerColor: 'white',
     fen: rootFen,
     moveNumber: 2,
     branchName: 'Ферзевый гамбит (1. d4 d5 2. c4)',
@@ -1930,6 +1932,8 @@ function buildRepertoireGraph(): {
         if (!existing) {
           nodes[currentId] = {
             id: currentId,
+            openingId: 'queens-gambit',
+            playerColor: 'white',
             fen: currentFen,
             moveNumber,
             branchName: spec.name,
@@ -1952,6 +1956,8 @@ function buildRepertoireGraph(): {
         if (!nodes[currentId]) {
           nodes[currentId] = {
             id: currentId,
+            openingId: 'queens-gambit',
+            playerColor: 'white',
             fen: currentFen,
             moveNumber,
             branchName: spec.name,
@@ -1981,6 +1987,8 @@ function buildRepertoireGraph(): {
 
           coldStartMap[currentId] = {
             nodeId: currentId,
+            openingId: 'queens-gambit',
+            playerColor: 'white',
             branchId: spec.id,
             branchName: spec.shortName,
             defenseGroup: spec.defenseGroup,
@@ -2001,6 +2009,8 @@ function buildRepertoireGraph(): {
       if (ply === spec.canonicalMoves.length - 1 && !nodes[nextId]) {
         nodes[nextId] = {
           id: nextId,
+          openingId: 'queens-gambit',
+          playerColor: 'white',
           fen: nextFen,
           moveNumber: chess.moveNumber(),
           branchName: spec.name,
@@ -2023,6 +2033,8 @@ function buildRepertoireGraph(): {
 
   const branches: OpeningBranch[] = BRANCH_SPECS.map((spec) => ({
     id: spec.id,
+    openingId: 'queens-gambit',
+    playerColor: 'white',
     name: spec.name,
     shortName: spec.shortName,
     eco: spec.eco,

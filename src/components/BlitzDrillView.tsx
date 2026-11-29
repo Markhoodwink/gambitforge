@@ -16,14 +16,15 @@ import {
 import { Rating } from 'ts-fsrs';
 import { ChessBoard } from './ChessBoard';
 import {
-  QG_ALL_DECISION_IDS,
-  QG_COLD_START_MAP,
-  QG_NODES,
-} from '../data/queensGambitRepertoire';
+  getAllColdStartMap,
+  getAllDecisionIds,
+  getNodeById,
+  OPENINGS_REGISTRY,
+} from '../data/openingsRegistry';
 import { formatLatencySeconds, playMoveSound } from '../engine/cognitiveEngine';
-import { evaluateWhiteMove, getLegalDests } from '../engine/openingGraph';
+import { evaluatePlayerMove, getLegalDests } from '../engine/openingGraph';
 import { gradeNodeWithFsrs } from '../engine/progressStore';
-import type { ProgressMap, UserProfile } from '../types/opening';
+import type { OpeningId, ProgressMap, UserProfile } from '../types/opening';
 
 export interface BlitzDrillViewProps {
   progress: ProgressMap;
@@ -35,19 +36,22 @@ export interface BlitzDrillViewProps {
   muted: boolean;
 }
 
-function buildBlitzPool(progress: ProgressMap): string[] {
-  const seen = QG_ALL_DECISION_IDS.filter(
-    (id) => (progress[id]?.attempts ?? 0) > 0
-  );
+function buildBlitzPool(
+  progress: ProgressMap,
+  openingId: 'all' | OpeningId = 'all'
+): string[] {
+  const scopeIds =
+    openingId === 'all' ? undefined : [openingId];
+  const allIds = getAllDecisionIds(scopeIds);
+  const coldMap = getAllColdStartMap(scopeIds);
+  const seen = allIds.filter((id) => (progress[id]?.attempts ?? 0) > 0);
   const base =
     seen.length >= 6
       ? seen
-      : [...QG_ALL_DECISION_IDS].sort(
+      : [...allIds].sort(
           (a, b) =>
-            (QG_COLD_START_MAP[b]?.poolShare ?? 0) -
-            (QG_COLD_START_MAP[a]?.poolShare ?? 0)
+            (coldMap[b]?.poolShare ?? 0) - (coldMap[a]?.poolShare ?? 0)
         );
-  // Shuffle Fisher-Yates
   const arr = [...base];
   for (let i = arr.length - 1; i > 0; i -= 1) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -65,8 +69,13 @@ export function BlitzDrillView({
   onSwitchToFsrs,
   muted,
 }: BlitzDrillViewProps) {
+  const [selectedOpeningId, setSelectedOpeningId] = useState<'all' | OpeningId>(
+    'all'
+  );
   const [phase, setPhase] = useState<'ready' | 'running' | 'finished'>('ready');
-  const [pool, setPool] = useState<string[]>(() => buildBlitzPool(progress));
+  const [pool, setPool] = useState<string[]>(() =>
+    buildBlitzPool(progress, 'all')
+  );
   const [poolIdx, setPoolIdx] = useState<number>(0);
 
   const [timeLeftMs, setTimeLeftMs] = useState<number>(60000);
@@ -99,9 +108,17 @@ export function BlitzDrillView({
     };
   }, []);
 
-  const currentNodeId = pool[poolIdx % pool.length];
-  const currentNode = currentNodeId ? QG_NODES[currentNodeId] : undefined;
-  const currentCtx = currentNodeId ? QG_COLD_START_MAP[currentNodeId] : undefined;
+  const coldStartMap = useMemo(
+    () =>
+      getAllColdStartMap(
+        selectedOpeningId === 'all' ? undefined : [selectedOpeningId]
+      ),
+    [selectedOpeningId]
+  );
+  const currentNodeId = pool[poolIdx % Math.max(1, pool.length)];
+  const currentNode = currentNodeId ? getNodeById(currentNodeId) : undefined;
+  const currentCtx = currentNodeId ? coldStartMap[currentNodeId] : undefined;
+  const activeColor = currentCtx?.playerColor ?? 'white';
 
   const finishRun = useCallback(
     (finalScore: number, totalAttempts: number, totalCorrect: number) => {
@@ -142,7 +159,7 @@ export function BlitzDrillView({
     for (const id of timersRef.current) window.clearTimeout(id);
     timersRef.current = [];
 
-    const nextPool = buildBlitzPool(progress);
+    const nextPool = buildBlitzPool(progress, selectedOpeningId);
     setPool(nextPool);
     setPoolIdx(0);
     setTimeLeftMs(60000);
@@ -166,7 +183,7 @@ export function BlitzDrillView({
     setPoolIdx((idx) => {
       const next = idx + 1;
       if (next >= pool.length) {
-        setPool(buildBlitzPool(progress));
+        setPool(buildBlitzPool(progress, selectedOpeningId));
         return 0;
       }
       return next;
@@ -176,13 +193,13 @@ export function BlitzDrillView({
     setFlash('none');
     setLocked(false);
     cardShownAtRef.current = Date.now();
-  }, [pool.length, progress]);
+  }, [pool.length, progress, selectedOpeningId]);
 
   const handleMove = useCallback(
     (orig: cg.Key, dest: cg.Key) => {
       if (phase !== 'running' || locked || !currentNode || !currentCtx) return;
 
-      const evalRes = evaluateWhiteMove(
+      const evalRes = evaluatePlayerMove(
         currentNode,
         currentCtx.targetFen,
         orig,
@@ -317,10 +334,40 @@ export function BlitzDrillView({
         </div>
 
         <ul className="mt-4 space-y-2 text-xs text-[var(--text-muted)] sm:text-sm">
-          <li>• 60 секунд на серию случайных позиций из ферзевого гамбита</li>
+          <li>• 60 секунд на серию случайных позиций из активных дебютов</li>
           <li>• 3 жизни — любая ошибка сбрасывает комбо и отнимает сердце</li>
           <li>• Быстрые ответы (&lt; 2.5с) разгоняют множитель очков до x4</li>
         </ul>
+
+        {OPENINGS_REGISTRY.length > 1 && (
+          <div className="mt-4 flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => setSelectedOpeningId('all')}
+              className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                selectedOpeningId === 'all'
+                  ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-deep)] text-[var(--text-muted)]'
+              }`}
+            >
+              Все дебюты
+            </button>
+            {OPENINGS_REGISTRY.map((deck) => (
+              <button
+                key={deck.id}
+                type="button"
+                onClick={() => setSelectedOpeningId(deck.id)}
+                className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                  selectedOpeningId === deck.id
+                    ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-deep)] text-[var(--text-muted)]'
+                }`}
+              >
+                {deck.playerColor === 'white' ? '♔' : '♚'} {deck.shortTitle}
+              </button>
+            ))}
+          </div>
+        )}
 
         <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-4 py-3">
           <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
@@ -499,9 +546,9 @@ export function BlitzDrillView({
           {currentCtx && (
             <ChessBoard
               fen={currentCtx.targetFen}
-              orientation="white"
-              turnColor="white"
-              movableColor={dests.size > 0 ? 'white' : undefined}
+              orientation={activeColor}
+              turnColor={activeColor}
+              movableColor={dests.size > 0 ? activeColor : undefined}
               dests={dests}
               lastMove={[
                 currentCtx.blackMoveFrom as cg.Key,
@@ -514,8 +561,9 @@ export function BlitzDrillView({
           )}
         </div>
         <p className="mt-2 text-center text-xs text-[var(--text-muted)] lg:hidden">
-          Ход <span className="font-mono text-[var(--text-primary)]">{currentCtx?.moveNumber}</span> ·
-          Сыграйте лучший ход максимально быстро!
+          {activeColor === 'white' ? '♔' : '♚'} Ход{' '}
+          <span className="font-mono text-[var(--text-primary)]">{currentCtx?.moveNumber}</span> ·
+          Сыграйте лучший ход!
         </p>
       </div>
 
@@ -572,8 +620,9 @@ export function BlitzDrillView({
           </div>
 
           <p className="mt-4 text-xs text-[var(--text-muted)]">
-            Ход <span className="font-mono">{currentCtx?.moveNumber}</span> ·
-            Сыграйте лучший ход белых максимально быстро!
+            {activeColor === 'white' ? '♔ Ход белых' : '♚ Ход чёрных'} · Ход{' '}
+            <span className="font-mono">{currentCtx?.moveNumber}</span> ·
+            Сыграйте лучший ход максимально быстро!
           </p>
         </section>
       </div>

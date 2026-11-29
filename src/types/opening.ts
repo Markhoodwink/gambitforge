@@ -1,4 +1,6 @@
 export type BrushColor = 'green' | 'red' | 'yellow' | 'blue';
+export type PlayerColor = 'white' | 'black';
+export type OpeningId = string;
 
 export interface BoardArrow {
   orig: string;
@@ -40,6 +42,8 @@ export interface OpponentReply {
  */
 export interface OpeningNode {
   id: string;
+  openingId: OpeningId;
+  playerColor: PlayerColor;
   fen: string;
   moveNumber: number;
   branchName: string;
@@ -57,36 +61,31 @@ export interface OpeningNode {
 }
 
 export type TrainingStrictness = 'strict' | 'flexible';
-export type DefenseGroup = 'e6' | 'c6' | 'dxc4' | 'other';
+export type DefenseGroup = 'e6' | 'c6' | 'dxc4' | 'other' | string;
 export type RepertoireTier = 1 | 2 | 3;
 export type TrainingFormat = 'mixed' | 'single' | 'chunks';
 
 export type TrainingScope =
   | { kind: 'all' }
-  | { kind: 'group'; group: DefenseGroup }
-  | { kind: 'branch'; branchId: string };
+  | { kind: 'opening'; openingId: OpeningId }
+  | { kind: 'group'; openingId?: OpeningId; group: string }
+  | { kind: 'branch'; openingId?: OpeningId; branchId: string };
 
 export type OpeningGraph = Record<string, OpeningNode>;
 
 export interface OpeningBranch {
   id: string;
+  openingId: OpeningId;
+  playerColor: PlayerColor;
   name: string;
   shortName: string;
   eco: string;
-  replyGroup:
-    | '2... e6'
-    | '2... c6'
-    | '2... dxc4'
-    | '2... Nf6'
-    | '2... e5'
-    | '2... Nc6'
-    | '2... Bf5'
-    | '2... c5';
+  replyGroup: string;
   defenseGroup: DefenseGroup;
   tier: RepertoireTier;
   poolShare: number;
   description: string;
-  /** First opponent reply SAN from the 1. d4 d5 2. c4 root position */
+  /** First opponent reply SAN from the root position (for White) or opening response */
   rootReplySan: string;
   /** Full canonical move sequence (SAN) from move 1 for display & line stepping */
   canonicalMoves: string[];
@@ -126,6 +125,8 @@ export type ProgressMap = Record<string, NodeProgressRecord>;
 
 export interface ColdStartContext {
   nodeId: string;
+  openingId: OpeningId;
+  playerColor: PlayerColor;
   branchId: string;
   branchName: string;
   defenseGroup: DefenseGroup;
@@ -140,6 +141,8 @@ export interface ColdStartContext {
   blackMoveTo: string;
   targetFen: string;
 }
+
+export type ColdStartEntry = ColdStartContext;
 
 export interface MnemonicNote {
   text: string;
@@ -172,6 +175,7 @@ export interface UserProfile {
   extraNewUnlockedDate?: string;
   extraNewUnlockedCount?: number;
   planQuizHistory?: Record<string, PlanQuizRecord>;
+  enabledOpeningIds?: OpeningId[];
   linkedAccounts: {
     lichess?: string;
     chesscom?: string;
@@ -189,6 +193,7 @@ export interface ExternalGame {
   opponentRating: number | null;
   timeClass: string;
   result: 'win' | 'draw' | 'loss';
+  userColor?: PlayerColor;
   movesSan: string[];
 }
 
@@ -213,4 +218,30 @@ export interface MiddlegamePlan {
   planHighlights: BoardHighlight[];
   planQuiz: PlanQuiz;
   planQuizzes: PlanQuiz[];
+}
+
+export interface OpeningDefenseGroup {
+  id: string;
+  label: string;
+  moveHint?: string;
+}
+
+export interface OpeningDeck {
+  id: OpeningId;
+  title: string;
+  shortTitle: string;
+  subtitle: string;
+  playerColor: PlayerColor;
+  ecoRange: string;
+  description: string;
+  rootId: string;
+  rootFen: string;
+  rootMovesSan: string[];
+  defenseGroups: OpeningDefenseGroup[];
+  branches: OpeningBranch[];
+  graph: OpeningGraph;
+  coldStartMap: Record<string, ColdStartContext>;
+  allDecisionIds: string[];
+  branchDecisionIds: Record<string, string[]>;
+  middlegamePlans: Record<string, MiddlegamePlan>;
 }

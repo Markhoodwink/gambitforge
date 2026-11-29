@@ -251,6 +251,7 @@ describe('Express auth & progress sync API', () => {
           streak: 1,
         },
       },
+      enabledOpeningIds: ['queens-gambit', 'sicilian'],
       dailyStats: {
         '2026-11-28': {
           reviews: 12,
@@ -277,6 +278,10 @@ describe('Express auth & progress sync API', () => {
     expect(mergedBody.profile.notes.node1?.text).toBe('Новая заметка');
     expect(mergedBody.profile.notes.node2?.text).toBe('Слон на e7!');
     expect(mergedBody.profile.planQuizHistory?.['qgd-exchange-main']?.streak).toBe(1);
+    expect(mergedBody.profile.enabledOpeningIds).toEqual([
+      'queens-gambit',
+      'sicilian',
+    ]);
     expect(mergedBody.profile.dailyStats['2026-11-28']).toEqual({
       reviews: 12,
       correct: 10,

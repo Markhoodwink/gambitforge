@@ -92,9 +92,15 @@ export function resolveScopeNodeIds({
   }
 
   const targetBranches =
-    scope.kind === 'group'
-      ? branches.filter((b) => b.defenseGroup === scope.group)
-      : branches.filter((b) => b.id === scope.branchId);
+    scope.kind === 'opening'
+      ? branches.filter((b) => b.openingId === scope.openingId)
+      : scope.kind === 'group'
+        ? branches.filter(
+            (b) =>
+              b.defenseGroup === scope.group &&
+              (!scope.openingId || b.openingId === scope.openingId)
+          )
+        : branches.filter((b) => b.id === scope.branchId);
 
   const scopeBranchIds = targetBranches.map((b) => b.id);
   const focusedSet = new Set<string>();

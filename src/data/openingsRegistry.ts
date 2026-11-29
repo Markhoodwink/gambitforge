@@ -1,0 +1,231 @@
+import { MIDDLEGAME_PLANS } from './middlegamePlans';
+import {
+  QG_ALL_DECISION_IDS,
+  QG_BRANCH_DECISION_IDS,
+  QG_BRANCHES,
+  QG_COLD_START_MAP,
+  QG_NODES,
+  QG_ROOT_FEN,
+  QG_ROOT_ID,
+} from './queensGambitRepertoire';
+import { getRemainingNewToday } from '../engine/profileStore';
+import { getDueNodes, getNewNodes } from '../engine/progressStore';
+import type {
+  ColdStartContext,
+  MiddlegamePlan,
+  OpeningBranch,
+  OpeningDeck,
+  OpeningId,
+  OpeningNode,
+  ProgressMap,
+  UserProfile,
+} from '../types/opening';
+
+export const QUEENS_GAMBIT_DECK: OpeningDeck = {
+  id: 'queens-gambit',
+  title: 'Ферзевый гамбит',
+  shortTitle: 'Ферзевый гамбит',
+  subtitle: '1. d4 d5 2. c4',
+  playerColor: 'white',
+  ecoRange: 'D06–D46',
+  description:
+    'Классический репертуар за белых до 10-го хода: Отказанный (2...e6), Славянская (2...c6), Принятый (2...dxc4), Маршалл, Альбин, Тарраш, Чигорин, Балтийская и Австрийская защиты.',
+  rootId: QG_ROOT_ID,
+  rootFen: QG_ROOT_FEN,
+  rootMovesSan: ['d4', 'd5', 'c4'],
+  defenseGroups: [
+    { id: 'e6', label: 'Отказанный (2... e6 · 4 ветки)', moveHint: '2... e6' },
+    { id: 'c6', label: 'Славянская (2... c6 · 3 ветки)', moveHint: '2... c6' },
+    { id: 'dxc4', label: 'Принятый (2... dxc4 · 2 ветки)', moveHint: '2... dxc4' },
+    { id: 'other', label: 'Редкие и гамбиты (5 веток)' },
+  ],
+  branches: QG_BRANCHES,
+  graph: QG_NODES,
+  coldStartMap: QG_COLD_START_MAP,
+  allDecisionIds: QG_ALL_DECISION_IDS,
+  branchDecisionIds: QG_BRANCH_DECISION_IDS,
+  middlegamePlans: MIDDLEGAME_PLANS,
+};
+
+export const OPENINGS_REGISTRY: OpeningDeck[] = [QUEENS_GAMBIT_DECK];
+
+export function getOpeningById(id: OpeningId): OpeningDeck | undefined {
+  return OPENINGS_REGISTRY.find((deck) => deck.id === id);
+}
+
+export function getEnabledOpenings(
+  enabledIds?: OpeningId[],
+  registry: OpeningDeck[] = OPENINGS_REGISTRY
+): OpeningDeck[] {
+  if (!enabledIds || enabledIds.length === 0) return registry;
+  const set = new Set(enabledIds);
+  const filtered = registry.filter((deck) => set.has(deck.id));
+  return filtered.length > 0 ? filtered : registry;
+}
+
+export function getAllBranches(
+  openingIds?: OpeningId[],
+  registry: OpeningDeck[] = OPENINGS_REGISTRY
+): OpeningBranch[] {
+  return getEnabledOpenings(openingIds, registry).flatMap((d) => d.branches);
+}
+
+export function getAllNodes(
+  openingIds?: OpeningId[],
+  registry: OpeningDeck[] = OPENINGS_REGISTRY
+): Record<string, OpeningNode> {
+  const merged: Record<string, OpeningNode> = {};
+  for (const deck of getEnabledOpenings(openingIds, registry)) {
+    Object.assign(merged, deck.graph);
+  }
+  return merged;
+}
+
+export function getAllDecisionIds(
+  openingIds?: OpeningId[],
+  registry: OpeningDeck[] = OPENINGS_REGISTRY
+): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const deck of getEnabledOpenings(openingIds, registry)) {
+    for (const id of deck.allDecisionIds) {
+      if (!seen.has(id)) {
+        seen.add(id);
+        result.push(id);
+      }
+    }
+  }
+  return result;
+}
+
+export function getAllColdStartMap(
+  openingIds?: OpeningId[],
+  registry: OpeningDeck[] = OPENINGS_REGISTRY
+): Record<string, ColdStartContext> {
+  const merged: Record<string, ColdStartContext> = {};
+  for (const deck of getEnabledOpenings(openingIds, registry)) {
+    Object.assign(merged, deck.coldStartMap);
+  }
+  return merged;
+}
+
+export function getAllBranchDecisionIds(
+  openingIds?: OpeningId[],
+  registry: OpeningDeck[] = OPENINGS_REGISTRY
+): Record<string, string[]> {
+  const merged: Record<string, string[]> = {};
+  for (const deck of getEnabledOpenings(openingIds, registry)) {
+    Object.assign(merged, deck.branchDecisionIds);
+  }
+  return merged;
+}
+
+export function getNodeById(
+  nodeId: string,
+  registry: OpeningDeck[] = OPENINGS_REGISTRY
+): OpeningNode | undefined {
+  for (const deck of registry) {
+    if (deck.graph[nodeId]) return deck.graph[nodeId];
+  }
+  return undefined;
+}
+
+export function getBranchById(
+  branchId: string,
+  registry: OpeningDeck[] = OPENINGS_REGISTRY
+): OpeningBranch | undefined {
+  for (const deck of registry) {
+    const found = deck.branches.find((b) => b.id === branchId);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+export function getDeckForNode(
+  nodeId: string,
+  registry: OpeningDeck[] = OPENINGS_REGISTRY
+): OpeningDeck | undefined {
+  return registry.find((deck) => Boolean(deck.graph[nodeId]));
+}
+
+export function getDeckForBranch(
+  branchId: string,
+  registry: OpeningDeck[] = OPENINGS_REGISTRY
+): OpeningDeck | undefined {
+  return registry.find((deck) =>
+    deck.branches.some((b) => b.id === branchId)
+  );
+}
+
+export function getColdStartEntry(
+  nodeId: string,
+  registry: OpeningDeck[] = OPENINGS_REGISTRY
+): ColdStartContext | undefined {
+  for (const deck of registry) {
+    if (deck.coldStartMap[nodeId]) return deck.coldStartMap[nodeId];
+  }
+  return undefined;
+}
+
+export function getMiddlegamePlan(
+  branchId: string,
+  registry: OpeningDeck[] = OPENINGS_REGISTRY
+): MiddlegamePlan | undefined {
+  for (const deck of registry) {
+    if (deck.middlegamePlans[branchId]) return deck.middlegamePlans[branchId];
+  }
+  return undefined;
+}
+
+export interface OpeningMasteryStats {
+  openingId: OpeningId;
+  learned: number;
+  mastered: number;
+  dueNow: number;
+  newRemaining: number;
+  total: number;
+}
+
+export function getOpeningMasteryStats(
+  openingId: OpeningId,
+  progressMap: ProgressMap,
+  now: Date = new Date(),
+  profile?: UserProfile,
+  registry: OpeningDeck[] = OPENINGS_REGISTRY
+): OpeningMasteryStats {
+  const deck = registry.find((d) => d.id === openingId);
+  if (!deck) {
+    return {
+      openingId,
+      learned: 0,
+      mastered: 0,
+      dueNow: 0,
+      newRemaining: 0,
+      total: 0,
+    };
+  }
+
+  const ids = deck.allDecisionIds;
+  const dueNow = getDueNodes(progressMap, ids, now).length;
+  const unseenCount = getNewNodes(progressMap, ids).length;
+  let mastered = 0;
+
+  for (const id of ids) {
+    if (progressMap[id]?.status === 'mastered') {
+      mastered += 1;
+    }
+  }
+
+  const newRemaining = profile
+    ? Math.min(unseenCount, getRemainingNewToday(profile, now))
+    : unseenCount;
+
+  return {
+    openingId,
+    learned: ids.length - unseenCount,
+    mastered,
+    dueNow,
+    newRemaining,
+    total: ids.length,
+  };
+}

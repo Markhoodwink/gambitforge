@@ -19,7 +19,11 @@ import {
 } from 'lucide-react';
 import { Rating } from 'ts-fsrs';
 import { ChessBoard } from './ChessBoard';
-import { QG_NODES, QG_ROOT_FEN } from '../data/queensGambitRepertoire';
+import {
+  OPENINGS_REGISTRY,
+  getNodeById,
+  getOpeningById,
+} from '../data/openingsRegistry';
 import { playMoveSound } from '../engine/cognitiveEngine';
 import { getLegalDests, normalizeFen, toUci } from '../engine/openingGraph';
 import { gradeNodeWithFsrs } from '../engine/progressStore';
@@ -33,7 +37,7 @@ import {
   stockfishEngine,
   type EngineStatus,
 } from '../engine/stockfishWorker';
-import type { ProgressMap } from '../types/opening';
+import type { OpeningId, PlayerColor, ProgressMap } from '../types/opening';
 
 export interface SparringViewProps {
   progress: ProgressMap;
@@ -92,6 +96,34 @@ export function SparringView({
   onGameReviewed,
   muted,
 }: SparringViewProps) {
+  const [selectedOpeningId, setSelectedOpeningId] = useState<OpeningId>(
+    () => OPENINGS_REGISTRY[0]?.id ?? 'queens-gambit'
+  );
+  const activeDeck = useMemo(
+    () => getOpeningById(selectedOpeningId) ?? OPENINGS_REGISTRY[0],
+    [selectedOpeningId]
+  );
+  const playerColor: PlayerColor = activeDeck?.playerColor ?? 'white';
+  const playerTurnChar = playerColor === 'white' ? 'w' : 'b';
+  const opponentTurnChar = playerColor === 'white' ? 'b' : 'w';
+
+  const focusOptions = useMemo<Array<{ value: SparringFocus; label: string }>>(
+    () => {
+      if (activeDeck?.id === 'queens-gambit') {
+        return FOCUS_OPTIONS;
+      }
+      const base: Array<{ value: SparringFocus; label: string }> = [
+        { value: 'all', label: 'Все ветки (по частоте)' },
+        { value: 'weak', label: 'Слабые ветки' },
+      ];
+      for (const grp of activeDeck?.defenseGroups ?? []) {
+        base.push({ value: grp.id as SparringFocus, label: grp.label });
+      }
+      return base;
+    },
+    [activeDeck]
+  );
+
   const [style, setStyle] = useState<'deviate' | 'book_only'>('deviate');
   const [focus, setFocus] = useState<SparringFocus>('all');
   const [startFromMoveOne, setStartFromMoveOne] = useState<boolean>(true);
@@ -151,15 +183,17 @@ export function SparringView({
 
   const runPostGameAnalysis = useCallback(
     async (records: SparringMoveRecord[], token: number) => {
-      const whiteMoves = records.filter((r) => r.color === 'w' && r.moveNumber >= 3);
-      if (whiteMoves.length === 0) {
+      const playerMoves = records.filter(
+        (r) => r.color === playerTurnChar && r.moveNumber >= 3
+      );
+      if (playerMoves.length === 0) {
         setPhase('review');
         setSelectedReviewPly(records.length > 0 ? records.length : null);
         return;
       }
 
       setPhase('analyzing');
-      setAnalysisProgress({ done: 0, total: whiteMoves.length });
+      setAnalysisProgress({ done: 0, total: playerMoves.length });
 
       const updated = [...records];
       let done = 0;
@@ -167,7 +201,7 @@ export function SparringView({
       for (let i = 0; i < updated.length; i += 1) {
         if (sessionTokenRef.current !== token) return;
         const rec = updated[i];
-        if (rec.color !== 'w' || rec.moveNumber < 3) continue;
+        if (rec.color !== playerTurnChar || rec.moveNumber < 3) continue;
 
         const evalBefore = await stockfishEngine.evaluatePosition(
           rec.fenBefore,
@@ -179,7 +213,10 @@ export function SparringView({
         );
         if (sessionTokenRef.current !== token) return;
 
-        const cpLoss = Math.max(0, evalBefore.scoreCp - evalAfter.scoreCp);
+        const cpLoss =
+          playerColor === 'white'
+            ? Math.max(0, evalBefore.scoreCp - evalAfter.scoreCp)
+            : Math.max(0, evalAfter.scoreCp - evalBefore.scoreCp);
         const quality = classifyWhiteMove({
           isBookMove: rec.isBook,
           cpLoss,
@@ -194,7 +231,7 @@ export function SparringView({
           quality,
         };
         done += 1;
-        setAnalysisProgress({ done, total: whiteMoves.length });
+        setAnalysisProgress({ done, total: playerMoves.length });
       }
 
       if (sessionTokenRef.current !== token) return;
@@ -208,10 +245,10 @@ export function SparringView({
         firstIssue ? firstIssue.ply : updated[updated.length - 1]?.ply ?? null
       );
     },
-    [onGameReviewed]
+    [onGameReviewed, playerColor, playerTurnChar]
   );
 
-  const playBlackTurn = useCallback(
+  const playOpponentTurn = useCallback(
     async (
       currentFen: string,
       currentHistory: SparringMoveRecord[],
@@ -254,7 +291,7 @@ export function SparringView({
         const newRecord: SparringMoveRecord = {
           ply: currentHistory.length + 1,
           moveNumber: moveChess.moveNumber(),
-          color: 'b',
+          color: opponentTurnChar,
           san: moveRes.san,
           uci: toUci(moveRes),
           from: moveRes.from,
@@ -281,7 +318,7 @@ export function SparringView({
       }, 280);
       timersRef.current.push(timerId);
     },
-    [style, progress, focus, runPostGameAnalysis]
+    [style, progress, focus, runPostGameAnalysis, opponentTurnChar]
   );
 
   const startNewGame = useCallback(() => {
@@ -302,14 +339,20 @@ export function SparringView({
       setFen(startFen);
       setLastMove(undefined);
       setMoveHistory([]);
-      setIsThinking(false);
+      if (playerColor === 'black') {
+        void playOpponentTurn(startFen, [], true, false, null, token);
+      } else {
+        setIsThinking(false);
+      }
     } else {
       const seedChess = new Chess();
-      const seedMoves = ['d4', 'd5', 'c4'];
+      const seedMoves = activeDeck?.rootMovesSan ?? ['d4', 'd5', 'c4'];
       const seedRecords: SparringMoveRecord[] = [];
+      let lastSeedMove: [cg.Key, cg.Key] | undefined;
       for (const san of seedMoves) {
         const before = seedChess.fen();
         const m = seedChess.move(san);
+        lastSeedMove = [m.from as cg.Key, m.to as cg.Key];
         seedRecords.push({
           ply: seedRecords.length + 1,
           moveNumber: seedChess.moveNumber(),
@@ -324,18 +367,23 @@ export function SparringView({
           isDeviation: false,
         });
       }
-      setFen(QG_ROOT_FEN);
-      setLastMove(['c2', 'c4']);
+      const seededFen = seedChess.fen();
+      setFen(seededFen);
+      setLastMove(lastSeedMove);
       setMoveHistory(seedRecords);
-      void playBlackTurn(QG_ROOT_FEN, seedRecords, true, false, null, token);
+      if (seedChess.turn() !== playerTurnChar) {
+        void playOpponentTurn(seededFen, seedRecords, true, false, null, token);
+      } else {
+        setIsThinking(false);
+      }
     }
-  }, [clearTimers, startFromMoveOne, playBlackTurn]);
+  }, [clearTimers, startFromMoveOne, playOpponentTurn, activeDeck, playerColor, playerTurnChar]);
 
-  const handleWhiteMove = useCallback(
+  const handlePlayerMove = useCallback(
     (orig: cg.Key, dest: cg.Key) => {
       if (phase !== 'playing' || isThinking) return;
       const chess = new Chess(fen);
-      if (chess.turn() !== 'w') return;
+      if (chess.turn() !== playerTurnChar) return;
 
       const moveNum = chess.moveNumber();
       let played;
@@ -347,13 +395,13 @@ export function SparringView({
       if (!played) return;
 
       const nextFen = chess.fen();
-      const node = QG_NODES[normalizeFen(fen)];
+      const node = getNodeById(normalizeFen(fen));
       const expectedSan = node?.expectedMove?.san;
+      const rootPrefix = activeDeck?.rootMovesSan ?? ['d4', 'd5', 'c4'];
       const isBookMove =
         inTheory &&
-        (moveNum <= 2
-          ? (moveNum === 1 && played.san === 'd4') ||
-            (moveNum === 2 && played.san === 'c4')
+        (moveHistory.length < rootPrefix.length
+          ? played.san === rootPrefix[moveHistory.length]
           : Boolean(expectedSan && played.san === expectedSan));
 
       const missedNodeId =
@@ -372,7 +420,7 @@ export function SparringView({
       const record: SparringMoveRecord = {
         ply: moveHistory.length + 1,
         moveNumber: moveNum,
-        color: 'w',
+        color: playerTurnChar,
         san: played.san,
         uci: toUci(played),
         from: played.from,
@@ -406,7 +454,7 @@ export function SparringView({
         return;
       }
 
-      void playBlackTurn(
+      void playOpponentTurn(
         nextFen,
         nextHistory,
         nextInTheory,
@@ -425,7 +473,9 @@ export function SparringView({
       opponentDeviated,
       deviationMoveNumber,
       runPostGameAnalysis,
-      playBlackTurn,
+      playOpponentTurn,
+      activeDeck,
+      playerTurnChar,
     ]
   );
 
@@ -465,9 +515,9 @@ export function SparringView({
       return new Map<cg.Key, cg.Key[]>();
     }
     const chess = new Chess(fen);
-    if (chess.turn() !== 'w') return new Map<cg.Key, cg.Key[]>();
+    if (chess.turn() !== playerTurnChar) return new Map<cg.Key, cg.Key[]>();
     return getLegalDests(fen);
-  }, [phase, isThinking, fen]);
+  }, [phase, isThinking, fen, playerTurnChar]);
 
   const turnColor: cg.Color = useMemo(
     () => (new Chess(displayedFen).turn() === 'w' ? 'white' : 'black'),
@@ -481,7 +531,7 @@ export function SparringView({
   }, [displayedFen]);
 
   const autoShapes = useMemo<DrawShape[]>(() => {
-    if (phase !== 'review' || !reviewedMove || reviewedMove.color !== 'w') {
+    if (phase !== 'review' || !reviewedMove || reviewedMove.color !== playerTurnChar) {
       return [];
     }
     const shapes: DrawShape[] = [];
@@ -504,7 +554,7 @@ export function SparringView({
       });
     }
     return shapes;
-  }, [phase, reviewedMove]);
+  }, [phase, reviewedMove, playerTurnChar]);
 
   const stepReviewPly = (dir: -1 | 1) => {
     if (moveHistory.length === 0) return;
@@ -594,13 +644,31 @@ export function SparringView({
               Строго по теории
             </button>
 
+            {OPENINGS_REGISTRY.length > 1 && (
+              <select
+                aria-label="Дебют для спарринга"
+                value={selectedOpeningId}
+                onChange={(e) => {
+                  setSelectedOpeningId(e.target.value as OpeningId);
+                  setFocus('all');
+                }}
+                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:outline-none"
+              >
+                {OPENINGS_REGISTRY.map((deck) => (
+                  <option key={deck.id} value={deck.id}>
+                    {deck.playerColor === 'white' ? '♔' : '♚'} {deck.title}
+                  </option>
+                ))}
+              </select>
+            )}
+
             <select
               aria-label="Фильтр веток для спарринга"
               value={focus}
               onChange={(e) => setFocus(e.target.value as SparringFocus)}
               className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:outline-none"
             >
-              {FOCUS_OPTIONS.map((opt) => (
+              {focusOptions.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
                 </option>
@@ -668,14 +736,14 @@ export function SparringView({
           <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 sm:p-2 lg:p-2.5">
             <ChessBoard
               fen={displayedFen}
-              orientation="white"
+              orientation={playerColor}
               turnColor={turnColor}
-              movableColor={dests.size > 0 ? 'white' : undefined}
+              movableColor={dests.size > 0 ? playerColor : undefined}
               dests={dests}
               lastMove={displayedLastMove}
               check={checkColor}
               autoShapes={autoShapes}
-              onMove={handleWhiteMove}
+              onMove={handlePlayerMove}
             />
 
             <div className="mt-2 hidden items-center justify-between px-1 text-xs text-[var(--text-muted)] lg:flex">
@@ -684,7 +752,9 @@ export function SparringView({
                   ? 'Режим разбора партии'
                   : isThinking
                     ? 'Соперник думает...'
-                    : 'Ваш ход за белых'}
+                    : playerColor === 'white'
+                      ? 'Ваш ход за белых'
+                      : 'Ваш ход за чёрных'}
               </span>
               <span className="font-mono text-[11px] text-[var(--text-muted)]">
                 Ходов в партии: {Math.ceil(moveHistory.length / 2)}
@@ -1054,7 +1124,7 @@ export function SparringView({
                   onChange={(e) => setFocus(e.target.value as SparringFocus)}
                   className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-3 py-2 text-xs text-[var(--text-primary)]"
                 >
-                  {FOCUS_OPTIONS.map((opt) => (
+                  {focusOptions.map((opt) => (
                     <option key={opt.value} value={opt.value}>
                       {opt.label}
                     </option>

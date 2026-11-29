@@ -1,5 +1,5 @@
 import { Chess } from 'chess.js';
-import { QG_NODES } from '../data/queensGambitRepertoire';
+import { getNodeById } from '../data/openingsRegistry';
 import { normalizeFen, toUci } from './openingGraph';
 import { selectWeightedReply, type SparringFocus } from './sparringEngine';
 import type { ProgressMap } from '../types/opening';
@@ -382,8 +382,9 @@ class StockfishEngine {
     isDeviation: boolean;
   }> {
     const chess = new Chess(fen);
+    const isWhiteTurn = chess.turn() === 'w';
     const moveNumber = chess.moveNumber();
-    const node = QG_NODES[normalizeFen(fen)];
+    const node = getNodeById(normalizeFen(fen));
     const replies = node?.opponentReplies ?? [];
 
     const shouldTryDeviate =
@@ -416,17 +417,24 @@ class StockfishEngine {
       const bookSans = new Set(replies.map((r) => r.san));
 
       if (style === 'deviate' && !options?.alreadyDeviated) {
-        // Pick a realistic 1500-2000 inaccuracy (-60 to -180 cp from Black's perspective)
+        // Pick a realistic 1500-2000 inaccuracy (-60 to -180 cp from the engine's perspective)
         const plausible = candidates.find((c) => {
           if (bookSans.has(c.moveSan)) return false;
-          // Since scoreCp is from White's perspective, Black losing 60..180 cp means c.scoreCp - best.scoreCp is in [60, 180]
-          const blackLoss = c.scoreCp - best.scoreCp;
-          return blackLoss >= 60 && blackLoss <= 180;
+          const opponentLoss = isWhiteTurn
+            ? best.scoreCp - c.scoreCp
+            : c.scoreCp - best.scoreCp;
+          return opponentLoss >= 60 && opponentLoss <= 180;
         });
 
         const fallbackNonBook =
           plausible ??
-          candidates.find((c) => !bookSans.has(c.moveSan) && c.scoreCp - best.scoreCp <= 220) ??
+          candidates.find((c) => {
+            if (bookSans.has(c.moveSan)) return false;
+            const opponentLoss = isWhiteTurn
+              ? best.scoreCp - c.scoreCp
+              : c.scoreCp - best.scoreCp;
+            return opponentLoss <= 220;
+          }) ??
           candidates.find((c) => !bookSans.has(c.moveSan));
 
         if (fallbackNonBook) {

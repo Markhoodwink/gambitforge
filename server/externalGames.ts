@@ -1,6 +1,7 @@
 import { Chess } from 'chess.js';
 
 export type ExternalPlatform = 'lichess' | 'chesscom';
+export type PlayerColor = 'white' | 'black';
 
 export interface ExternalGame {
   id: string;
@@ -11,6 +12,7 @@ export interface ExternalGame {
   opponentRating: number | null;
   timeClass: string;
   result: 'win' | 'draw' | 'loss';
+  userColor: PlayerColor;
   movesSan: string[];
 }
 
@@ -21,15 +23,6 @@ export class ExternalGamesError extends Error {
     super(message);
     this.status = status;
   }
-}
-
-function isQueensGambitMoves(movesSan: string[]): boolean {
-  return (
-    movesSan.length >= 3 &&
-    movesSan[0] === 'd4' &&
-    movesSan[1] === 'd5' &&
-    movesSan[2] === 'c4'
-  );
 }
 
 function parsePgnMoves(pgn: string): string[] {
@@ -86,7 +79,7 @@ async function fetchLichessGames(
 ): Promise<{ games: ExternalGame[]; totalScanned: number }> {
   const url = `https://lichess.org/api/games/user/${encodeURIComponent(
     username
-  )}?color=white&max=${limit}&perfType=blitz,rapid,classical&opening=true&pgnInJson=true`;
+  )}?max=${limit}&perfType=blitz,rapid,classical&opening=true&pgnInJson=true`;
 
   const res = await fetchWithTimeout(url, {
     headers: {
@@ -117,6 +110,7 @@ async function fetchLichessGames(
     .map((l) => l.trim())
     .filter(Boolean);
 
+  const lowerUser = username.toLowerCase();
   const games: ExternalGame[] = [];
   for (const line of lines) {
     let raw: LichessGameJson;
@@ -132,15 +126,19 @@ async function fetchLichessGames(
         ? parsePgnMoves(raw.pgn)
         : [];
 
-    if (!isQueensGambitMoves(movesSan)) continue;
+    if (movesSan.length < 4) continue;
+
+    const isBlack =
+      raw.players?.black?.user?.name?.toLowerCase() === lowerUser;
+    const userColor: PlayerColor = isBlack ? 'black' : 'white';
+    const oppPlayer = isBlack ? raw.players?.white : raw.players?.black;
 
     const id = raw.id ?? `lichess-${games.length}`;
-    const result: 'win' | 'draw' | 'loss' =
-      raw.winner === 'white'
+    const result: 'win' | 'draw' | 'loss' = !raw.winner
+      ? 'draw'
+      : raw.winner === userColor
         ? 'win'
-        : raw.winner === 'black'
-          ? 'loss'
-          : 'draw';
+        : 'loss';
 
     games.push({
       id,
@@ -149,10 +147,11 @@ async function fetchLichessGames(
       date: raw.createdAt
         ? new Date(raw.createdAt).toISOString()
         : new Date().toISOString(),
-      opponent: raw.players?.black?.user?.name ?? 'Аноним',
-      opponentRating: raw.players?.black?.rating ?? null,
+      opponent: oppPlayer?.user?.name ?? 'Аноним',
+      opponentRating: oppPlayer?.rating ?? null,
       timeClass: raw.speed ?? 'rapid',
       result,
+      userColor,
       movesSan,
     });
   }
@@ -232,12 +231,18 @@ async function fetchChessComGames(
     for (const g of monthGames) {
       if (totalScanned >= limit) break;
       if (g.rules && g.rules !== 'chess') continue;
-      if (g.white?.username?.toLowerCase() !== lowerUser) continue;
+      const isWhite = g.white?.username?.toLowerCase() === lowerUser;
+      const isBlack = g.black?.username?.toLowerCase() === lowerUser;
+      if (!isWhite && !isBlack) continue;
 
       totalScanned += 1;
       if (!g.pgn) continue;
       const movesSan = parsePgnMoves(g.pgn);
-      if (!isQueensGambitMoves(movesSan)) continue;
+      if (movesSan.length < 4) continue;
+
+      const userColor: PlayerColor = isWhite ? 'white' : 'black';
+      const userObj = isWhite ? g.white : g.black;
+      const oppObj = isWhite ? g.black : g.white;
 
       const gameId =
         g.url?.split('/').filter(Boolean).at(-1) ?? `chesscom-${games.length}`;
@@ -249,10 +254,11 @@ async function fetchChessComGames(
         date: g.end_time
           ? new Date(g.end_time * 1000).toISOString()
           : new Date().toISOString(),
-        opponent: g.black?.username ?? 'Соперник',
-        opponentRating: g.black?.rating ?? null,
+        opponent: oppObj?.username ?? 'Соперник',
+        opponentRating: oppObj?.rating ?? null,
         timeClass: g.time_class ?? 'rapid',
-        result: mapChessComWhiteResult(g.white?.result),
+        result: mapChessComWhiteResult(userObj?.result),
+        userColor,
         movesSan,
       });
     }

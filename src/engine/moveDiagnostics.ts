@@ -1,5 +1,6 @@
 import { Chess } from 'chess.js';
 import type * as cg from 'chessground/types';
+import type { PlayerColor } from '../types/opening';
 import {
   stockfishEngine,
   type StockfishEvalResult,
@@ -36,8 +37,10 @@ export async function evaluateWithCache(
 }
 
 /**
- * Classifies an off-repertoire White move by centipawn loss relative to the
- * expected/baseline evaluation (from White's perspective):
+ * Classifies an off-repertoire move by centipawn loss relative to the
+ * expected/baseline evaluation (both normalized to White's perspective):
+ * - White loss = expectedEvalCp - playedEvalCp
+ * - Black loss = playedEvalCp - expectedEvalCp
  * - evalDropCp <= 35: strong_equivalent (counts as solved in Flexible mode)
  * - evalDropCp <= 60 (or custom thresholdCp): playable_alternative (no penalty in Strict mode)
  * - evalDropCp > thresholdCp: blunder
@@ -45,9 +48,14 @@ export async function evaluateWithCache(
 export function classifyUnexpectedMove(
   expectedEvalCp: number,
   playedEvalCp: number,
-  thresholdCp: number = PLAYABLE_THRESHOLD_CP
+  thresholdCp: number = PLAYABLE_THRESHOLD_CP,
+  playerColor: PlayerColor = 'white'
 ): UnexpectedMoveDiagnosis {
-  const evalDropCp = Math.max(0, expectedEvalCp - playedEvalCp);
+  const rawDrop =
+    playerColor === 'white'
+      ? expectedEvalCp - playedEvalCp
+      : playedEvalCp - expectedEvalCp;
+  const evalDropCp = Math.max(0, rawDrop);
   if (evalDropCp <= STRONG_EQUIVALENT_CP && STRONG_EQUIVALENT_CP <= thresholdCp) {
     return {
       kind: 'alternative',
@@ -79,8 +87,11 @@ export async function diagnoseUnexpectedMove(
   preMoveFen: string,
   afterUserMoveFen: string,
   expectedMoveSan?: string,
-  thresholdCp: number = PLAYABLE_THRESHOLD_CP
+  thresholdCp: number = PLAYABLE_THRESHOLD_CP,
+  playerColor?: PlayerColor
 ): Promise<LiveMoveDiagnosisResult> {
+  const resolvedColor: PlayerColor =
+    playerColor ?? (new Chess(preMoveFen).turn() === 'b' ? 'black' : 'white');
   let baselineEvalCp: number;
   if (expectedMoveSan) {
     const expChess = new Chess(preMoveFen);
@@ -96,7 +107,8 @@ export async function diagnoseUnexpectedMove(
   const classified = classifyUnexpectedMove(
     baselineEvalCp,
     playedEval.scoreCp,
-    thresholdCp
+    thresholdCp,
+    resolvedColor
   );
 
   if (classified.kind === 'alternative') {

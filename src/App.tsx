@@ -29,16 +29,16 @@ import { ConceptPanel, type BoardFeedback } from './components/ConceptPanel';
 import { MasteryMapView } from './components/MasteryMapView';
 import { SmartTrainingView } from './components/SmartTrainingView';
 import { SparringView } from './components/SparringView';
-import { MIDDLEGAME_PLANS } from './data/middlegamePlans';
 import {
-  QG_ALL_DECISION_IDS,
-  QG_BRANCH_DECISION_IDS,
-  QG_BRANCHES,
-  QG_NODES,
-  QG_ROOT_FEN,
-  QG_ROOT_ID,
-  QG_STATS_META,
-} from './data/queensGambitRepertoire';
+  OPENINGS_REGISTRY,
+  getAllBranchDecisionIds,
+  getAllDecisionIds,
+  getBranchById,
+  getDeckForBranch,
+  getEnabledOpenings,
+  getMiddlegamePlan,
+  getNodeById,
+} from './data/openingsRegistry';
 import {
   BOARD_THEMES,
   loadBoardTheme,
@@ -56,7 +56,7 @@ import { usePwaInstall } from './engine/pwaInstall';
 import { playMoveSound } from './engine/cognitiveEngine';
 import { diagnoseUnexpectedMove } from './engine/moveDiagnostics';
 import {
-  evaluateWhiteMove,
+  evaluatePlayerMove,
   getLegalDests,
   normalizeFen,
 } from './engine/openingGraph';
@@ -137,7 +137,8 @@ function getPositionAtPly(
   };
 }
 
-const BRANCH_DECISION_IDS = QG_BRANCH_DECISION_IDS;
+const DEFAULT_DECK = OPENINGS_REGISTRY[0];
+const BRANCH_DECISION_IDS = getAllBranchDecisionIds();
 
 function syncDotClasses(status: SyncStatus): string {
   if (status === 'synced') return 'bg-[var(--success)]';
@@ -181,10 +182,12 @@ export function App() {
   });
   const [trainSessionKey, setTrainSessionKey] = useState<number>(0);
 
-  const [activeBranchId, setActiveBranchId] = useState<string>(QG_BRANCHES[0].id);
+  const [activeBranchId, setActiveBranchId] = useState<string>(
+    DEFAULT_DECK.branches[0].id
+  );
   const [mode, setMode] = useState<StudyMode>('learn');
-  const [boardFen, setBoardFen] = useState<string>(QG_ROOT_FEN);
-  const [currentNodeId, setCurrentNodeId] = useState<string>(QG_ROOT_ID);
+  const [boardFen, setBoardFen] = useState<string>(DEFAULT_DECK.rootFen);
+  const [currentNodeId, setCurrentNodeId] = useState<string>(DEFAULT_DECK.rootId);
   const [lastMove, setLastMove] = useState<[cg.Key, cg.Key]>(INITIAL_LAST_MOVE);
   const [playedPlyCount, setPlayedPlyCount] = useState<number>(3);
   const [inspectedPly, setInspectedPly] = useState<number | null>(null);
@@ -460,27 +463,31 @@ export function App() {
   }, []);
 
   const activeBranch = useMemo(
-    () => QG_BRANCHES.find((b) => b.id === activeBranchId) ?? QG_BRANCHES[0],
+    () => getBranchById(activeBranchId) ?? DEFAULT_DECK.branches[0],
     [activeBranchId]
+  );
+  const activeDeck = useMemo(
+    () => getDeckForBranch(activeBranch.id) ?? DEFAULT_DECK,
+    [activeBranch.id]
   );
 
   const scheduleBranchReply = useCallback(
     (branchId: string) => {
-      const branch =
-        QG_BRANCHES.find((b) => b.id === branchId) ?? QG_BRANCHES[0];
-      const rootNode = QG_NODES[QG_ROOT_ID];
-      const reply = rootNode.opponentReplies?.find(
+      const branch = getBranchById(branchId) ?? DEFAULT_DECK.branches[0];
+      const deck = getDeckForBranch(branch.id) ?? DEFAULT_DECK;
+      const rootNode = getNodeById(deck.rootId);
+      const reply = rootNode?.opponentReplies?.find(
         (r) => r.san === branch.rootReplySan
       );
       if (!reply) return;
 
       schedule(() => {
-        const chess = new Chess(QG_ROOT_FEN);
+        const chess = new Chess(deck.rootFen);
         const move = chess.move(reply.san);
         setBoardFen(chess.fen());
         setCurrentNodeId(reply.nextNodeId);
         setLastMove([move.from as cg.Key, move.to as cg.Key]);
-        setPlayedPlyCount(4);
+        setPlayedPlyCount(deck.rootMovesSan.length + 1);
         setIsBusy(false);
         decisionShownAtRef.current = Date.now();
       }, 320);
@@ -492,14 +499,14 @@ export function App() {
     (branchId: string) => {
       clearTimers();
       exploreCheckTokenRef.current += 1;
-      const branch =
-        QG_BRANCHES.find((b) => b.id === branchId) ?? QG_BRANCHES[0];
+      const branch = getBranchById(branchId) ?? DEFAULT_DECK.branches[0];
+      const deck = getDeckForBranch(branch.id) ?? DEFAULT_DECK;
 
       setActiveBranchId(branch.id);
-      setBoardFen(QG_ROOT_FEN);
-      setCurrentNodeId(QG_ROOT_ID);
+      setBoardFen(deck.rootFen);
+      setCurrentNodeId(deck.rootId);
       setLastMove(INITIAL_LAST_MOVE);
-      setPlayedPlyCount(3);
+      setPlayedPlyCount(deck.rootMovesSan.length);
       setInspectedPly(null);
       setFeedback({ kind: 'idle' });
       setHintLevel(0);
@@ -514,7 +521,7 @@ export function App() {
   );
 
   useEffect(() => {
-    scheduleBranchReply(QG_BRANCHES[0].id);
+    scheduleBranchReply(DEFAULT_DECK.branches[0].id);
     return () => clearTimers();
   }, [scheduleBranchReply, clearTimers]);
 
@@ -522,8 +529,7 @@ export function App() {
     (branchId: string, plyCount: number) => {
       clearTimers();
       exploreCheckTokenRef.current += 1;
-      const branch =
-        QG_BRANCHES.find((b) => b.id === branchId) ?? QG_BRANCHES[0];
+      const branch = getBranchById(branchId) ?? DEFAULT_DECK.branches[0];
       const pos = getPositionAtPly(branch.canonicalMoves, plyCount);
 
       setActiveBranchId(branch.id);
@@ -561,15 +567,16 @@ export function App() {
   const displayedLastMove = inspectedPosition?.lastMove ?? lastMove;
 
   const currentNode: OpeningNode =
-    QG_NODES[displayedNodeId] ?? QG_NODES[QG_ROOT_ID];
+    getNodeById(displayedNodeId) ?? getNodeById(activeDeck.rootId)!;
 
+  const currentTreeNode = getNodeById(currentNodeId);
   const isLineComplete =
     playedPlyCount >= activeBranch.canonicalMoves.length &&
-    !QG_NODES[currentNodeId]?.expectedMove &&
-    (!QG_NODES[currentNodeId]?.opponentReplies ||
-      QG_NODES[currentNodeId]?.opponentReplies?.length === 0);
+    !currentTreeNode?.expectedMove &&
+    (!currentTreeNode?.opponentReplies ||
+      currentTreeNode?.opponentReplies?.length === 0);
 
-  const activeMiddlegamePlan = MIDDLEGAME_PLANS[activeBranch.id] ?? null;
+  const activeMiddlegamePlan = getMiddlegamePlan(activeBranch.id) ?? null;
 
   const dests = useMemo(() => {
     if (
@@ -682,10 +689,12 @@ export function App() {
       ) {
         return;
       }
-      const node = QG_NODES[currentNodeId];
-      if (!node || node.turn !== 'w' || !node.expectedMove) return;
+      const node = getNodeById(currentNodeId);
+      const expectedTurn = activeBranch.playerColor === 'white' ? 'w' : 'b';
+      const opponentTurn = activeBranch.playerColor === 'white' ? 'b' : 'w';
+      if (!node || node.turn !== expectedTurn || !node.expectedMove) return;
 
-      const evaluation = evaluateWhiteMove(node, boardFen, orig, dest);
+      const evaluation = evaluatePlayerMove(node, boardFen, orig, dest);
       if (evaluation.kind === 'illegal') return;
 
       // Step A: Matches expectedMove
@@ -712,12 +721,12 @@ export function App() {
         playMoveSound('success', mutedRef.current);
 
         const nextNode = evaluation.nextNodeId
-          ? QG_NODES[evaluation.nextNodeId]
+          ? getNodeById(evaluation.nextNodeId)
           : undefined;
 
         if (!nextNode) return;
 
-        if (nextNode.turn === 'b' && nextNode.opponentReplies?.length) {
+        if (nextNode.turn === opponentTurn && nextNode.opponentReplies?.length) {
           const targetSan = activeBranch.canonicalMoves[newPlyCount];
           const reply =
             nextNode.opponentReplies.find((r) => r.san === targetSan) ??
@@ -832,7 +841,9 @@ export function App() {
       void diagnoseUnexpectedMove(
         preFen,
         evaluation.afterMoveFen,
-        node.expectedMove?.san
+        node.expectedMove?.san,
+        undefined,
+        activeBranch.playerColor
       ).then((diag) => {
         if (exploreCheckTokenRef.current !== token) return;
 
@@ -904,6 +915,7 @@ export function App() {
       lastMove,
       playedPlyCount,
       activeBranch.canonicalMoves,
+      activeBranch.playerColor,
       exploreGoodAltAttempts,
       schedule,
       updateProgressWithSync,
@@ -938,14 +950,45 @@ export function App() {
     setHintLevel(0);
   }, []);
 
+  const enabledDecks = useMemo(
+    () => getEnabledOpenings(profile.enabledOpeningIds),
+    [profile.enabledOpeningIds]
+  );
+
+  const enabledDecisionIds = useMemo(
+    () => getAllDecisionIds(profile.enabledOpeningIds),
+    [profile.enabledOpeningIds]
+  );
+
   const masteryStats = useMemo(
-    () => getMasteryStats(progress, QG_ALL_DECISION_IDS),
-    [progress]
+    () => getMasteryStats(progress, enabledDecisionIds),
+    [progress, enabledDecisionIds]
   );
 
   const dueNowCount = useMemo(
-    () => getScheduleSummary(progress, QG_ALL_DECISION_IDS, profile).dueNowCount,
-    [progress, profile]
+    () => getScheduleSummary(progress, enabledDecisionIds, profile).dueNowCount,
+    [progress, enabledDecisionIds, profile]
+  );
+
+  const handleToggleEnabledOpening = useCallback(
+    (openingId: string) => {
+      const current =
+        profileRef.current.enabledOpeningIds &&
+        profileRef.current.enabledOpeningIds.length > 0
+          ? profileRef.current.enabledOpeningIds
+          : OPENINGS_REGISTRY.map((d) => d.id);
+      const exists = current.includes(openingId);
+      if (exists && current.length <= 1) return;
+      const nextIds = exists
+        ? current.filter((id) => id !== openingId)
+        : [...current, openingId];
+      updateProfileWithSync({
+        ...profileRef.current,
+        enabledOpeningIds: nextIds,
+      });
+      setTrainSessionKey((k) => k + 1);
+    },
+    [updateProfileWithSync]
   );
 
   const masteryPct =
@@ -1154,7 +1197,11 @@ export function App() {
                 </span>
               </div>
               <p className="hidden truncate text-[11px] text-[var(--text-muted)] lg:block">
-                Ферзевый гамбит (1. d4 d5 2. c4) · Пул 1500–2000
+                {enabledDecks.length > 1
+                  ? enabledDecks.map((d) => d.title).join(' · ')
+                  : `${enabledDecks[0]?.title ?? 'Ферзевый гамбит'} (${
+                      enabledDecks[0]?.ecoRange ?? '1. d4 d5 2. c4'
+                    }) · Пул 1500–2000`}
               </p>
             </div>
           </div>
@@ -1538,6 +1585,7 @@ export function App() {
                 onSwitchToBlitz={() => setTrainSubTab('blitz')}
                 trainingScope={trainingScope}
                 onChangeTrainingScope={setTrainingScope}
+                onToggleEnabledOpening={handleToggleEnabledOpening}
                 muted={muted}
                 targetedWeakIds={targetedWeakIds}
                 onClearTargetedWeak={() => setTargetedWeakIds(null)}
@@ -1619,9 +1667,11 @@ export function App() {
               <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 sm:p-2 lg:p-2.5">
                 <ChessBoard
                   fen={displayedFen}
-                  orientation="white"
+                  orientation={activeBranch.playerColor}
                   turnColor={turnColor}
-                  movableColor={dests.size > 0 ? 'white' : undefined}
+                  movableColor={
+                    dests.size > 0 ? activeBranch.playerColor : undefined
+                  }
                   dests={dests}
                   lastMove={displayedLastMove}
                   check={checkColor}
@@ -1631,7 +1681,12 @@ export function App() {
 
                 <div className="mt-1.5 hidden items-center justify-between px-1 text-xs text-[var(--text-muted)] lg:flex">
                   <span>
-                    Играете за <strong className="text-[var(--text-primary)]">белых</strong>
+                    Играете за{' '}
+                    <strong className="text-[var(--text-primary)]">
+                      {activeBranch.playerColor === 'white'
+                        ? 'белых'
+                        : 'чёрных'}
+                    </strong>
                     {inspectedPly !== null && (
                       <span className="ml-2 text-[var(--info)]">
                         (Просмотр полухода {inspectedPly})
@@ -1646,7 +1701,8 @@ export function App() {
             </div>
 
             <ConceptPanel
-              branches={QG_BRANCHES}
+              branches={activeDeck.branches}
+              defenseGroups={activeDeck.defenseGroups}
               activeBranch={activeBranch}
               onSelectBranch={startBranchLine}
               mode={mode}
@@ -1664,7 +1720,7 @@ export function App() {
               onSaveNote={handleSaveNote}
               middlegamePlan={activeMiddlegamePlan}
               branchDecisionIds={BRANCH_DECISION_IDS}
-              statsSource={QG_STATS_META.source}
+              statsSource={activeDeck.description}
               onHint={handleHint}
               onResetLine={() => startBranchLine(activeBranch.id)}
               onTryAgain={handleTryAgain}

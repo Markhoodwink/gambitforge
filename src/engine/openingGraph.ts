@@ -1,6 +1,12 @@
 import { Chess } from 'chess.js';
 import type * as cg from 'chessground/types';
-import type { OpeningGraph, OpeningNode } from '../types/opening';
+import type {
+  ColdStartContext,
+  OpeningBranch,
+  OpeningGraph,
+  OpeningNode,
+  PlayerColor,
+} from '../types/opening';
 
 /**
  * Strips halfmove clock and fullmove number so transpositions produce identical IDs.
@@ -68,7 +74,7 @@ export type MoveEvaluation =
       afterMoveFen: string;
     };
 
-export function evaluateWhiteMove(
+export function evaluatePlayerMove(
   node: OpeningNode,
   currentFen: string,
   orig: cg.Key,
@@ -142,10 +148,13 @@ export function evaluateWhiteMove(
   };
 }
 
+export const evaluateWhiteMove = evaluatePlayerMove;
+
 export interface GraphValidationResult {
   valid: boolean;
   errors: string[];
   nodeCount: number;
+  decisionCount: number;
   whiteDecisionCount: number;
 }
 
@@ -155,11 +164,14 @@ export interface GraphValidationResult {
  */
 export function validateOpeningGraph(
   graph: OpeningGraph,
-  rootId: string
+  rootId: string,
+  playerColor?: PlayerColor
 ): GraphValidationResult {
   const errors: string[] = [];
   const nodes = Object.values(graph);
-  let whiteDecisionCount = 0;
+  let decisionCount = 0;
+  const expectedPlayerTurn = playerColor === 'black' ? 'b' : 'w';
+  const expectedOpponentTurn = playerColor === 'black' ? 'w' : 'b';
 
   if (!graph[rootId]) {
     errors.push(`Missing root node "${rootId}".`);
@@ -186,7 +198,12 @@ export function validateOpeningGraph(
     }
 
     if (node.expectedMove) {
-      whiteDecisionCount += 1;
+      decisionCount += 1;
+      if (playerColor && node.turn !== expectedPlayerTurn) {
+        errors.push(
+          `Node "${node.id}" has expectedMove on "${node.turn}" turn, expected "${expectedPlayerTurn}".`
+        );
+      }
       const moveTest = new Chess(node.fen);
       try {
         const res = moveTest.move(node.expectedMove.san);
@@ -218,6 +235,15 @@ export function validateOpeningGraph(
     }
 
     if (node.opponentReplies) {
+      if (
+        playerColor &&
+        node.opponentReplies.length > 0 &&
+        node.turn !== expectedOpponentTurn
+      ) {
+        errors.push(
+          `Node "${node.id}" has opponentReplies on "${node.turn}" turn, expected "${expectedOpponentTurn}".`
+        );
+      }
       for (const reply of node.opponentReplies) {
         const replyTest = new Chess(node.fen);
         try {
@@ -288,6 +314,88 @@ export function validateOpeningGraph(
     valid: errors.length === 0,
     errors,
     nodeCount: nodes.length,
-    whiteDecisionCount,
+    decisionCount,
+    whiteDecisionCount: decisionCount,
   };
+}
+
+/**
+ * Reconstructs ColdStartContext entries for any White or Black opening deck
+ * so the board animates the opponent's immediately preceding move before each decision.
+ */
+export function buildColdStartMapForDeck({
+  openingId,
+  playerColor,
+  branches,
+  graph,
+}: {
+  openingId: string;
+  playerColor: PlayerColor;
+  branches: OpeningBranch[];
+  graph: OpeningGraph;
+}): Record<string, ColdStartContext> {
+  const map: Record<string, ColdStartContext> = {};
+  const playerTurn = playerColor === 'black' ? 'b' : 'w';
+
+  for (const branch of branches) {
+    const chess = new Chess();
+    let lastOpponentMove: {
+      san: string;
+      from: string;
+      to: string;
+      preFen: string;
+      preLastMove: [string, string];
+    } | null = null;
+
+    for (let ply = 0; ply < branch.canonicalMoves.length; ply += 1) {
+      const san = branch.canonicalMoves[ply];
+      const fenBefore = chess.fen();
+      const nodeId = normalizeFen(fenBefore);
+      const node = graph[nodeId];
+
+      if (
+        chess.turn() === playerTurn &&
+        node?.expectedMove &&
+        !map[nodeId] &&
+        lastOpponentMove
+      ) {
+        map[nodeId] = {
+          nodeId,
+          openingId,
+          playerColor,
+          branchId: branch.id,
+          branchName: branch.shortName,
+          defenseGroup: branch.defenseGroup,
+          tier: branch.tier,
+          plyIndex: ply,
+          poolShare: branch.poolShare,
+          moveNumber: chess.moveNumber(),
+          preBlackFen: lastOpponentMove.preFen,
+          preBlackLastMove: lastOpponentMove.preLastMove,
+          blackMoveSan: lastOpponentMove.san,
+          blackMoveFrom: lastOpponentMove.from,
+          blackMoveTo: lastOpponentMove.to,
+          targetFen: fenBefore,
+        };
+      }
+
+      const prevHist = chess.history({ verbose: true }).at(-1);
+      const preLast: [string, string] = prevHist
+        ? [prevHist.from, prevHist.to]
+        : ['e2', 'e4'];
+      const mv = chess.move(san);
+
+      if (mv.color !== playerTurn) {
+        lastOpponentMove = {
+          san: mv.san,
+          from: mv.from,
+          to: mv.to,
+          preFen: fenBefore,
+          preLastMove: preLast,
+        };
+      }
+    }
+  }
+
+  return map;
 }

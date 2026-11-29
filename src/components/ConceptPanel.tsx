@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -17,6 +17,7 @@ import {
   Target,
   X,
 } from 'lucide-react';
+import { getDeckForBranch } from '../data/openingsRegistry';
 import {
   selectNextPlanQuizIndex,
   shufflePlanQuiz,
@@ -27,6 +28,7 @@ import type {
   DefenseGroup,
   MiddlegamePlan,
   OpeningBranch,
+  OpeningDefenseGroup,
   OpeningNode,
   ProgressMap,
   RepertoireTier,
@@ -77,6 +79,7 @@ export interface ConceptPanelProps {
   onTrainBranch?: (branchId: string) => void;
   mobilePickerOpen?: boolean;
   onCloseMobilePicker?: () => void;
+  defenseGroups?: OpeningDefenseGroup[];
 }
 
 interface MovePair {
@@ -84,14 +87,6 @@ interface MovePair {
   white?: { san: string; plyIndex: number };
   black?: { san: string; plyIndex: number };
 }
-
-const DEFENSE_GROUPS: Array<{ key: 'All' | DefenseGroup; label: string }> = [
-  { key: 'All', label: 'Все (14)' },
-  { key: 'e6', label: '2... e6' },
-  { key: 'c6', label: '2... c6' },
-  { key: 'dxc4', label: '2... dxc4' },
-  { key: 'other', label: 'Редкие и гамбиты' },
-];
 
 function tierBadgeClass(tier: RepertoireTier): string {
   if (tier === 1) return 'bg-[var(--success-soft)] text-[var(--success)]';
@@ -137,8 +132,20 @@ export function ConceptPanel({
   onTrainBranch,
   mobilePickerOpen = false,
   onCloseMobilePicker,
+  defenseGroups,
 }: ConceptPanelProps) {
   const [groupFilter, setGroupFilter] = useState<'All' | DefenseGroup>('All');
+  const resolvedDefenseGroups = useMemo(() => {
+    const deckGroups =
+      defenseGroups ?? getDeckForBranch(activeBranch.id)?.defenseGroups ?? [];
+    return [
+      { key: 'All' as const, label: `Все (${branches.length})` },
+      ...deckGroups.map((g) => ({
+        key: g.id as DefenseGroup,
+        label: g.moveHint ?? g.label,
+      })),
+    ];
+  }, [defenseGroups, activeBranch.id, branches.length]);
   const [quizOpenBranchId, setQuizOpenBranchId] = useState<string | null>(null);
   const [quizAnswerByBranch, setQuizAnswerByBranch] = useState<
     Record<string, number>
@@ -233,7 +240,7 @@ export function ConceptPanel({
         {/* Фильтр по 2-му ходу чёрных */}
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap gap-1.5">
-            {DEFENSE_GROUPS.map((group) => {
+            {resolvedDefenseGroups.map((group) => {
               const isSelected = groupFilter === group.key;
               return (
                 <button
@@ -779,7 +786,7 @@ export function ConceptPanel({
             <div className="mb-3 flex items-center justify-between border-b border-[var(--border-subtle)] pb-2.5">
               <div>
                 <h3 className="font-serif-title text-base font-semibold text-[var(--text-primary)]">
-                  Ветки репертуара (14)
+                  Ветки репертуара ({branches.length})
                 </h3>
                 <p className="text-[11px] text-[var(--text-muted)]">
                   Выберите линию для разбора или тренировки
@@ -796,7 +803,7 @@ export function ConceptPanel({
             </div>
 
             <div className="mb-3 flex flex-wrap gap-1.5">
-              {DEFENSE_GROUPS.map((group) => (
+              {resolvedDefenseGroups.map((group) => (
                 <button
                   key={group.key}
                   type="button"

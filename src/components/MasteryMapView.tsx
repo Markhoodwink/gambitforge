@@ -14,11 +14,11 @@ import {
 import { ActivityStatsView } from './ActivityStatsView';
 import { GameLeaksView } from './GameLeaksView';
 import {
-  QG_ALL_DECISION_IDS,
-  QG_BRANCHES,
-  QG_COLD_START_MAP,
-  QG_NODES,
-} from '../data/queensGambitRepertoire';
+  getAllBranches,
+  getAllDecisionIds,
+  getNodeById,
+  OPENINGS_REGISTRY,
+} from '../data/openingsRegistry';
 import {
   formatIntervalRussian,
   formatLatencySeconds,
@@ -32,6 +32,7 @@ import { saveProgress } from '../engine/progressStore';
 import type {
   ExternalPlatform,
   FsrsStatus,
+  OpeningId,
   ProgressMap,
   UserProfile,
 } from '../types/opening';
@@ -63,18 +64,19 @@ function getBranchCells(
   progress: ProgressMap,
   now: Date
 ): BranchCell[] {
-  const branch = QG_BRANCHES.find((b) => b.id === branchId);
+  const branch = getAllBranches().find((b) => b.id === branchId);
   if (!branch) return [];
 
+  const playerTurn = branch.playerColor === 'black' ? 'b' : 'w';
   const nowMs = now.getTime();
   const chess = new Chess();
   const cells: BranchCell[] = [];
 
   for (let i = 0; i < branch.canonicalMoves.length; i += 1) {
     const san = branch.canonicalMoves[i];
-    if (i >= 3 && chess.turn() === 'w') {
+    if (chess.turn() === playerTurn) {
       const nodeId = normalizeFen(chess.fen());
-      const node = QG_NODES[nodeId];
+      const node = getNodeById(nodeId);
       if (node?.expectedMove) {
         const rec = progress[nodeId];
         const status: FsrsStatus = rec?.status ?? 'new';
@@ -138,6 +140,9 @@ export function MasteryMapView({
   onStartWeakSpotDrill,
 }: MasteryMapViewProps) {
   const [subTab, setSubTab] = useState<'heatmap' | 'games' | 'stats'>('heatmap');
+  const [selectedOpeningId, setSelectedOpeningId] = useState<'all' | OpeningId>(
+    'all'
+  );
   const [nowSnapshot] = useState<Date>(() => new Date());
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [backupNotice, setBackupNotice] = useState<{
@@ -145,17 +150,30 @@ export function MasteryMapView({
     text: string;
   } | null>(null);
 
+  const scopeOpeningIds = useMemo(
+    () => (selectedOpeningId === 'all' ? undefined : [selectedOpeningId]),
+    [selectedOpeningId]
+  );
+  const visibleBranches = useMemo(
+    () => getAllBranches(scopeOpeningIds),
+    [scopeOpeningIds]
+  );
+  const visibleDecisionIds = useMemo(
+    () => getAllDecisionIds(scopeOpeningIds),
+    [scopeOpeningIds]
+  );
+
   const weakSpots = useMemo(() => {
-    return QG_ALL_DECISION_IDS.map((id) => {
-      const rec = progress[id];
-      const ctx = QG_COLD_START_MAP[id];
-      const node = QG_NODES[id];
-      const riskScore =
-        (rec?.lapses ?? 0) * 10000 +
-        (rec?.avgLatencyMs ?? 0) +
-        (rec?.status === 'learning' ? 1500 : 0);
-      return { id, rec, ctx, node, riskScore };
-    })
+    return visibleDecisionIds
+      .map((id) => {
+        const rec = progress[id];
+        const node = getNodeById(id);
+        const riskScore =
+          (rec?.lapses ?? 0) * 10000 +
+          (rec?.avgLatencyMs ?? 0) +
+          (rec?.status === 'learning' ? 1500 : 0);
+        return { id, rec, node, riskScore };
+      })
       .filter(
         (item) =>
           item.rec &&
@@ -165,7 +183,7 @@ export function MasteryMapView({
       )
       .sort((a, b) => b.riskScore - a.riskScore)
       .slice(0, 5);
-  }, [progress]);
+  }, [progress, visibleDecisionIds]);
 
   const handleExport = () => {
     const json = exportProgressJson(progress);
@@ -260,11 +278,40 @@ export function MasteryMapView({
           {/* Тепловая карта по веткам и ходам */}
           <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <MapIcon className="h-4 w-4 text-[var(--accent)]" />
                 <h2 className="font-serif-title text-base font-semibold text-[var(--text-primary)]">
                   Карта знаний по веткам (ходы 3–10)
                 </h2>
+                {OPENINGS_REGISTRY.length > 1 && (
+                  <div className="flex flex-wrap gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedOpeningId('all')}
+                      className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${
+                        selectedOpeningId === 'all'
+                          ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-deep)] text-[var(--text-muted)]'
+                      }`}
+                    >
+                      Все дебюты
+                    </button>
+                    {OPENINGS_REGISTRY.map((deck) => (
+                      <button
+                        key={deck.id}
+                        type="button"
+                        onClick={() => setSelectedOpeningId(deck.id)}
+                        className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${
+                          selectedOpeningId === deck.id
+                            ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-deep)] text-[var(--text-muted)]'
+                        }`}
+                      >
+                        {deck.playerColor === 'white' ? '♔' : '♚'} {deck.shortTitle}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--text-muted)]">
@@ -292,7 +339,7 @@ export function MasteryMapView({
             </div>
 
             <div className="space-y-2.5">
-              {QG_BRANCHES.map((branch) => {
+              {visibleBranches.map((branch) => {
                 const cells = getBranchCells(branch.id, progress, nowSnapshot);
                 return (
                   <div
@@ -317,6 +364,9 @@ export function MasteryMapView({
                         </span>
                         <span className="font-mono text-[11px] text-[var(--accent)]">
                           ~{branch.poolShare}%
+                        </span>
+                        <span className="rounded bg-[var(--bg-surface-2)] px-1.5 py-0.5 text-[10px] text-[var(--text-muted)]">
+                          {branch.playerColor === 'white' ? '♔ Белые' : '♚ Чёрные'}
                         </span>
                       </div>
                       <div className="mt-1 truncate text-xs font-semibold text-[var(--text-primary)]">
@@ -395,17 +445,17 @@ export function MasteryMapView({
                 </p>
               ) : (
                 <div className="space-y-2">
-                  {weakSpots.map(({ id, rec, ctx, node }) => (
+                  {weakSpots.map(({ id, rec, node }) => (
                     <div
                       key={id}
                       className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-3.5 py-2.5"
                     >
                       <div className="min-w-0">
                         <div className="truncate text-xs font-semibold text-[var(--text-primary)]">
-                          {node?.conceptTitle ?? ctx?.branchName}
+                          {node?.conceptTitle ?? node?.branchName}
                         </div>
                         <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-                          {ctx?.branchName} · Ход {ctx?.moveNumber}.{' '}
+                          {node?.branchName} · Ход {node?.moveNumber}.{' '}
                           <span className="font-mono text-[var(--success)]">
                             {node?.expectedMove?.san}
                           </span>

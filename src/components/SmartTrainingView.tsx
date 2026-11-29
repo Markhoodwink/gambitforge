@@ -37,14 +37,18 @@ import { Rating } from 'ts-fsrs';
 import { ChessBoard } from './ChessBoard';
 import { MemoryScheduleModal } from './MemoryScheduleModal';
 import { MnemonicNoteBox } from './MnemonicNoteBox';
-import { MIDDLEGAME_PLANS } from '../data/middlegamePlans';
 import {
-  QG_ALL_DECISION_IDS,
-  QG_BRANCH_DECISION_IDS,
-  QG_BRANCHES,
-  QG_COLD_START_MAP,
-  QG_NODES,
-} from '../data/queensGambitRepertoire';
+  OPENINGS_REGISTRY,
+  getAllBranchDecisionIds,
+  getAllBranches,
+  getAllColdStartMap,
+  getAllDecisionIds,
+  getBranchById,
+  getColdStartEntry,
+  getMiddlegamePlan,
+  getNodeById,
+  getOpeningById,
+} from '../data/openingsRegistry';
 import {
   computeAutoRating,
   formatLatencySeconds,
@@ -56,7 +60,7 @@ import {
   PLAYABLE_THRESHOLD_CP,
   STRONG_EQUIVALENT_CP,
 } from '../engine/moveDiagnostics';
-import { evaluateWhiteMove, getLegalDests } from '../engine/openingGraph';
+import { evaluatePlayerMove, getLegalDests } from '../engine/openingGraph';
 import {
   selectNextPlanQuizIndex,
   shufflePlanQuiz,
@@ -129,6 +133,7 @@ export interface SmartTrainingViewProps {
   onSwitchToBlitz: () => void;
   trainingScope: TrainingScope;
   onChangeTrainingScope: (scope: TrainingScope) => void;
+  onToggleEnabledOpening?: (openingId: string) => void;
   muted: boolean;
   targetedWeakIds?: string[] | null;
   onClearTargetedWeak?: () => void;
@@ -195,7 +200,7 @@ function buildShuffledPlanQuizForBranch(
   branchId: string,
   lastQuestionIndex?: number
 ): { branchId: string; questionIndex: number; quiz: ShuffledPlanQuiz } | null {
-  const plan = MIDDLEGAME_PLANS[branchId];
+  const plan = getMiddlegamePlan(branchId);
   if (!plan) return null;
   const quizzes = plan.planQuizzes?.length ? plan.planQuizzes : [plan.planQuiz];
   const questionIndex = selectNextPlanQuizIndex(
@@ -223,21 +228,29 @@ const FORMAT_OPTIONS: Array<{ value: TrainingFormat; label: string }> = [
 ];
 
 function getScopeLabel(scope: TrainingScope): string {
-  if (scope.kind === 'all') return 'Весь репертуар (микс)';
+  if (scope.kind === 'all') {
+    return OPENINGS_REGISTRY.length > 1
+      ? 'Все активные дебюты (микс)'
+      : 'Весь репертуар (микс)';
+  }
+  if (scope.kind === 'opening') {
+    return getOpeningById(scope.openingId)?.title ?? scope.openingId;
+  }
   if (scope.kind === 'group') {
+    for (const deck of OPENINGS_REGISTRY) {
+      const grp = deck.defenseGroups.find((g) => g.id === scope.group);
+      if (grp) return grp.label;
+    }
     return (
       DEFENSE_GROUP_OPTIONS.find((g) => g.group === scope.group)?.label ??
       scope.group
     );
   }
-  return (
-    QG_BRANCHES.find((b) => b.id === scope.branchId)?.shortName ??
-    'Выбранная ветка'
-  );
+  return getBranchById(scope.branchId)?.shortName ?? 'Выбранная ветка';
 }
 
 function getBranchTerminalFen(branchId: string): string {
-  const branch = QG_BRANCHES.find((b) => b.id === branchId);
+  const branch = getBranchById(branchId);
   const chess = new Chess();
   if (branch) {
     for (const san of branch.canonicalMoves) {
@@ -261,6 +274,7 @@ export function SmartTrainingView({
   onSwitchToBlitz,
   trainingScope,
   onChangeTrainingScope,
+  onToggleEnabledOpening,
   muted,
   targetedWeakIds,
   onClearTargetedWeak,
@@ -274,15 +288,37 @@ export function SmartTrainingView({
   const [interleave8020, setInterleave8020] = useState<boolean>(true);
   const [scopeMenuOpen, setScopeMenuOpen] = useState<boolean>(false);
 
+  const activeAllDecisionIds = useMemo(
+    () => getAllDecisionIds(profile.enabledOpeningIds),
+    [profile.enabledOpeningIds]
+  );
+  const activeBranches = useMemo(
+    () => getAllBranches(profile.enabledOpeningIds),
+    [profile.enabledOpeningIds]
+  );
+  const activeBranchDecisionIds = useMemo(
+    () => getAllBranchDecisionIds(profile.enabledOpeningIds),
+    [profile.enabledOpeningIds]
+  );
+  const activeColdStartMap = useMemo(
+    () => getAllColdStartMap(profile.enabledOpeningIds),
+    [profile.enabledOpeningIds]
+  );
+
   const scopeInfo = useMemo(
     () =>
       resolveScopeNodeIds({
         scope: trainingScope,
-        allNodeIds: QG_ALL_DECISION_IDS,
-        branches: QG_BRANCHES,
-        branchDecisionIds: QG_BRANCH_DECISION_IDS,
+        allNodeIds: activeAllDecisionIds,
+        branches: activeBranches,
+        branchDecisionIds: activeBranchDecisionIds,
       }),
-    [trainingScope]
+    [
+      trainingScope,
+      activeAllDecisionIds,
+      activeBranches,
+      activeBranchDecisionIds,
+    ]
   );
 
   const [initialBoot] = useState<{
@@ -307,21 +343,21 @@ export function SmartTrainingView({
 
     const initialScope = resolveScopeNodeIds({
       scope: trainingScope,
-      allNodeIds: QG_ALL_DECISION_IDS,
-      branches: QG_BRANCHES,
-      branchDecisionIds: QG_BRANCH_DECISION_IDS,
+      allNodeIds: activeAllDecisionIds,
+      branches: activeBranches,
+      branchDecisionIds: activeBranchDecisionIds,
     });
     const cards = hasTargeted
       ? buildWeakSpotSession({
           weakNodeIds: targetedWeakIds!,
-          allNodeIds: QG_ALL_DECISION_IDS,
+          allNodeIds: activeAllDecisionIds,
           progress,
-          coldStartMap: QG_COLD_START_MAP,
+          coldStartMap: activeColdStartMap,
         })
       : buildSmartSessionQueue({
-          allNodeIds: QG_ALL_DECISION_IDS,
+          allNodeIds: activeAllDecisionIds,
           progress,
-          coldStartMap: QG_COLD_START_MAP,
+          coldStartMap: activeColdStartMap,
           remainingNewToday: getRemainingNewToday(profile),
           scopeNodeIds:
             trainingScope.kind === 'all'
@@ -330,7 +366,7 @@ export function SmartTrainingView({
           otherNodeIds: initialScope.otherNodeIds,
           interleaveFocused: true,
           trainingFormat: loadTrainingFormat(),
-          branchDecisionIds: QG_BRANCH_DECISION_IDS,
+          branchDecisionIds: activeBranchDecisionIds,
           scopeBranchIds: initialScope.scopeBranchIds,
           planQuizHistory: profile.planQuizHistory,
         });
@@ -359,7 +395,7 @@ export function SmartTrainingView({
         ? undefined
         : session.currentCard?.nodeId;
   const initialCtx = firstActiveNodeId
-    ? QG_COLD_START_MAP[firstActiveNodeId]
+    ? getColdStartEntry(firstActiveNodeId)
     : undefined;
   const [showBranchLabel, setShowBranchLabel] = useState<boolean>(false);
   const [boardFen, setBoardFen] = useState<string>(
@@ -499,7 +535,7 @@ export function SmartTrainingView({
         card.exerciseType === 'chunk3' && card.chunkNodeIds
           ? card.chunkNodeIds[0]
           : card.nodeId;
-      const ctx = QG_COLD_START_MAP[nodeId];
+      const ctx = getColdStartEntry(nodeId);
       if (!ctx) return;
 
       setBoardFen(ctx.preBlackFen);
@@ -522,16 +558,18 @@ export function SmartTrainingView({
     : isChunkCard
       ? currentCard!.chunkNodeIds![chunkStepIndex]
       : currentCard?.nodeId;
-  const currentNode = activeNodeId ? QG_NODES[activeNodeId] : undefined;
+  const currentNode = activeNodeId ? getNodeById(activeNodeId) : undefined;
   const currentColdCtx = activeNodeId
-    ? QG_COLD_START_MAP[activeNodeId]
+    ? getColdStartEntry(activeNodeId)
     : undefined;
   const activePlan = isPlanCheckCard && currentCard
-    ? MIDDLEGAME_PLANS[currentCard.branchId]
+    ? getMiddlegamePlan(currentCard.branchId)
     : undefined;
   const activePlanBranch = isPlanCheckCard && currentCard
-    ? QG_BRANCHES.find((b) => b.id === currentCard.branchId)
+    ? getBranchById(currentCard.branchId)
     : undefined;
+  const activePlayerColor =
+    currentNode?.playerColor ?? activePlanBranch?.playerColor ?? 'white';
 
   // Live 1s clock while on Lock Screen so countdowns tick smoothly
   useEffect(() => {
@@ -581,7 +619,7 @@ export function SmartTrainingView({
       currentCard.exerciseType === 'chunk3' && currentCard.chunkNodeIds
         ? currentCard.chunkNodeIds[chunkStepIndex]
         : currentCard.nodeId;
-    const ctx = QG_COLD_START_MAP[targetId];
+    const ctx = getColdStartEntry(targetId);
     if (!ctx) return;
 
     schedule(() => {
@@ -677,15 +715,15 @@ export function SmartTrainingView({
       const nextFormat = opts?.format ?? trainingFormat;
       const resolved = resolveScopeNodeIds({
         scope: nextScope,
-        allNodeIds: QG_ALL_DECISION_IDS,
-        branches: QG_BRANCHES,
-        branchDecisionIds: QG_BRANCH_DECISION_IDS,
+        allNodeIds: activeAllDecisionIds,
+        branches: activeBranches,
+        branchDecisionIds: activeBranchDecisionIds,
       });
 
       const cards = buildSmartSessionQueue({
-        allNodeIds: QG_ALL_DECISION_IDS,
+        allNodeIds: activeAllDecisionIds,
         progress,
-        coldStartMap: QG_COLD_START_MAP,
+        coldStartMap: activeColdStartMap,
         remainingNewToday:
           opts?.overrideRemainingNew ?? getRemainingNewToday(profile),
         scopeNodeIds:
@@ -693,7 +731,7 @@ export function SmartTrainingView({
         otherNodeIds: resolved.otherNodeIds,
         interleaveFocused: nextInterleave,
         trainingFormat: nextFormat,
-        branchDecisionIds: QG_BRANCH_DECISION_IDS,
+        branchDecisionIds: activeBranchDecisionIds,
         scopeBranchIds: resolved.scopeBranchIds,
         planQuizHistory: profile.planQuizHistory,
       });
@@ -710,6 +748,10 @@ export function SmartTrainingView({
       progress,
       profile,
       preparePreBlackState,
+      activeAllDecisionIds,
+      activeBranches,
+      activeBranchDecisionIds,
+      activeColdStartMap,
     ]
   );
 
@@ -721,15 +763,15 @@ export function SmartTrainingView({
       setSessionMode('cram_dry_run');
       setTaughtNodeIds([]);
       const cards = buildCramDryRunSession({
-        allNodeIds: QG_ALL_DECISION_IDS,
+        allNodeIds: activeAllDecisionIds,
         progress,
-        coldStartMap: QG_COLD_START_MAP,
+        coldStartMap: activeColdStartMap,
         scopeNodeIds:
           trainingScope.kind === 'all' ? undefined : scopeInfo.focusedNodeIds,
         otherNodeIds: scopeInfo.otherNodeIds,
         interleaveFocused: interleave8020,
         trainingFormat,
-        branchDecisionIds: QG_BRANCH_DECISION_IDS,
+        branchDecisionIds: activeBranchDecisionIds,
         scopeBranchIds: scopeInfo.scopeBranchIds,
         allowUnseenInFocused,
       });
@@ -746,6 +788,9 @@ export function SmartTrainingView({
       interleave8020,
       trainingFormat,
       preparePreBlackState,
+      activeAllDecisionIds,
+      activeBranchDecisionIds,
+      activeColdStartMap,
     ]
   );
 
@@ -755,15 +800,23 @@ export function SmartTrainingView({
     const cards = buildEarlyCheckSession({
       allNodeIds:
         trainingScope.kind === 'all'
-          ? QG_ALL_DECISION_IDS
+          ? activeAllDecisionIds
           : scopeInfo.focusedNodeIds,
       progress,
-      coldStartMap: QG_COLD_START_MAP,
+      coldStartMap: activeColdStartMap,
     });
     const nextSession = createSessionState(cards);
     setSession(nextSession);
     preparePreBlackState(nextSession.currentCard);
-  }, [clearTimers, trainingScope.kind, scopeInfo, progress, preparePreBlackState]);
+  }, [
+    clearTimers,
+    trainingScope.kind,
+    scopeInfo,
+    progress,
+    preparePreBlackState,
+    activeAllDecisionIds,
+    activeColdStartMap,
+  ]);
 
   const handleSelectScope = (nextScope: TrainingScope) => {
     setScopeMenuOpen(false);
@@ -873,7 +926,7 @@ export function SmartTrainingView({
       if (isChunkCard && currentCard.chunkNodeIds && chunkStepIndex < 2) {
         const nextIdx = (chunkStepIndex + 1) as 0 | 1 | 2;
         const nextNodeId = currentCard.chunkNodeIds[nextIdx];
-        const nextCtx = QG_COLD_START_MAP[nextNodeId];
+        const nextCtx = getColdStartEntry(nextNodeId);
         setChunkResults(nextChunkResults);
         pauseTimer();
         setCardState({ kind: 'animating-entry' });
@@ -1002,7 +1055,7 @@ export function SmartTrainingView({
         return;
       }
 
-      const evaluation = evaluateWhiteMove(currentNode, boardFen, orig, dest);
+      const evaluation = evaluatePlayerMove(currentNode, boardFen, orig, dest);
       if (evaluation.kind === 'illegal') return;
 
       // Step A: Matches expectedMove
@@ -1172,8 +1225,8 @@ export function SmartTrainingView({
   }, []);
 
   const masteryStats = useMemo(
-    () => getMasteryStats(progress, QG_ALL_DECISION_IDS),
-    [progress]
+    () => getMasteryStats(progress, activeAllDecisionIds),
+    [progress, activeAllDecisionIds]
   );
 
   const scheduleSummary = useMemo(
@@ -1181,12 +1234,19 @@ export function SmartTrainingView({
       getScheduleSummary(
         progress,
         trainingScope.kind === 'all'
-          ? QG_ALL_DECISION_IDS
+          ? activeAllDecisionIds
           : scopeInfo.focusedNodeIds,
         profile,
         new Date(nowMs)
       ),
-    [progress, trainingScope.kind, scopeInfo.focusedNodeIds, profile, nowMs]
+    [
+      progress,
+      trainingScope.kind,
+      activeAllDecisionIds,
+      scopeInfo.focusedNodeIds,
+      profile,
+      nowMs,
+    ]
   );
 
   const streakStats = useMemo(() => computeStreakStats(profile), [profile]);
@@ -1296,8 +1356,7 @@ export function SmartTrainingView({
   const weakestBranchName = useMemo(() => {
     if (!sessionSummary.weakestBranchId) return null;
     return (
-      QG_BRANCHES.find((b) => b.id === sessionSummary.weakestBranchId)
-        ?.shortName ?? null
+      getBranchById(sessionSummary.weakestBranchId)?.shortName ?? null
     );
   }, [sessionSummary.weakestBranchId]);
 
@@ -1328,12 +1387,12 @@ export function SmartTrainingView({
     activeNewLimit + (profile.extraNewByDate?.[getDateKey()] ?? 0);
   const activeScopeNodes =
     trainingScope.kind === 'all'
-      ? QG_ALL_DECISION_IDS
+      ? activeAllDecisionIds
       : scopeInfo.focusedNodeIds;
 
   const teachBranch =
     currentCard && !isChunkCard && !isPlanCheckCard
-      ? QG_BRANCHES.find((b) => b.id === currentCard.branchId)
+      ? getBranchById(currentCard.branchId)
       : undefined;
   const teachContextMoves = useMemo(
     () =>
@@ -1658,7 +1717,7 @@ export function SmartTrainingView({
               </button>
 
               {scopeMenuOpen && (
-                <div className="absolute left-0 z-30 mt-1.5 max-h-[380px] w-80 overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2 shadow-2xl shadow-black/40">
+                <div className="absolute left-0 z-30 mt-1.5 max-h-[420px] w-80 overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2 shadow-2xl shadow-black/40">
                   <button
                     type="button"
                     onClick={() => handleSelectScope({ kind: 'all' })}
@@ -1668,65 +1727,121 @@ export function SmartTrainingView({
                         : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]'
                     }`}
                   >
-                    <span>Весь репертуар (по ступеням)</span>
+                    <span>
+                      {OPENINGS_REGISTRY.length > 1
+                        ? 'Все активные дебюты (микс)'
+                        : 'Весь репертуар (по ступеням)'}
+                    </span>
                     <span className="font-mono text-[10px] text-[var(--text-muted)]">
-                      14 веток
+                      {activeBranches.length} вет.
                     </span>
                   </button>
 
-                  <div className="mt-2 px-2 pb-1 text-[10px] font-semibold tracking-wider text-[var(--text-muted)]/75 uppercase">
-                    По дебютным группам
-                  </div>
-                  {DEFENSE_GROUP_OPTIONS.map((opt) => {
-                    const active =
-                      trainingScope.kind === 'group' &&
-                      trainingScope.group === opt.group;
+                  {OPENINGS_REGISTRY.map((deck) => {
+                    const isDeckEnabled =
+                      !profile.enabledOpeningIds ||
+                      profile.enabledOpeningIds.includes(deck.id);
+                    const isDeckActive =
+                      trainingScope.kind === 'opening' &&
+                      trainingScope.openingId === deck.id;
                     return (
-                      <button
-                        key={opt.group}
-                        type="button"
-                        onClick={() =>
-                          handleSelectScope({ kind: 'group', group: opt.group })
-                        }
-                        className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
-                          active
-                            ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)]'
-                            : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]'
-                        }`}
-                      >
-                        <span>{opt.label}</span>
-                      </button>
-                    );
-                  })}
+                      <div key={deck.id} className="mt-2 border-t border-[var(--border-subtle)] pt-2">
+                        <div className="flex items-center gap-1.5 px-1">
+                          {OPENINGS_REGISTRY.length > 1 && onToggleEnabledOpening && (
+                            <input
+                              type="checkbox"
+                              checked={isDeckEnabled}
+                              aria-label={`Включить дебют ${deck.title}`}
+                              onChange={() => onToggleEnabledOpening(deck.id)}
+                              className="h-3.5 w-3.5 rounded border-[var(--border-strong)] accent-[var(--accent)]"
+                            />
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleSelectScope({
+                                kind: 'opening',
+                                openingId: deck.id,
+                              })
+                            }
+                            className={`flex flex-1 items-center justify-between rounded-lg px-2 py-1 text-left text-xs font-semibold transition ${
+                              isDeckActive
+                                ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                                : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]'
+                            }`}
+                          >
+                            <span>
+                              {deck.playerColor === 'white' ? '♔' : '♚'} {deck.title}
+                            </span>
+                            <span className="font-mono text-[10px] text-[var(--text-muted)]">
+                              {deck.branches.length} вет.
+                            </span>
+                          </button>
+                        </div>
 
-                  <div className="mt-2 px-2 pb-1 text-[10px] font-semibold tracking-wider text-[var(--text-muted)]/75 uppercase">
-                    Конкретная ветка
-                  </div>
-                  {QG_BRANCHES.map((branch) => {
-                    const active =
-                      trainingScope.kind === 'branch' &&
-                      trainingScope.branchId === branch.id;
-                    return (
-                      <button
-                        key={branch.id}
-                        type="button"
-                        onClick={() =>
-                          handleSelectScope({
-                            kind: 'branch',
-                            branchId: branch.id,
-                          })
-                        }
-                        className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
-                          active
-                            ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)]'
-                            : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]'
-                        }`}
-                      >
-                        <span className="truncate">{branch.shortName}</span>
-                        <span className="shrink-0 font-mono text-[10px] text-[var(--text-muted)]">
-                          Ст.{branch.tier} · ~{branch.poolShare}%
-                        </span>
-                      </button>
+                        <div className="mt-1 px-2 pb-0.5 text-[10px] font-semibold tracking-wider text-[var(--text-muted)]/75 uppercase">
+                          Группы ({deck.title})
+                        </div>
+                        {deck.defenseGroups.map((grp) => {
+                          const active =
+                            trainingScope.kind === 'group' &&
+                            trainingScope.group === grp.id &&
+                            (!trainingScope.openingId ||
+                              trainingScope.openingId === deck.id);
+                          return (
+                            <button
+                              key={`${deck.id}-${grp.id}`}
+                              type="button"
+                              onClick={() =>
+                                handleSelectScope({
+                                  kind: 'group',
+                                  group: grp.id,
+                                  openingId: deck.id,
+                                })
+                              }
+                              className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
+                                active
+                                  ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)]'
+                                  : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]'
+                              }`}
+                            >
+                              <span>{grp.label}</span>
+                            </button>
+                          );
+                        })}
+
+                        <div className="mt-1.5 px-2 pb-0.5 text-[10px] font-semibold tracking-wider text-[var(--text-muted)]/75 uppercase">
+                          Ветки
+                        </div>
+                        {deck.branches.map((branch) => {
+                          const active =
+                            trainingScope.kind === 'branch' &&
+                            trainingScope.branchId === branch.id;
+                          return (
+                            <button
+                              key={branch.id}
+                              type="button"
+                              onClick={() =>
+                                handleSelectScope({
+                                  kind: 'branch',
+                                  branchId: branch.id,
+                                  openingId: deck.id,
+                                })
+                              }
+                              className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
+                                active
+                                  ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)]'
+                                  : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]'
+                              }`}
+                            >
+                              <span className="truncate">{branch.shortName}</span>
+                              <span className="shrink-0 font-mono text-[10px] text-[var(--text-muted)]">
+                                Ст.{branch.tier} · ~{branch.poolShare}%
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
                     );
                   })}
                 </div>
@@ -2090,8 +2205,8 @@ export function SmartTrainingView({
             <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 sm:p-2 lg:p-2.5">
               <ChessBoard
                 fen={boardFen}
-                orientation="white"
-                turnColor="black"
+                orientation={activePlayerColor}
+                turnColor={activePlayerColor === 'white' ? 'black' : 'white'}
                 dests={dests}
                 autoShapes={autoShapes}
                 onMove={() => {}}
@@ -2310,9 +2425,9 @@ export function SmartTrainingView({
             <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 sm:p-2 lg:p-2.5">
               <ChessBoard
                 fen={boardFen || currentColdCtx!.targetFen}
-                orientation="white"
+                orientation={activePlayerColor}
                 turnColor={turnColor}
-                movableColor={dests.size > 0 ? 'white' : undefined}
+                movableColor={dests.size > 0 ? activePlayerColor : undefined}
                 dests={dests}
                 lastMove={lastMove}
                 check={checkColor}
@@ -2323,7 +2438,11 @@ export function SmartTrainingView({
               <div className="mt-2 hidden items-center justify-between px-1 text-xs text-[var(--text-muted)] lg:flex">
                 <span>
                   Ход {currentColdCtx!.moveNumber} ·{' '}
-                  <strong className="text-[var(--text-primary)]">Ход белых</strong>
+                  <strong className="text-[var(--text-primary)]">
+                    {activePlayerColor === 'white'
+                      ? '♔ Ход белых'
+                      : '♚ Ход чёрных'}
+                  </strong>
                 </span>
                 <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[var(--text-muted)]">
                   <Clock className="h-3 w-3 opacity-70" />
@@ -2342,8 +2461,8 @@ export function SmartTrainingView({
                     <span className="inline-flex items-center gap-2 rounded-md bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--accent)] ring-1 ring-[var(--accent-border)]">
                       <span>
                         Связка 3 ходов · Ходы{' '}
-                        {QG_COLD_START_MAP[currentCard.chunkNodeIds[0]]?.moveNumber}–
-                        {QG_COLD_START_MAP[currentCard.chunkNodeIds[2]]?.moveNumber}
+                        {getColdStartEntry(currentCard.chunkNodeIds[0])?.moveNumber}–
+                        {getColdStartEntry(currentCard.chunkNodeIds[2])?.moveNumber}
                       </span>
                       <span className="inline-flex items-center gap-1">
                         {[0, 1, 2].map((dotIdx) => (
@@ -2428,8 +2547,8 @@ export function SmartTrainingView({
                     showBranchLabel ||
                     cardState.kind === 'solved') && (
                     <span className="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-primary)]">
-                      {QG_BRANCHES.find((b) => b.id === currentCard.branchId)
-                        ?.shortName ?? currentColdCtx!.branchName}
+                      {getBranchById(currentCard.branchId)?.shortName ??
+                        currentColdCtx!.branchName}
                     </span>
                   )}
                   {cardReasonBadge && (
@@ -2657,8 +2776,12 @@ export function SmartTrainingView({
                 <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-3 lg:p-4">
                   <h2 className="font-serif-title text-sm font-semibold text-[var(--text-primary)]">
                     {isChunkCard
-                      ? `Шаг ${chunkStepIndex + 1}/3 связки — найдите точный ход белых`
-                      : 'Найдите сильнейший ход белых'}
+                      ? `Шаг ${chunkStepIndex + 1}/3 связки — найдите точный ход ${
+                          activePlayerColor === 'white' ? 'белых' : 'чёрных'
+                        }`
+                      : activePlayerColor === 'white'
+                        ? 'Найдите сильнейший ход белых'
+                        : 'Найдите сильнейший ход чёрных'}
                   </h2>
                   <p className="mt-1 text-xs leading-snug text-[var(--text-muted)] lg:text-sm">
                     {hintLevel === 0 &&
@@ -2841,55 +2964,104 @@ export function SmartTrainingView({
                         : 'text-[var(--text-primary)]'
                     }`}
                   >
-                    <span>Весь репертуар (по ступеням)</span>
+                    <span>
+                      {OPENINGS_REGISTRY.length > 1
+                        ? 'Все активные дебюты (микс)'
+                        : 'Весь репертуар (по ступеням)'}
+                    </span>
                     <span className="font-mono text-[10px] text-[var(--text-muted)]">
-                      14 веток
+                      {activeBranches.length} вет.
                     </span>
                   </button>
-                  {DEFENSE_GROUP_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.group}
-                      type="button"
-                      onClick={() => {
-                        handleSelectScope({ kind: 'group', group: opt.group });
-                        setMobileSettingsOpen(false);
-                      }}
-                      className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left ${
-                        trainingScope.kind === 'group' &&
-                        trainingScope.group === opt.group
-                          ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)]'
-                          : 'text-[var(--text-primary)]'
-                      }`}
-                    >
-                      <span>{opt.label}</span>
-                    </button>
-                  ))}
-                  <div className="border-t border-[var(--border-subtle)] pt-1.5 text-[10px] font-semibold tracking-wider text-[var(--text-muted)] uppercase">
-                    Отдельная ветка
-                  </div>
-                  {QG_BRANCHES.map((branch) => (
-                    <button
-                      key={branch.id}
-                      type="button"
-                      onClick={() => {
-                        handleSelectScope({
-                          kind: 'branch',
-                          branchId: branch.id,
-                        });
-                        setMobileSettingsOpen(false);
-                      }}
-                      className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left ${
-                        trainingScope.kind === 'branch' &&
-                        trainingScope.branchId === branch.id
-                          ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)]'
-                          : 'text-[var(--text-primary)]'
-                      }`}
-                    >
-                      <span className="truncate">{branch.shortName}</span>
-                      <span className="shrink-0 font-mono text-[10px] text-[var(--text-muted)]">
-                        Ст.{branch.tier}
-                      </span>
-                    </button>
+                  {OPENINGS_REGISTRY.map((deck) => (
+                    <div key={deck.id} className="space-y-1 border-t border-[var(--border-subtle)] pt-1.5">
+                      <div className="flex items-center gap-1.5 px-1">
+                        {OPENINGS_REGISTRY.length > 1 && onToggleEnabledOpening && (
+                          <input
+                            type="checkbox"
+                            checked={
+                              !profile.enabledOpeningIds ||
+                              profile.enabledOpeningIds.includes(deck.id)
+                            }
+                            aria-label={`Включить дебют ${deck.title}`}
+                            onChange={() => onToggleEnabledOpening(deck.id)}
+                            className="h-3.5 w-3.5 rounded border-[var(--border-strong)] accent-[var(--accent)]"
+                          />
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleSelectScope({ kind: 'opening', openingId: deck.id });
+                            setMobileSettingsOpen(false);
+                          }}
+                          className={`flex flex-1 items-center justify-between rounded-lg px-2 py-1 text-left font-semibold ${
+                            trainingScope.kind === 'opening' &&
+                            trainingScope.openingId === deck.id
+                              ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                              : 'text-[var(--text-primary)]'
+                          }`}
+                        >
+                          <span>
+                            {deck.playerColor === 'white' ? '♔' : '♚'} {deck.title}
+                          </span>
+                          <span className="font-mono text-[10px] text-[var(--text-muted)]">
+                            {deck.branches.length} вет.
+                          </span>
+                        </button>
+                      </div>
+                      {deck.defenseGroups.map((grp) => (
+                        <button
+                          key={`${deck.id}-${grp.id}`}
+                          type="button"
+                          onClick={() => {
+                            handleSelectScope({
+                              kind: 'group',
+                              group: grp.id,
+                              openingId: deck.id,
+                            });
+                            setMobileSettingsOpen(false);
+                          }}
+                          className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left ${
+                            trainingScope.kind === 'group' &&
+                            trainingScope.group === grp.id &&
+                            (!trainingScope.openingId ||
+                              trainingScope.openingId === deck.id)
+                              ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)]'
+                              : 'text-[var(--text-primary)]'
+                          }`}
+                        >
+                          <span>{grp.label}</span>
+                        </button>
+                      ))}
+                      <div className="border-t border-[var(--border-subtle)] pt-1 text-[10px] font-semibold tracking-wider text-[var(--text-muted)] uppercase">
+                        Ветки ({deck.title})
+                      </div>
+                      {deck.branches.map((branch) => (
+                        <button
+                          key={branch.id}
+                          type="button"
+                          onClick={() => {
+                            handleSelectScope({
+                              kind: 'branch',
+                              branchId: branch.id,
+                              openingId: deck.id,
+                            });
+                            setMobileSettingsOpen(false);
+                          }}
+                          className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left ${
+                            trainingScope.kind === 'branch' &&
+                            trainingScope.branchId === branch.id
+                              ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)]'
+                              : 'text-[var(--text-primary)]'
+                          }`}
+                        >
+                          <span className="truncate">{branch.shortName}</span>
+                          <span className="shrink-0 font-mono text-[10px] text-[var(--text-muted)]">
+                            Ст.{branch.tier}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
                   ))}
                 </div>
               </div>

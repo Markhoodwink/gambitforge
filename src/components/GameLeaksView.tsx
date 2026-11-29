@@ -18,11 +18,13 @@ import {
   type GameLeakReport,
   type WhiteLeakItem,
 } from '../engine/gameLeakAnalyzer';
+import { OPENINGS_REGISTRY } from '../data/openingsRegistry';
 import { diagnoseUnexpectedMove } from '../engine/moveDiagnostics';
 import { gradeNodeWithFsrs } from '../engine/progressStore';
 import type {
   ExternalGame,
   ExternalPlatform,
+  OpeningId,
   ProgressMap,
   UserProfile,
 } from '../types/opening';
@@ -72,6 +74,7 @@ export function GameLeaksView({
   const [games, setGames] = useState<ExternalGame[] | null>(null);
   const [sentAll, setSentAll] = useState<boolean>(false);
   const [showAlternatives, setShowAlternatives] = useState<boolean>(true);
+  const [selectedOpeningId, setSelectedOpeningId] = useState<'all' | OpeningId>('all');
 
   const [verifying, setVerifying] = useState<boolean>(false);
   const [verifyProgress, setVerifyProgress] = useState<{
@@ -88,7 +91,7 @@ export function GameLeaksView({
 
   const baseReport: GameLeakReport | null = useMemo(() => {
     if (!games) return null;
-    return analyzeGamesForLeaks(games);
+    return analyzeGamesForLeaks(games, OPENINGS_REGISTRY);
   }, [games]);
 
   const { activeLeaks, engineAlternatives } = useMemo(() => {
@@ -103,6 +106,9 @@ export function GameLeaksView({
     const downgradedAlts: EngineAlternativeItem[] = [];
 
     for (const leak of baseReport.leaks) {
+      if (selectedOpeningId !== 'all' && leak.openingId !== selectedOpeningId) {
+        continue;
+      }
       const key = `${leak.gameId}:${leak.plyCount}`;
       const override = verifiedOverrides[key];
       if (override?.kind === 'alternative') {
@@ -136,7 +142,7 @@ export function GameLeaksView({
       activeLeaks: remainingLeaks,
       engineAlternatives: downgradedAlts,
     };
-  }, [baseReport, verifiedOverrides]);
+  }, [baseReport, verifiedOverrides, selectedOpeningId]);
 
   const handleSelectPlatform = (nextPlat: ExternalPlatform) => {
     setPlatform(nextPlat);
@@ -202,7 +208,9 @@ export function GameLeaksView({
       const diag = await diagnoseUnexpectedMove(
         leak.fenBefore,
         leak.fenAfter,
-        leak.expectedSan
+        leak.expectedSan,
+        undefined,
+        leak.userColor
       );
       const key = `${leak.gameId}:${leak.plyCount}`;
       if (diag.kind === 'alternative') {
@@ -320,14 +328,14 @@ export function GameLeaksView({
           <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
               <div className="text-xs text-[var(--text-muted)]">
-                Партий в ФГ (из {totalScanned})
+                Партий по базе (из {totalScanned})
               </div>
               <div className="mt-1 font-mono text-2xl font-bold text-[var(--text-primary)]">
                 {baseReport.totalGames}
               </div>
             </div>
             <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-              <div className="text-xs text-[var(--text-muted)]">Винрейт белыми</div>
+              <div className="text-xs text-[var(--text-muted)]">Общий винрейт</div>
               <div className="mt-1 font-mono text-2xl font-bold text-[var(--success)]">
                 {baseReport.winRatePct}%
               </div>
@@ -346,10 +354,40 @@ export function GameLeaksView({
             </div>
           </section>
 
+          {OPENINGS_REGISTRY.length > 1 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSelectedOpeningId('all')}
+                className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                  selectedOpeningId === 'all'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
+                    : 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                Все дебюты
+              </button>
+              {OPENINGS_REGISTRY.map((deck) => (
+                <button
+                  key={deck.id}
+                  type="button"
+                  onClick={() => setSelectedOpeningId(deck.id)}
+                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                    selectedOpeningId === deck.id
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
+                      : 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {deck.playerColor === 'white' ? '♔' : '♚'} {deck.title}
+                </button>
+              ))}
+            </div>
+          )}
+
           {baseReport.totalGames === 0 ? (
             <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 text-sm text-[var(--text-muted)]">
-              Среди последних {totalScanned} партий не найдено партий за белых с
-              дебютом 1. d4 d5 2. c4.
+              Среди последних {totalScanned} партий не найдено партий из ваших
+              дебютных колод.
             </section>
           ) : (
             <div className="flex flex-col gap-5">
@@ -422,7 +460,16 @@ export function GameLeaksView({
                           className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-3"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span
+                                className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                                  leak.userColor === 'white'
+                                    ? 'bg-[var(--bg-surface-2)] text-[var(--text-primary)] ring-1 ring-[var(--border-subtle)]'
+                                    : 'bg-[var(--bg-surface)] text-[var(--text-muted)] ring-1 ring-[var(--border-strong)]'
+                                }`}
+                              >
+                                {leak.userColor === 'white' ? '♔ Белыми' : '♚ Чёрными'}
+                              </span>
                               <span className="font-semibold text-[var(--text-primary)]">
                                 {leak.branchName} · Ход {leak.moveNumber}
                               </span>

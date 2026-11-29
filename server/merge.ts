@@ -55,6 +55,7 @@ export interface UserProfile {
   extraNewUnlockedDate?: string;
   extraNewUnlockedCount?: number;
   planQuizHistory?: Record<string, PlanQuizRecord>;
+  enabledOpeningIds?: string[];
   linkedAccounts: {
     lichess?: string;
     chesscom?: string;
@@ -133,6 +134,7 @@ export function isValidProgressRecord(
   ) {
     return false;
   }
+
   return true;
 }
 
@@ -213,6 +215,15 @@ export function isValidUserProfile(val: unknown): val is UserProfile {
       ) {
         return false;
       }
+    }
+  }
+
+  if (p.enabledOpeningIds !== undefined) {
+    if (
+      !Array.isArray(p.enabledOpeningIds) ||
+      p.enabledOpeningIds.some((id) => typeof id !== 'string' || id.length === 0)
+    ) {
+      return false;
     }
   }
 
@@ -326,6 +337,17 @@ export function mergeServerProfiles(
         }
       : {}),
     ...(Object.keys(planQuizHistory).length > 0 ? { planQuizHistory } : {}),
+    ...(incNewer
+      ? incoming.enabledOpeningIds !== undefined
+        ? { enabledOpeningIds: incoming.enabledOpeningIds }
+        : existing.enabledOpeningIds !== undefined
+          ? { enabledOpeningIds: existing.enabledOpeningIds }
+          : {}
+      : existing.enabledOpeningIds !== undefined
+        ? { enabledOpeningIds: existing.enabledOpeningIds }
+        : incoming.enabledOpeningIds !== undefined
+          ? { enabledOpeningIds: incoming.enabledOpeningIds }
+          : {}),
     linkedAccounts,
   };
 }

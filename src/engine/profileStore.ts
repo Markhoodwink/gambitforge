@@ -141,6 +141,9 @@ export function loadProfile(): UserProfile {
         parsed.planQuizHistory && typeof parsed.planQuizHistory === 'object'
           ? parsed.planQuizHistory
           : {},
+      ...(Array.isArray(parsed.enabledOpeningIds)
+        ? { enabledOpeningIds: parsed.enabledOpeningIds }
+        : {}),
       linkedAccounts:
         parsed.linkedAccounts && typeof parsed.linkedAccounts === 'object'
           ? parsed.linkedAccounts
@@ -475,6 +478,17 @@ export function mergeClientProfiles(
         }
       : {}),
     planQuizHistory,
+    ...(localNewer
+      ? local.enabledOpeningIds !== undefined
+        ? { enabledOpeningIds: local.enabledOpeningIds }
+        : remote.enabledOpeningIds !== undefined
+          ? { enabledOpeningIds: remote.enabledOpeningIds }
+          : {}
+      : remote.enabledOpeningIds !== undefined
+        ? { enabledOpeningIds: remote.enabledOpeningIds }
+        : local.enabledOpeningIds !== undefined
+          ? { enabledOpeningIds: local.enabledOpeningIds }
+          : {}),
     linkedAccounts: {
       ...(localNewer ? remote.linkedAccounts : local.linkedAccounts),
       ...(localNewer ? local.linkedAccounts : remote.linkedAccounts),
