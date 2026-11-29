@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Chessground } from 'chessground';
 import type { Api } from 'chessground/api';
 import type { Config } from 'chessground/config';
@@ -17,6 +17,25 @@ export interface ChessBoardProps {
   onMove: (orig: cg.Key, dest: cg.Key) => void;
 }
 
+const ATELIER_BRUSHES = {
+  green: { key: 'g', color: '#458958', opacity: 0.88, lineWidth: 6.5 },
+  red: { key: 'r', color: '#c95353', opacity: 0.88, lineWidth: 6.5 },
+  yellow: { key: 'y', color: '#d4a253', opacity: 0.9, lineWidth: 6.5 },
+  blue: { key: 'b', color: '#5683a8', opacity: 0.88, lineWidth: 6.5 },
+};
+
+function dedupeHighlightWithArrowDest(shapes: DrawShape[]): DrawShape[] {
+  const arrowDestBrushes = new Set<string>();
+  for (const s of shapes) {
+    if (s.dest && s.brush) {
+      arrowDestBrushes.add(`${s.dest}:${s.brush}`);
+    }
+  }
+  return shapes.filter(
+    (s) => s.dest || !s.brush || !arrowDestBrushes.has(`${s.orig}:${s.brush}`)
+  );
+}
+
 export function ChessBoard({
   fen,
   orientation = 'white',
@@ -31,6 +50,11 @@ export function ChessBoard({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const apiRef = useRef<Api | null>(null);
   const onMoveRef = useRef(onMove);
+
+  const cleanShapes = useMemo(
+    () => dedupeHighlightWithArrowDest(autoShapes),
+    [autoShapes]
+  );
 
   useEffect(() => {
     onMoveRef.current = onMove;
@@ -78,7 +102,8 @@ export function ChessBoard({
         enabled: true,
         visible: true,
         eraseOnClick: false,
-        autoShapes,
+        brushes: ATELIER_BRUSHES,
+        autoShapes: cleanShapes,
       },
     };
 
@@ -116,13 +141,13 @@ export function ChessBoard({
         showDests: true,
       },
       drawable: {
-        autoShapes,
+        autoShapes: cleanShapes,
       },
     });
-  }, [fen, orientation, turnColor, movableColor, dests, lastMove, check, autoShapes]);
+  }, [fen, orientation, turnColor, movableColor, dests, lastMove, check, cleanShapes]);
 
   return (
-    <div className="gambit-board relative aspect-square w-full select-none rounded-xl ring-1 ring-[#ece0cc]/12 overflow-hidden">
+    <div className="gambit-board relative aspect-square w-full select-none overflow-hidden rounded-xl">
       <div ref={containerRef} className="h-full w-full" />
     </div>
   );

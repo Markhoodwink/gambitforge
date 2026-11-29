@@ -10,8 +10,22 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&family=Lora:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
+    <script>
+      (function () {
+        try {
+          var st = localStorage.getItem('gambitforge_site_theme_v1');
+          if (st === 'oxford' || st === 'oxford-dark' || st === 'atelier') {
+            document.documentElement.dataset.siteTheme = st;
+          }
+          var bt = localStorage.getItem('gambitforge_board_theme_v1');
+          if (bt === 'walnut' || bt === 'tournament' || bt === 'obsidian' || bt === 'oxford' || bt === 'khaki') {
+            document.documentElement.dataset.boardTheme = bt;
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
-  <body class="bg-[#131210] text-[#f2ece1] antialiased selection:bg-[#d4a253]/25 selection:text-[#f2ece1]">
+  <body class="antialiased selection:bg-[var(--accent-soft)] selection:text-[var(--text-primary)]">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -44,6 +44,12 @@ import {
   saveBoardTheme,
   type BoardTheme,
 } from './engine/boardTheme';
+import {
+  SITE_THEMES,
+  loadSiteTheme,
+  saveSiteTheme,
+  type SiteTheme,
+} from './engine/siteTheme';
 import { playMoveSound } from './engine/cognitiveEngine';
 import { diagnoseUnexpectedMove } from './engine/moveDiagnostics';
 import {
@@ -129,10 +135,10 @@ function getPositionAtPly(
 const BRANCH_DECISION_IDS = QG_BRANCH_DECISION_IDS;
 
 function syncDotClasses(status: SyncStatus): string {
-  if (status === 'synced') return 'bg-[#67a978]';
-  if (status === 'syncing') return 'bg-[#d4a253] animate-pulse';
-  if (status === 'offline' || status === 'error') return 'bg-[#c95353]';
-  return 'bg-[#a89e8e]/50';
+  if (status === 'synced') return 'bg-[var(--success)]';
+  if (status === 'syncing') return 'bg-[var(--warning)] animate-pulse';
+  if (status === 'offline' || status === 'error') return 'bg-[var(--danger)]';
+  return 'bg-[var(--text-muted)]/50';
 }
 
 function syncLabelRussian(status: SyncStatus): string {
@@ -147,6 +153,7 @@ export function App() {
   const [viewMode, setViewMode] = useState<AppViewMode>('train');
   const [trainSubTab, setTrainSubTab] = useState<'fsrs' | 'blitz'>('fsrs');
   const [muted, setMuted] = useState<boolean>(false);
+  const [siteTheme, setSiteTheme] = useState<SiteTheme>(() => loadSiteTheme());
   const [boardTheme, setBoardTheme] = useState<BoardTheme>(() => loadBoardTheme());
   const [branchSheetOpen, setBranchSheetOpen] = useState<boolean>(false);
   const [dataMenuOpen, setDataMenuOpen] = useState<boolean>(false);
@@ -209,6 +216,11 @@ export function App() {
   useEffect(() => {
     mutedRef.current = muted;
   }, [muted]);
+
+  useEffect(() => {
+    document.documentElement.dataset.siteTheme = siteTheme;
+    saveSiteTheme(siteTheme);
+  }, [siteTheme]);
 
   useEffect(() => {
     document.documentElement.dataset.boardTheme = boardTheme;
@@ -1099,24 +1111,24 @@ export function App() {
   );
 
   return (
-    <div className="min-h-dvh bg-[#131210] text-[#f2ece1]">
+    <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       {/* Адаптивная шапка (48px на мобильных, просторная на десктопе) */}
-      <header className="sticky top-0 z-30 border-b border-[#ece0cc]/10 bg-[#161411]/95 backdrop-blur">
+      <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-header)] backdrop-blur">
         <div className="mx-auto flex h-12 max-w-6xl items-center justify-between gap-2 px-3 lg:h-16 lg:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#d4a253]/14 text-[#d4a253] ring-1 ring-[#d4a253]/30 lg:h-9 lg:w-9">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)] lg:h-9 lg:w-9">
               <Crown className="h-4 w-4 lg:h-5 lg:w-5" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h1 className="font-serif-title truncate text-base font-bold tracking-tight text-[#f2ece1] lg:text-lg">
+                <h1 className="font-serif-title truncate text-base font-bold tracking-tight text-[var(--text-primary)] lg:text-lg">
                   GambitForge
                 </h1>
-                <span className="hidden rounded border border-[#ece0cc]/12 bg-[#1c1a17] px-1.5 py-0.5 font-mono text-[10px] font-medium tracking-wide text-[#d4a253] uppercase lg:inline-block">
+                <span className="hidden rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[10px] font-medium tracking-wide text-[var(--accent)] uppercase lg:inline-block">
                   10 ходов
                 </span>
               </div>
-              <p className="hidden truncate text-[11px] text-[#a89e8e] lg:block">
+              <p className="hidden truncate text-[11px] text-[var(--text-muted)] lg:block">
                 Ферзевый гамбит (1. d4 d5 2. c4) · Пул 1500–2000
               </p>
             </div>
@@ -1125,21 +1137,21 @@ export function App() {
           {/* Навигация только на десктопе (lg+) */}
           <nav
             aria-label="Основные разделы"
-            className="hidden items-center gap-1 rounded-lg border border-[#ece0cc]/10 bg-[#1c1a17] p-1 lg:flex"
+            className="hidden items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 lg:flex"
           >
             <button
               type="button"
               onClick={() => setViewMode('train')}
               className={`relative inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
                 viewMode === 'train'
-                  ? 'bg-[#d4a253]/15 text-[#d4a253] ring-1 ring-[#d4a253]/35'
-                  : 'text-[#a89e8e] hover:text-[#f2ece1]'
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
               }`}
             >
               <Brain className="h-3.5 w-3.5" />
               <span>Тренировка</span>
               {dueNowCount > 0 && (
-                <span className="h-1.5 w-1.5 rounded-full bg-[#d4a253]" />
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
               )}
             </button>
             <button
@@ -1147,8 +1159,8 @@ export function App() {
               onClick={() => setViewMode('explore')}
               className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
                 viewMode === 'explore'
-                  ? 'bg-[#d4a253]/15 text-[#d4a253] ring-1 ring-[#d4a253]/35'
-                  : 'text-[#a89e8e] hover:text-[#f2ece1]'
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
               }`}
             >
               <BookOpen className="h-3.5 w-3.5" />
@@ -1159,8 +1171,8 @@ export function App() {
               onClick={() => setViewMode('sparring')}
               className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
                 viewMode === 'sparring'
-                  ? 'bg-[#d4a253]/15 text-[#d4a253] ring-1 ring-[#d4a253]/35'
-                  : 'text-[#a89e8e] hover:text-[#f2ece1]'
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
               }`}
             >
               <Swords className="h-3.5 w-3.5" />
@@ -1171,8 +1183,8 @@ export function App() {
               onClick={() => setViewMode('map')}
               className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
                 viewMode === 'map'
-                  ? 'bg-[#d4a253]/15 text-[#d4a253] ring-1 ring-[#d4a253]/35'
-                  : 'text-[#a89e8e] hover:text-[#f2ece1]'
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
               }`}
             >
               <MapIcon className="h-3.5 w-3.5" />
@@ -1182,19 +1194,19 @@ export function App() {
 
           {/* Правая группа утилит */}
           <div className="flex shrink-0 items-center gap-1.5 lg:gap-2">
-            <div className="flex items-center gap-1.5 rounded-lg border border-[#ece0cc]/10 bg-[#1c1a17] px-2 py-1 lg:flex-col lg:items-stretch lg:gap-1 lg:px-2.5 lg:py-1.5">
-              <div className="flex items-center gap-1 text-[11px] text-[#a89e8e]">
-                <ShieldCheck className="h-3.5 w-3.5 text-[#67a978]" />
+            <div className="flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 lg:flex-col lg:items-stretch lg:gap-1 lg:px-2.5 lg:py-1.5">
+              <div className="flex items-center gap-1 text-[11px] text-[var(--text-muted)]">
+                <ShieldCheck className="h-3.5 w-3.5 text-[var(--success)]" />
                 <span className="font-mono">
-                  <strong className="font-semibold text-[#f2ece1]">
+                  <strong className="font-semibold text-[var(--text-primary)]">
                     {masteryStats.learnedCount}
                   </strong>
                   /{masteryStats.total}
                 </span>
               </div>
-              <div className="hidden h-1 w-full overflow-hidden rounded-full bg-[#25221d] lg:block">
+              <div className="hidden h-1 w-full overflow-hidden rounded-full bg-[var(--bg-surface-2)] lg:block">
                 <div
-                  className="h-full rounded-full bg-[#67a978] transition-all duration-300"
+                  className="h-full rounded-full bg-[var(--success)] transition-all duration-300"
                   style={{ width: `${masteryPct}%` }}
                 />
               </div>
@@ -1205,7 +1217,7 @@ export function App() {
               onClick={() => setMuted((m) => !m)}
               title={muted ? 'Включить звук' : 'Выключить звук'}
               aria-label={muted ? 'Включить звук' : 'Выключить звук'}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#ece0cc]/10 bg-[#1c1a17] text-[#a89e8e] transition hover:border-[#ece0cc]/20 hover:text-[#f2ece1] lg:h-9 lg:w-9"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] lg:h-9 lg:w-9"
             >
               {muted ? (
                 <VolumeX className="h-3.5 w-3.5" />
@@ -1221,8 +1233,8 @@ export function App() {
                   setDataMenuOpen((o) => !o);
                   setAccountMenuOpen(false);
                 }}
-                aria-label="Данные и тема доски"
-                className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#ece0cc]/10 bg-[#1c1a17] px-2 text-xs font-medium text-[#a89e8e] transition hover:border-[#ece0cc]/20 hover:text-[#f2ece1] lg:h-9 lg:px-2.5"
+                aria-label="Данные и оформление"
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 text-xs font-medium text-[var(--text-muted)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] lg:h-9 lg:px-2.5"
               >
                 <Database className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Данные</span>
@@ -1230,11 +1242,43 @@ export function App() {
               </button>
 
               {dataMenuOpen && (
-                <div className="absolute right-0 z-50 mt-1.5 w-56 rounded-xl border border-[#ece0cc]/12 bg-[#1c1a17] p-2 shadow-2xl shadow-black/70">
-                  <div className="px-2 pb-1.5 text-[10px] font-semibold tracking-wider text-[#a89e8e] uppercase">
+                <div className="absolute right-0 z-50 mt-1.5 w-64 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-2.5 shadow-2xl shadow-black/40 sm:w-72">
+                  <div className="px-1.5 pb-1.5 text-[10px] font-semibold tracking-wider text-[var(--text-muted)] uppercase">
+                    Тема сайта
+                  </div>
+                  <div className="mb-2.5 grid grid-cols-3 gap-1.5 px-0.5">
+                    {SITE_THEMES.map((theme) => {
+                      const active = siteTheme === theme.id;
+                      return (
+                        <button
+                          key={theme.id}
+                          type="button"
+                          onClick={() => setSiteTheme(theme.id)}
+                          className={`flex flex-col items-center gap-1 rounded-lg border px-1.5 py-2 text-center text-[10px] font-medium transition ${
+                            active
+                              ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-deep)] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          <div className="flex items-center gap-1">
+                            {theme.dots.map((dot, idx) => (
+                              <span
+                                key={idx}
+                                className="h-2.5 w-2.5 rounded-full ring-1 ring-black/25"
+                                style={{ backgroundColor: dot }}
+                              />
+                            ))}
+                          </div>
+                          <span className="leading-tight">{theme.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="border-t border-[var(--border-subtle)] px-1.5 pt-2 pb-1.5 text-[10px] font-semibold tracking-wider text-[var(--text-muted)] uppercase">
                     Тема доски
                   </div>
-                  <div className="mb-2 grid grid-cols-3 gap-1.5 px-1">
+                  <div className="mb-2.5 grid grid-cols-3 gap-1.5 px-0.5 sm:grid-cols-5">
                     {BOARD_THEMES.map((theme) => {
                       const active = boardTheme === theme.id;
                       return (
@@ -1244,44 +1288,46 @@ export function App() {
                           onClick={() => setBoardTheme(theme.id)}
                           className={`flex flex-col items-center gap-1 rounded-lg border p-1.5 text-[10px] font-medium transition ${
                             active
-                              ? 'border-[#d4a253] bg-[#d4a253]/12 text-[#f2ece1]'
-                              : 'border-[#ece0cc]/10 bg-[#161411] text-[#a89e8e] hover:border-[#ece0cc]/25 hover:text-[#f2ece1]'
+                              ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-deep)] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
                           }`}
                         >
-                          <div className="grid h-5 w-5 grid-cols-2 overflow-hidden rounded-sm ring-1 ring-black/40">
+                          <div className="grid h-5 w-5 grid-cols-2 overflow-hidden rounded-sm ring-1 ring-black/30">
                             <span style={{ backgroundColor: theme.lightHex }} />
                             <span style={{ backgroundColor: theme.darkHex }} />
                             <span style={{ backgroundColor: theme.darkHex }} />
                             <span style={{ backgroundColor: theme.lightHex }} />
                           </div>
-                          <span>{theme.label}</span>
+                          <span className="max-w-full truncate leading-tight">
+                            {theme.label}
+                          </span>
                         </button>
                       );
                     })}
                   </div>
 
-                  <div className="border-t border-[#ece0cc]/10 pt-1">
+                  <div className="border-t border-[var(--border-subtle)] pt-1">
                     <button
                       type="button"
                       onClick={handleHeaderExport}
-                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-[#f2ece1] transition hover:bg-[#25221d]"
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-[var(--text-primary)] transition hover:bg-[var(--bg-surface-2)]"
                     >
-                      <Download className="h-3.5 w-3.5 text-[#d4a253]" />
+                      <Download className="h-3.5 w-3.5 text-[var(--accent)]" />
                       Экспорт JSON
                     </button>
                     <button
                       type="button"
                       onClick={() => headerFileInputRef.current?.click()}
-                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-[#f2ece1] transition hover:bg-[#25221d]"
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-[var(--text-primary)] transition hover:bg-[var(--bg-surface-2)]"
                     >
-                      <Upload className="h-3.5 w-3.5 text-[#67a978]" />
+                      <Upload className="h-3.5 w-3.5 text-[var(--success)]" />
                       Импорт JSON
                     </button>
                     {Object.keys(progress).length > 0 && (
                       <button
                         type="button"
                         onClick={handleClearProgress}
-                        className="mt-1 flex w-full items-center gap-2 rounded-lg border-t border-[#ece0cc]/10 px-2.5 py-2 pt-2.5 text-left text-xs text-[#c95353] transition hover:bg-[#c95353]/10"
+                        className="mt-1 flex w-full items-center gap-2 rounded-lg border-t border-[var(--border-subtle)] px-2.5 py-2 pt-2.5 text-left text-xs text-[var(--danger)] transition hover:bg-[var(--danger-soft)]"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         Сбросить прогресс
@@ -1303,7 +1349,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setAuthModalOpen(true)}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#d4a253]/35 bg-[#d4a253]/14 px-2.5 text-xs font-semibold text-[#d4a253] transition hover:bg-[#d4a253]/22 lg:h-9 lg:px-3"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 text-xs font-semibold text-[var(--accent)] transition hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] lg:h-9 lg:px-3"
               >
                 <User className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Войти</span>
@@ -1317,7 +1363,7 @@ export function App() {
                     setDataMenuOpen(false);
                   }}
                   title={syncLabelRussian(syncStatus)}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#ece0cc]/12 bg-[#1c1a17] px-2 text-xs font-medium text-[#f2ece1] transition hover:border-[#ece0cc]/25 lg:h-9 lg:px-2.5"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--border-strong)] lg:h-9 lg:px-2.5"
                 >
                   <span
                     className={`h-2 w-2 rounded-full ${syncDotClasses(
@@ -1327,13 +1373,13 @@ export function App() {
                   <span className="hidden max-w-[84px] truncate font-mono sm:inline">
                     @{authSession.username}
                   </span>
-                  <ChevronDown className="h-3 w-3 text-[#a89e8e]" />
+                  <ChevronDown className="h-3 w-3 text-[var(--text-muted)]" />
                 </button>
 
                 {accountMenuOpen && (
-                  <div className="absolute right-0 z-50 mt-1.5 w-60 rounded-xl border border-[#ece0cc]/12 bg-[#1c1a17] p-2 shadow-2xl shadow-black/70">
-                    <div className="rounded-lg bg-[#161411] px-3 py-2">
-                      <div className="flex items-center gap-2 text-xs font-semibold text-[#f2ece1]">
+                  <div className="absolute right-0 z-50 mt-1.5 w-60 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-2 shadow-2xl shadow-black/40">
+                    <div className="rounded-lg bg-[var(--bg-deep)] px-3 py-2">
+                      <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
                         <span
                           className={`h-2 w-2 rounded-full ${syncDotClasses(
                             syncStatus
@@ -1341,7 +1387,7 @@ export function App() {
                         />
                         <span>{syncLabelRussian(syncStatus)}</span>
                       </div>
-                      <div className="mt-0.5 text-[11px] text-[#a89e8e]">
+                      <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
                         @{authSession.username} · {formatLastSyncedRussian(lastSyncedAt)}
                       </div>
                     </div>
@@ -1352,16 +1398,16 @@ export function App() {
                         setAccountMenuOpen(false);
                         void pullAndMergeCloud();
                       }}
-                      className="mt-1.5 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-[#f2ece1] transition hover:bg-[#25221d]"
+                      className="mt-1.5 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-[var(--text-primary)] transition hover:bg-[var(--bg-surface-2)]"
                     >
-                      <RefreshCw className="h-3.5 w-3.5 text-[#6b96b8]" />
+                      <RefreshCw className="h-3.5 w-3.5 text-[var(--info)]" />
                       Синхронизировать сейчас
                     </button>
 
                     <button
                       type="button"
                       onClick={() => void handleLogout()}
-                      className="mt-1 flex w-full items-center gap-2 rounded-lg border-t border-[#ece0cc]/10 px-3 py-2 pt-2.5 text-left text-xs text-[#c95353] transition hover:bg-[#c95353]/10"
+                      className="mt-1 flex w-full items-center gap-2 rounded-lg border-t border-[var(--border-subtle)] px-3 py-2 pt-2.5 text-left text-xs text-[var(--danger)] transition hover:bg-[var(--danger-soft)]"
                     >
                       <LogOut className="h-3.5 w-3.5" />
                       Выйти из аккаунта
@@ -1379,14 +1425,14 @@ export function App() {
         {viewMode === 'train' ? (
           <div className="flex flex-col gap-3 lg:gap-4">
             {/* Подвкладки внутри «Тренировка» на десктопе (на мобиле переключатель внутри HUD) */}
-            <div className="hidden items-center gap-1 rounded-lg border border-[#ece0cc]/10 bg-[#1c1a17] p-1 lg:inline-flex lg:w-fit">
+            <div className="hidden items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 lg:inline-flex lg:w-fit">
               <button
                 type="button"
                 onClick={() => setTrainSubTab('fsrs')}
                 className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
                   trainSubTab === 'fsrs'
-                    ? 'bg-[#d4a253]/16 text-[#d4a253] ring-1 ring-[#d4a253]/35'
-                    : 'text-[#a89e8e] hover:text-[#f2ece1]'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 <Brain className="h-3.5 w-3.5" />
@@ -1397,8 +1443,8 @@ export function App() {
                 onClick={() => setTrainSubTab('blitz')}
                 className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
                   trainSubTab === 'blitz'
-                    ? 'bg-[#6b96b8]/16 text-[#6b96b8] ring-1 ring-[#6b96b8]/35'
-                    : 'text-[#a89e8e] hover:text-[#f2ece1]'
+                    ? 'bg-[var(--info-soft)] text-[var(--info)] ring-1 ring-[var(--info-border)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 <Zap className="h-3.5 w-3.5" />
@@ -1460,25 +1506,25 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setBranchSheetOpen(true)}
-                className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-lg border border-[#ece0cc]/12 bg-[#1c1a17] px-2.5 py-1.5 text-left text-xs font-medium text-[#f2ece1]"
+                className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-left text-xs font-medium text-[var(--text-primary)]"
               >
                 <span className="flex min-w-0 items-center gap-1.5">
-                  <span className="shrink-0 rounded bg-[#25221d] px-1.5 py-0.5 font-mono text-[10px] text-[#d4a253]">
+                  <span className="shrink-0 rounded bg-[var(--bg-surface-2)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--accent)]">
                     {activeBranch.eco}
                   </span>
                   <span className="truncate">{activeBranch.shortName}</span>
                 </span>
-                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#a89e8e]" />
+                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
               </button>
 
-              <div className="inline-flex shrink-0 rounded-lg border border-[#ece0cc]/10 bg-[#1c1a17] p-0.5">
+              <div className="inline-flex shrink-0 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5">
                 <button
                   type="button"
                   onClick={() => handleToggleMode('learn')}
                   className={`rounded-md px-2 py-1 text-[11px] font-semibold transition ${
                     mode === 'learn'
-                      ? 'bg-[#d4a253]/20 text-[#d4a253]'
-                      : 'text-[#a89e8e]'
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                      : 'text-[var(--text-muted)]'
                   }`}
                 >
                   Обуч
@@ -1488,8 +1534,8 @@ export function App() {
                   onClick={() => handleToggleMode('test')}
                   className={`rounded-md px-2 py-1 text-[11px] font-semibold transition ${
                     mode === 'test'
-                      ? 'bg-[#528c62]/25 text-[#67a978]'
-                      : 'text-[#a89e8e]'
+                      ? 'bg-[var(--success-soft)] text-[var(--success)]'
+                      : 'text-[var(--text-muted)]'
                   }`}
                 >
                   Тест
@@ -1498,7 +1544,7 @@ export function App() {
             </div>
 
             <div className="mx-auto w-[min(100%,calc(100dvh-335px))] min-w-[236px] lg:w-full lg:max-w-[520px]">
-              <div className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-1.5 sm:p-2 lg:p-2.5">
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 sm:p-2 lg:p-2.5">
                 <ChessBoard
                   fen={displayedFen}
                   orientation="white"
@@ -1511,16 +1557,16 @@ export function App() {
                   onMove={handleMove}
                 />
 
-                <div className="mt-1.5 hidden items-center justify-between px-1 text-xs text-[#a89e8e] lg:flex">
+                <div className="mt-1.5 hidden items-center justify-between px-1 text-xs text-[var(--text-muted)] lg:flex">
                   <span>
-                    Играете за <strong className="text-[#f2ece1]">белых</strong>
+                    Играете за <strong className="text-[var(--text-primary)]">белых</strong>
                     {inspectedPly !== null && (
-                      <span className="ml-2 text-[#6b96b8]">
+                      <span className="ml-2 text-[var(--info)]">
                         (Просмотр полухода {inspectedPly})
                       </span>
                     )}
                   </span>
-                  <span className="font-mono text-[11px] text-[#a89e8e]">
+                  <span className="font-mono text-[11px] text-[var(--text-muted)]">
                     {activeBranch.eco} · {mode === 'learn' ? 'Обучение' : 'Тест'}
                   </span>
                 </div>
@@ -1561,20 +1607,22 @@ export function App() {
       {/* Нижняя панель навигации на мобильных (до lg) */}
       <nav
         aria-label="Мобильная навигация"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-[#ece0cc]/10 bg-[#161411]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border-subtle)] bg-[var(--bg-header)] pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
       >
         <div className="grid grid-cols-4">
           <button
             type="button"
             onClick={() => setViewMode('train')}
             className={`relative flex min-h-[54px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition ${
-              viewMode === 'train' ? 'text-[#d4a253]' : 'text-[#a89e8e]'
+              viewMode === 'train'
+                ? 'text-[var(--accent)]'
+                : 'text-[var(--text-muted)]'
             }`}
           >
             <div className="relative">
               <Brain className="h-4 w-4" />
               {dueNowCount > 0 && (
-                <span className="absolute -top-0.5 -right-1 h-2 w-2 rounded-full bg-[#d4a253]" />
+                <span className="absolute -top-0.5 -right-1 h-2 w-2 rounded-full bg-[var(--accent)]" />
               )}
             </div>
             <span>Тренировка</span>
@@ -1584,7 +1632,9 @@ export function App() {
             type="button"
             onClick={() => setViewMode('explore')}
             className={`flex min-h-[54px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition ${
-              viewMode === 'explore' ? 'text-[#d4a253]' : 'text-[#a89e8e]'
+              viewMode === 'explore'
+                ? 'text-[var(--accent)]'
+                : 'text-[var(--text-muted)]'
             }`}
           >
             <BookOpen className="h-4 w-4" />
@@ -1595,7 +1645,9 @@ export function App() {
             type="button"
             onClick={() => setViewMode('sparring')}
             className={`flex min-h-[54px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition ${
-              viewMode === 'sparring' ? 'text-[#d4a253]' : 'text-[#a89e8e]'
+              viewMode === 'sparring'
+                ? 'text-[var(--accent)]'
+                : 'text-[var(--text-muted)]'
             }`}
           >
             <Swords className="h-4 w-4" />
@@ -1606,7 +1658,9 @@ export function App() {
             type="button"
             onClick={() => setViewMode('map')}
             className={`flex min-h-[54px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition ${
-              viewMode === 'map' ? 'text-[#d4a253]' : 'text-[#a89e8e]'
+              viewMode === 'map'
+                ? 'text-[var(--accent)]'
+                : 'text-[var(--text-muted)]'
             }`}
           >
             <MapIcon className="h-4 w-4" />

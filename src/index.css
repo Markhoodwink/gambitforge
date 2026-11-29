@@ -4,29 +4,126 @@
 @import "chessground/assets/chessground.cburnett.css";
 
 @layer base {
-  :root {
+  /* Theme 1: Atelier (Default - Warm Obsidian & Brass) */
+  :root,
+  [data-site-theme="atelier"] {
     color-scheme: dark;
-    --gf-bg: #131210;
-    --gf-surface: #1c1a17;
-    --gf-surface-elevated: #25221d;
-    --gf-surface-deep: #161411;
-    --gf-border: rgba(236, 224, 204, 0.09);
-    --gf-text: #f2ece1;
-    --gf-text-muted: #a89e8e;
-    --gf-brass: #d4a253;
-    --gf-brass-hover: #e0b268;
-    --gf-brass-tint: rgba(212, 162, 83, 0.14);
-    --gf-mastery: #528c62;
-    --gf-mastery-bright: #67a978;
-    --gf-info: #6b96b8;
-    --gf-crimson: #c95353;
+    --bg-canvas: #131210;
+    --bg-header: rgba(22, 20, 17, 0.95);
+    --bg-surface: #1c1a17;
+    --bg-surface-2: #25221d;
+    --bg-deep: #161411;
+    --border-subtle: rgba(236, 224, 204, 0.09);
+    --border-strong: rgba(236, 224, 204, 0.18);
+    --text-primary: #f2ece1;
+    --text-secondary: #c9bfb0;
+    --text-muted: #a89e8e;
+    --accent: #d4a253;
+    --accent-hover: #e0b268;
+    --accent-contrast: #131210;
+    --accent-soft: rgba(212, 162, 83, 0.14);
+    --accent-border: rgba(212, 162, 83, 0.35);
+    --accent-secondary: #d4a253;
+    --accent-secondary-soft: rgba(212, 162, 83, 0.12);
+    --success: #67a978;
+    --success-bg: #528c62;
+    --success-contrast: #f2ece1;
+    --success-soft: rgba(82, 140, 98, 0.16);
+    --success-border: rgba(82, 140, 98, 0.38);
+    --info: #6b96b8;
+    --info-soft: rgba(107, 150, 184, 0.15);
+    --info-border: rgba(107, 150, 184, 0.35);
+    --warning: #d4a253;
+    --warning-soft: rgba(212, 162, 83, 0.14);
+    --warning-border: rgba(212, 162, 83, 0.35);
+    --danger: #c95353;
+    --danger-bg: #c95353;
+    --danger-contrast: #f2ece1;
+    --danger-soft: rgba(201, 83, 83, 0.14);
+    --danger-border: rgba(201, 83, 83, 0.38);
+  }
+
+  /* Theme 2: Oxford (Light Editorial Club - Bone #E4DED3, Oxford Navy #003262, Dark Khaki #54442E, Grey #808080) */
+  [data-site-theme="oxford"] {
+    color-scheme: light;
+    --bg-canvas: #e4ded3;
+    --bg-header: rgba(239, 236, 227, 0.94);
+    --bg-surface: #efece3;
+    --bg-surface-2: #dcd5c7;
+    --bg-deep: #e8e2d7;
+    --border-subtle: rgba(84, 68, 46, 0.16);
+    --border-strong: rgba(84, 68, 46, 0.28);
+    --text-primary: #1d1b18;
+    --text-secondary: #433e37;
+    --text-muted: #635f58;
+    --accent: #003262;
+    --accent-hover: #0a437a;
+    --accent-contrast: #e4ded3;
+    --accent-soft: rgba(0, 50, 98, 0.10);
+    --accent-border: rgba(0, 50, 98, 0.28);
+    --accent-secondary: #54442e;
+    --accent-secondary-soft: rgba(84, 68, 46, 0.12);
+    --success: #2e6b47;
+    --success-bg: #2e6b47;
+    --success-contrast: #efece3;
+    --success-soft: rgba(46, 107, 71, 0.12);
+    --success-border: rgba(46, 107, 71, 0.32);
+    --info: #2a5783;
+    --info-soft: rgba(0, 50, 98, 0.10);
+    --info-border: rgba(0, 50, 98, 0.28);
+    --warning: #8f6321;
+    --warning-soft: rgba(143, 99, 33, 0.13);
+    --warning-border: rgba(143, 99, 33, 0.32);
+    --danger: #a33434;
+    --danger-bg: #a33434;
+    --danger-contrast: #efece3;
+    --danger-soft: rgba(163, 52, 52, 0.11);
+    --danger-border: rgba(163, 52, 52, 0.32);
+  }
+
+  /* Theme 3: Oxford Night (Dark Club Edition - Deep Navy #0B192C, Bone #E4DED3, Dark Khaki #54442E, Grey #808080) */
+  [data-site-theme="oxford-dark"] {
+    color-scheme: dark;
+    --bg-canvas: #0b192c;
+    --bg-header: rgba(11, 25, 44, 0.94);
+    --bg-surface: #10243e;
+    --bg-surface-2: #163153;
+    --bg-deep: #0d1f36;
+    --border-subtle: rgba(228, 222, 211, 0.12);
+    --border-strong: rgba(228, 222, 211, 0.22);
+    --text-primary: #e4ded3;
+    --text-secondary: #cbc4b8;
+    --text-muted: #9ca3ab;
+    --accent: #c8b08a;
+    --accent-hover: #e4ded3;
+    --accent-contrast: #0b192c;
+    --accent-soft: rgba(200, 176, 138, 0.15);
+    --accent-border: rgba(200, 176, 138, 0.35);
+    --accent-secondary: #c8b08a;
+    --accent-secondary-soft: rgba(84, 68, 46, 0.38);
+    --success: #67a978;
+    --success-bg: #3e7c55;
+    --success-contrast: #e4ded3;
+    --success-soft: rgba(82, 140, 98, 0.18);
+    --success-border: rgba(103, 169, 120, 0.35);
+    --info: #85add1;
+    --info-soft: rgba(133, 173, 209, 0.14);
+    --info-border: rgba(133, 173, 209, 0.32);
+    --warning: #d4b075;
+    --warning-soft: rgba(200, 176, 138, 0.15);
+    --warning-border: rgba(200, 176, 138, 0.32);
+    --danger: #df6b6b;
+    --danger-bg: #b84444;
+    --danger-contrast: #e4ded3;
+    --danger-soft: rgba(201, 83, 83, 0.16);
+    --danger-border: rgba(223, 107, 107, 0.35);
   }
 
   body {
     margin: 0;
     font-family: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    background-color: var(--gf-bg);
-    color: var(--gf-text);
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
     overflow-x: hidden;
   }
 
@@ -41,51 +138,79 @@
   font-family: "Lora", Georgia, Cambria, serif;
 }
 
-/* Subtle obsidian scrollbars */
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(236, 224, 204, 0.16) transparent;
+  scrollbar-color: var(--border-strong) transparent;
 }
 
-/* Grandmaster Atelier Board Styling */
+/* Chessboard themes (100% independent from site theme) */
 .gambit-board {
   touch-action: none;
+  border: 1px solid var(--border-subtle);
+}
+
+[data-board-theme="oxford"] .gambit-board {
+  border: 2px solid #003262;
+}
+
+[data-board-theme="khaki"] .gambit-board {
+  border: 2px solid #54442e;
 }
 
 .gambit-board .cg-wrap {
   width: 100%;
   height: 100%;
-  border-radius: 0.75rem;
+  border-radius: 0.65rem;
   overflow: hidden;
   touch-action: none;
-  box-shadow: 0 14px 36px -14px rgba(0, 0, 0, 0.72);
+  box-shadow: 0 12px 30px -14px rgba(0, 0, 0, 0.52);
 }
 
-/* Theme 1: Walnut (Default) - Maple #e5d5bc / Walnut #9c7856 */
+/* Board 1: Walnut (#e5d5bc / #9c7856) */
 .gambit-board cg-board,
 [data-board-theme="walnut"] .gambit-board cg-board {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Crect width='8' height='8' fill='%239c7856'/%3E%3Cpath fill='%23e5d5bc' d='M0 0h1v1H0zM2 0h1v1H2zM4 0h1v1H4zM6 0h1v1H6zM1 1h1v1H1zM3 1h1v1H3zM5 1h1v1H5zM7 1h1v1H7zM0 2h1v1H0zM2 2h1v1H2zM4 2h1v1H4zM6 2h1v1H6zM1 3h1v1H1zM3 3h1v1H3zM5 3h1v1H5zM7 3h1v1H7zM0 4h1v1H0zM2 4h1v1H2zM4 4h1v1H4zM6 4h1v1H6zM1 5h1v1H1zM3 5h1v1H3zM5 5h1v1H5zM7 5h1v1H7zM0 6h1v1H0zM2 6h1v1H2zM4 6h1v1H4zM6 6h1v1H6zM1 7h1v1H1zM3 7h1v1H3zM5 7h1v1H5zM7 7h1v1H7z'/%3E%3C/svg%3E");
   background-size: 100% 100%;
 }
 
-/* Theme 2: Tournament Green - Cream #eae9d2 / Forest #5c8259 */
+/* Board 2: Tournament (#eae9d2 / #5c8259) */
 [data-board-theme="tournament"] .gambit-board cg-board {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Crect width='8' height='8' fill='%235c8259'/%3E%3Cpath fill='%23eae9d2' d='M0 0h1v1H0zM2 0h1v1H2zM4 0h1v1H4zM6 0h1v1H6zM1 1h1v1H1zM3 1h1v1H3zM5 1h1v1H5zM7 1h1v1H7zM0 2h1v1H0zM2 2h1v1H2zM4 2h1v1H4zM6 2h1v1H6zM1 3h1v1H1zM3 3h1v1H3zM5 3h1v1H5zM7 3h1v1H7zM0 4h1v1H0zM2 4h1v1H2zM4 4h1v1H4zM6 4h1v1H6zM1 5h1v1H1zM3 5h1v1H3zM5 5h1v1H5zM7 5h1v1H7zM0 6h1v1H0zM2 6h1v1H2zM4 6h1v1H4zM6 6h1v1H6zM1 7h1v1H1zM3 7h1v1H3zM5 7h1v1H5zM7 7h1v1H7z'/%3E%3C/svg%3E");
   background-size: 100% 100%;
 }
 
-/* Theme 3: Obsidian Graphite - Stone #c8c4bc / Matte Slate #686660 */
+/* Board 3: Obsidian (#c8c4bc / #686660) */
 [data-board-theme="obsidian"] .gambit-board cg-board {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Crect width='8' height='8' fill='%23686660'/%3E%3Cpath fill='%23c8c4bc' d='M0 0h1v1H0zM2 0h1v1H2zM4 0h1v1H4zM6 0h1v1H6zM1 1h1v1H1zM3 1h1v1H3zM5 1h1v1H5zM7 1h1v1H7zM0 2h1v1H0zM2 2h1v1H2zM4 2h1v1H4zM6 2h1v1H6zM1 3h1v1H1zM3 3h1v1H3zM5 3h1v1H5zM7 3h1v1H7zM0 4h1v1H0zM2 4h1v1H2zM4 4h1v1H4zM6 4h1v1H6zM1 5h1v1H1zM3 5h1v1H3zM5 5h1v1H5zM7 5h1v1H7zM0 6h1v1H0zM2 6h1v1H2zM4 6h1v1H4zM6 6h1v1H6zM1 7h1v1H1zM3 7h1v1H3zM5 7h1v1H5zM7 7h1v1H7z'/%3E%3C/svg%3E");
   background-size: 100% 100%;
 }
 
+/* Board 4: Oxford (Bone #E4DED3 / Oxford Navy-Slate #486688) */
+[data-board-theme="oxford"] .gambit-board cg-board {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Crect width='8' height='8' fill='%23486688'/%3E%3Cpath fill='%23E4DED3' d='M0 0h1v1H0zM2 0h1v1H2zM4 0h1v1H4zM6 0h1v1H6zM1 1h1v1H1zM3 1h1v1H3zM5 1h1v1H5zM7 1h1v1H7zM0 2h1v1H0zM2 2h1v1H2zM4 2h1v1H4zM6 2h1v1H6zM1 3h1v1H1zM3 3h1v1H3zM5 3h1v1H5zM7 3h1v1H7zM0 4h1v1H0zM2 4h1v1H2zM4 4h1v1H4zM6 4h1v1H6zM1 5h1v1H1zM3 5h1v1H3zM5 5h1v1H5zM7 5h1v1H7zM0 6h1v1H0zM2 6h1v1H2zM4 6h1v1H4zM6 6h1v1H6zM1 7h1v1H1zM3 7h1v1H3zM5 7h1v1H5zM7 7h1v1H7z'/%3E%3C/svg%3E");
+  background-size: 100% 100%;
+}
+
+/* Board 5: Khaki (Bone #E4DED3 / Warm Khaki #7A684E) */
+[data-board-theme="khaki"] .gambit-board cg-board {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Crect width='8' height='8' fill='%237A684E'/%3E%3Cpath fill='%23E4DED3' d='M0 0h1v1H0zM2 0h1v1H2zM4 0h1v1H4zM6 0h1v1H6zM1 1h1v1H1zM3 1h1v1H3zM5 1h1v1H5zM7 1h1v1H7zM0 2h1v1H0zM2 2h1v1H2zM4 2h1v1H4zM6 2h1v1H6zM1 3h1v1H1zM3 3h1v1H3zM5 3h1v1H5zM7 3h1v1H7zM0 4h1v1H0zM2 4h1v1H2zM4 4h1v1H4zM6 4h1v1H6zM1 5h1v1H1zM3 5h1v1H3zM5 5h1v1H5zM7 5h1v1H7zM0 6h1v1H0zM2 6h1v1H2zM4 6h1v1H4zM6 6h1v1H6zM1 7h1v1H1zM3 7h1v1H3zM5 7h1v1H5zM7 7h1v1H7z'/%3E%3C/svg%3E");
+  background-size: 100% 100%;
+}
+
 .gambit-board cg-board square.last-move {
-  background-color: rgba(212, 162, 83, 0.42);
+  background-color: rgba(212, 162, 83, 0.40);
+}
+
+[data-board-theme="oxford"] .gambit-board cg-board square.last-move {
+  background-color: rgba(84, 68, 46, 0.34);
+}
+
+[data-board-theme="khaki"] .gambit-board cg-board square.last-move {
+  background-color: rgba(0, 50, 98, 0.28);
 }
 
 .gambit-board cg-board square.selected {
-  background-color: rgba(82, 140, 98, 0.5);
+  background-color: rgba(82, 140, 98, 0.48);
 }
 
 .gambit-board cg-board square.move-dest {
@@ -97,7 +222,7 @@
 }
 
 .gambit-board cg-board square.move-dest:hover {
-  background: rgba(82, 140, 98, 0.28);
+  background: rgba(82, 140, 98, 0.26);
 }
 
 .gambit-board .cg-wrap coords {
@@ -105,42 +230,46 @@
   font-weight: 600;
   font-size: 9px;
   letter-spacing: -0.02em;
-  opacity: 0.82;
+  opacity: 0.84;
   text-shadow: none;
 }
 
 .gambit-board .cg-wrap coords.ranks coord:nth-child(odd),
 .gambit-board .cg-wrap coords.files coord:nth-child(even) {
-  color: rgba(28, 26, 23, 0.72);
+  color: rgba(28, 26, 23, 0.74);
 }
 
 .gambit-board .cg-wrap coords.ranks coord:nth-child(even),
 .gambit-board .cg-wrap coords.files coord:nth-child(odd) {
-  color: rgba(242, 236, 225, 0.85);
+  color: rgba(242, 236, 225, 0.88);
 }
 
-/* Harmonized SVG arrow colors across Walnut, Tournament, and Obsidian boards */
-.gambit-board .cg-wrap svg.cg-shapes [cgHash*="green"],
-.gambit-board .cg-wrap svg.cg-shapes [stroke="#15781B"],
-.gambit-board .cg-wrap svg.cg-shapes [fill="#15781B"] {
-  stroke: #3f7d52 !important;
-  fill: #3f7d52 !important;
+[data-board-theme="oxford"] .gambit-board .cg-wrap coords.ranks coord:nth-child(odd),
+[data-board-theme="oxford"] .gambit-board .cg-wrap coords.files coord:nth-child(even) {
+  color: #003262;
 }
 
-.gambit-board .cg-wrap svg.cg-shapes [stroke="#882020"],
-.gambit-board .cg-wrap svg.cg-shapes [fill="#882020"] {
-  stroke: #b94444 !important;
-  fill: #b94444 !important;
+[data-board-theme="oxford"] .gambit-board .cg-wrap coords.ranks coord:nth-child(even),
+[data-board-theme="oxford"] .gambit-board .cg-wrap coords.files coord:nth-child(odd) {
+  color: #e4ded3;
 }
 
-.gambit-board .cg-wrap svg.cg-shapes [stroke="#e68f00"],
-.gambit-board .cg-wrap svg.cg-shapes [fill="#e68f00"] {
-  stroke: #c99238 !important;
-  fill: #c99238 !important;
+[data-board-theme="khaki"] .gambit-board .cg-wrap coords.ranks coord:nth-child(odd),
+[data-board-theme="khaki"] .gambit-board .cg-wrap coords.files coord:nth-child(even) {
+  color: #54442e;
 }
 
-.gambit-board .cg-wrap svg.cg-shapes [stroke="#003088"],
-.gambit-board .cg-wrap svg.cg-shapes [fill="#003088"] {
-  stroke: #5683a8 !important;
-  fill: #5683a8 !important;
+[data-board-theme="khaki"] .gambit-board .cg-wrap coords.ranks coord:nth-child(even),
+[data-board-theme="khaki"] .gambit-board .cg-wrap coords.files coord:nth-child(odd) {
+  color: #e4ded3;
+}
+
+/* Crisp Chess.com-style highlight rings (NEVER filled blobs) and sleek translucent arrows */
+.gambit-board .cg-wrap .cg-shapes {
+  opacity: 0.82;
+}
+
+.gambit-board .cg-wrap svg.cg-shapes circle {
+  fill: none !important;
+  stroke-width: 0.048 !important;
 }

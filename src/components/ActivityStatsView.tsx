@@ -15,10 +15,10 @@ export interface ActivityStatsViewProps {
 const GOAL_OPTIONS = [10, 15, 25];
 
 function activityCellClass(reviews: number): string {
-  if (reviews === 0) return 'bg-[#25221d] border-[#ece0cc]/8';
-  if (reviews < 5) return 'bg-[#528c62]/35 border-[#528c62]/45';
-  if (reviews < 12) return 'bg-[#528c62]/70 border-[#67a978]/60';
-  return 'bg-[#67a978] border-[#67a978]';
+  if (reviews === 0) return 'bg-[var(--bg-surface-2)] border-[var(--border-subtle)]';
+  if (reviews < 5) return 'bg-[var(--success)]/35 border-[var(--success-border)]';
+  if (reviews < 12) return 'bg-[var(--success)]/70 border-[var(--success-border)]';
+  return 'bg-[var(--success)] border-[var(--success)]';
 }
 
 export function ActivityStatsView({
@@ -82,10 +82,10 @@ export function ActivityStatsView({
     <div className="flex flex-col gap-5">
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
         {/* Цель на день */}
-        <div className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-4">
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
           <div className="flex items-center justify-between">
-            <span className="inline-flex items-center gap-1.5 text-xs text-[#a89e8e]">
-              <Target className="h-3.5 w-3.5 text-[#67a978]" />
+            <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
+              <Target className="h-3.5 w-3.5 text-[var(--success)]" />
               Выполнено сегодня
             </span>
             <div className="flex gap-1">
@@ -96,8 +96,8 @@ export function ActivityStatsView({
                   onClick={() => onChangeDailyGoal(g)}
                   className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold transition ${
                     streak.dailyGoal === g
-                      ? 'bg-[#528c62]/20 text-[#67a978] ring-1 ring-[#528c62]/40'
-                      : 'text-[#a89e8e] hover:text-[#f2ece1]'
+                      ? 'bg-[var(--success-soft)] text-[var(--success)] ring-1 ring-[var(--success-border)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   {g}
@@ -105,70 +105,70 @@ export function ActivityStatsView({
               ))}
             </div>
           </div>
-          <div className="mt-2 font-mono text-2xl font-bold text-[#f2ece1]">
+          <div className="mt-2 font-mono text-2xl font-bold text-[var(--text-primary)]">
             {streak.todayReviews} / {streak.dailyGoal}
           </div>
-          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#25221d]">
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-surface-2)]">
             <div
-              className="h-full rounded-full bg-[#67a978] transition-all duration-300"
+              className="h-full rounded-full bg-[var(--success)] transition-all duration-300"
               style={{ width: `${goalPct}%` }}
             />
           </div>
         </div>
 
         {/* Серия дней */}
-        <div className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-4">
-          <div className="inline-flex items-center gap-1.5 text-xs text-[#a89e8e]">
-            <Flame className="h-3.5 w-3.5 text-[#d4a253]" />
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+          <div className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
+            <Flame className="h-3.5 w-3.5 text-[var(--accent)]" />
             Серия дней
           </div>
-          <div className="mt-2 font-mono text-2xl font-bold text-[#d4a253]">
+          <div className="mt-2 font-mono text-2xl font-bold text-[var(--accent)]">
             {streak.currentStreak} дн.
           </div>
-          <div className="mt-1 text-xs text-[#a89e8e]">
+          <div className="mt-1 text-xs text-[var(--text-muted)]">
             Лучшая серия: {streak.bestStreak} дн.
           </div>
         </div>
 
         {/* Рекорд блиц-интуиции */}
-        <div className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-4">
-          <div className="inline-flex items-center gap-1.5 text-xs text-[#a89e8e]">
-            <Trophy className="h-3.5 w-3.5 text-[#d4a253]" />
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+          <div className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
+            <Trophy className="h-3.5 w-3.5 text-[var(--accent)]" />
             Рекорд в блице (60с)
           </div>
-          <div className="mt-2 font-mono text-2xl font-bold text-[#f2ece1]">
+          <div className="mt-2 font-mono text-2xl font-bold text-[var(--text-primary)]">
             {profile.blitzBestScore}
           </div>
-          <div className="mt-1 text-xs text-[#a89e8e]">
+          <div className="mt-1 text-xs text-[var(--text-muted)]">
             Очки за один забег
           </div>
         </div>
 
         {/* Средняя скорость */}
-        <div className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-4">
-          <div className="inline-flex items-center gap-1.5 text-xs text-[#a89e8e]">
-            <Clock className="h-3.5 w-3.5 text-[#6b96b8]" />
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+          <div className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
+            <Clock className="h-3.5 w-3.5 text-[var(--info)]" />
             Средняя скорость
           </div>
-          <div className="mt-2 font-mono text-2xl font-bold text-[#6b96b8]">
+          <div className="mt-2 font-mono text-2xl font-bold text-[var(--info)]">
             {avgDecisionMs > 0 ? formatLatencySeconds(avgDecisionMs) : '—'}
           </div>
-          <div className="mt-1 text-xs text-[#a89e8e]">
+          <div className="mt-1 text-xs text-[var(--text-muted)]">
             Время отклика FSRS
           </div>
         </div>
       </div>
 
       {/* 8-недельная тепловая карта активности */}
-      <section className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-4 sm:p-5">
+      <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Calendar className="h-4 w-4 text-[#67a978]" />
-            <h3 className="font-serif-title text-sm font-semibold text-[#f2ece1]">
+            <Calendar className="h-4 w-4 text-[var(--success)]" />
+            <h3 className="font-serif-title text-sm font-semibold text-[var(--text-primary)]">
               Активность за последние 8 недель
             </h3>
           </div>
-          <span className="text-xs text-[#a89e8e]">
+          <span className="text-xs text-[var(--text-muted)]">
             Наведите на день, чтобы увидеть число повторений
           </span>
         </div>
@@ -187,15 +187,15 @@ export function ActivityStatsView({
       </section>
 
       {/* Прогноз повторений на 7 дней */}
-      <section className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-4 sm:p-5">
+      <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Calendar className="h-4 w-4 text-[#6b96b8]" />
-            <h3 className="font-serif-title text-sm font-semibold text-[#f2ece1]">
+            <Calendar className="h-4 w-4 text-[var(--info)]" />
+            <h3 className="font-serif-title text-sm font-semibold text-[var(--text-primary)]">
               Прогноз повторений на 7 дней
             </h3>
           </div>
-          <span className="text-xs text-[#a89e8e]">
+          <span className="text-xs text-[var(--text-muted)]">
             На консолидации сейчас: {schedule.lockedCount}
           </span>
         </div>
@@ -211,18 +211,18 @@ export function ActivityStatsView({
                 key={day.dateKey}
                 className="flex flex-col items-center gap-1.5"
               >
-                <span className="font-mono text-xs font-semibold text-[#f2ece1]">
+                <span className="font-mono text-xs font-semibold text-[var(--text-primary)]">
                   {day.count}
                 </span>
-                <div className="flex h-16 w-full items-end justify-center rounded-lg bg-[#161411] p-1">
+                <div className="flex h-16 w-full items-end justify-center rounded-lg bg-[var(--bg-deep)] p-1">
                   <div
                     className={`w-full rounded-sm transition-all ${
-                      day.count > 0 ? 'bg-[#6b96b8]' : 'bg-[#25221d]'
+                      day.count > 0 ? 'bg-[var(--info)]' : 'bg-[var(--bg-surface-2)]'
                     }`}
                     style={{ height: `${heightPct}%` }}
                   />
                 </div>
-                <span className="text-[11px] text-[#a89e8e]">{day.label}</span>
+                <span className="text-[11px] text-[var(--text-muted)]">{day.label}</span>
               </div>
             );
           })}

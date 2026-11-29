@@ -289,17 +289,17 @@ export function BlitzDrillView({
 
   if (phase === 'ready') {
     return (
-      <section className="mx-auto max-w-2xl rounded-2xl border border-[#ece0cc]/12 bg-[#1c1a17] p-5 sm:p-7">
+      <section className="mx-auto max-w-2xl rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 sm:p-7">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#d4a253]/14 text-[#d4a253] ring-1 ring-[#d4a253]/30">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]">
               <Zap className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="font-serif-title text-lg font-bold text-[#f2ece1]">
+              <h2 className="font-serif-title text-lg font-bold text-[var(--text-primary)]">
                 Блиц-интуиция (60 секунд)
               </h2>
-              <p className="text-xs text-[#a89e8e]">
+              <p className="text-xs text-[var(--text-muted)]">
                 Тренировка мгновенного узнавания структур без подсказок
               </p>
             </div>
@@ -309,25 +309,25 @@ export function BlitzDrillView({
             <button
               type="button"
               onClick={onSwitchToFsrs}
-              className="rounded-lg border border-[#ece0cc]/12 bg-[#25221d] px-2.5 py-1 text-xs font-semibold text-[#a89e8e] lg:hidden"
+              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-2.5 py-1 text-xs font-semibold text-[var(--text-muted)] lg:hidden"
             >
               К FSRS
             </button>
           )}
         </div>
 
-        <ul className="mt-4 space-y-2 text-xs text-[#a89e8e] sm:text-sm">
+        <ul className="mt-4 space-y-2 text-xs text-[var(--text-muted)] sm:text-sm">
           <li>• 60 секунд на серию случайных позиций из ферзевого гамбита</li>
           <li>• 3 жизни — любая ошибка сбрасывает комбо и отнимает сердце</li>
           <li>• Быстрые ответы (&lt; 2.5с) разгоняют множитель очков до x4</li>
         </ul>
 
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#ece0cc]/10 bg-[#161411] px-4 py-3">
-          <div className="flex items-center gap-2 text-xs text-[#a89e8e]">
-            <Trophy className="h-4 w-4 text-[#d4a253]" />
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-4 py-3">
+          <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
+            <Trophy className="h-4 w-4 text-[var(--accent)]" />
             <span>
               Ваш рекорд:{' '}
-              <strong className="font-mono text-sm text-[#d4a253]">
+              <strong className="font-mono text-sm text-[var(--accent)]">
                 {profile.blitzBestScore}
               </strong>
             </span>
@@ -336,7 +336,7 @@ export function BlitzDrillView({
           <button
             type="button"
             onClick={startRun}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#d4a253] px-5 py-2.5 text-sm font-semibold text-[#131210] transition hover:bg-[#e0b268] sm:w-auto"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-[var(--accent-contrast)] transition hover:bg-[var(--accent-hover)] sm:w-auto"
           >
             <Play className="h-4 w-4" />
             Старт (60с)
@@ -348,18 +348,18 @@ export function BlitzDrillView({
 
   if (phase === 'finished') {
     return (
-      <section className="mx-auto max-w-2xl rounded-2xl border border-[#d4a253]/30 bg-[#1c1a17] p-5 sm:p-7">
+      <section className="mx-auto max-w-2xl rounded-2xl border border-[var(--accent-border)] bg-[var(--bg-surface)] p-5 sm:p-7">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#d4a253]/14 text-[#d4a253] ring-1 ring-[#d4a253]/30">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]">
             <Trophy className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="font-serif-title text-lg font-bold text-[#f2ece1]">
+            <h2 className="font-serif-title text-lg font-bold text-[var(--text-primary)]">
               Забег завершён!
             </h2>
-            <p className="text-xs text-[#a89e8e]">
+            <p className="text-xs text-[var(--text-muted)]">
               Личный рекорд:{' '}
-              <strong className="font-mono text-[#d4a253]">
+              <strong className="font-mono text-[var(--accent)]">
                 {Math.max(profile.blitzBestScore, score)}
               </strong>
             </p>
@@ -367,31 +367,31 @@ export function BlitzDrillView({
         </div>
 
         <div className="mt-5 grid grid-cols-3 gap-2.5">
-          <div className="rounded-xl border border-[#ece0cc]/10 bg-[#161411] p-3">
-            <div className="text-[11px] text-[#a89e8e]">Очки</div>
-            <div className="mt-1 font-mono text-xl font-bold text-[#d4a253]">
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-3">
+            <div className="text-[11px] text-[var(--text-muted)]">Очки</div>
+            <div className="mt-1 font-mono text-xl font-bold text-[var(--accent)]">
               {score}
             </div>
           </div>
-          <div className="rounded-xl border border-[#ece0cc]/10 bg-[#161411] p-3">
-            <div className="text-[11px] text-[#a89e8e]">Точность</div>
-            <div className="mt-1 font-mono text-xl font-bold text-[#67a978]">
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-3">
+            <div className="text-[11px] text-[var(--text-muted)]">Точность</div>
+            <div className="mt-1 font-mono text-xl font-bold text-[var(--success)]">
               {accuracyPct}%
             </div>
           </div>
-          <div className="rounded-xl border border-[#ece0cc]/10 bg-[#161411] p-3">
-            <div className="text-[11px] text-[#a89e8e]">Скорость</div>
-            <div className="mt-1 font-mono text-xl font-bold text-[#6b96b8]">
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-3">
+            <div className="text-[11px] text-[var(--text-muted)]">Скорость</div>
+            <div className="mt-1 font-mono text-xl font-bold text-[var(--info)]">
               {formatLatencySeconds(avgSpeedMs)}
             </div>
           </div>
         </div>
 
         {mistakeIds.length > 0 && (
-          <div className="mt-4 rounded-xl border border-[#c95353]/35 bg-[#c95353]/12 p-3.5">
-            <p className="text-xs text-[#f2ece1]">
+          <div className="mt-4 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-soft)] p-3.5">
+            <p className="text-xs text-[var(--text-primary)]">
               Допущено ошибок в позициях:{' '}
-              <strong className="font-mono text-[#c95353]">
+              <strong className="font-mono text-[var(--danger)]">
                 {mistakeIds.length}
               </strong>
               . Отправьте их в FSRS для закрепления.
@@ -400,7 +400,7 @@ export function BlitzDrillView({
               type="button"
               disabled={sentToFsrs}
               onClick={handleSendMistakes}
-              className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-[#c95353] px-3.5 py-2 text-xs font-semibold text-[#f2ece1] transition hover:opacity-90 disabled:bg-[#528c62]"
+              className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-[var(--danger-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--danger-contrast)] transition hover:opacity-90 disabled:bg-[var(--success-bg)] disabled:text-[var(--success-contrast)]"
             >
               {sentToFsrs ? (
                 <>
@@ -422,7 +422,7 @@ export function BlitzDrillView({
             <button
               type="button"
               onClick={onSwitchToFsrs}
-              className="rounded-xl border border-[#ece0cc]/12 bg-[#25221d] px-4 py-2 text-xs font-semibold text-[#f2ece1] lg:hidden"
+              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] lg:hidden"
             >
               К FSRS
             </button>
@@ -430,7 +430,7 @@ export function BlitzDrillView({
           <button
             type="button"
             onClick={startRun}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#d4a253] px-5 py-2.5 text-sm font-semibold text-[#131210] transition hover:bg-[#e0b268]"
+            className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-[var(--accent-contrast)] transition hover:bg-[var(--accent-hover)]"
           >
             <RotateCcw className="h-4 w-4" />
             Ещё раз
@@ -444,9 +444,9 @@ export function BlitzDrillView({
     <div className="grid grid-cols-1 items-start gap-2.5 lg:grid-cols-[minmax(0,520px)_1fr] lg:gap-7">
       {/* Мобильный 1-строчный HUD блица (до lg) */}
       <div className="flex flex-col gap-1.5 lg:hidden">
-        <div className="flex h-9 items-center justify-between rounded-lg border border-[#ece0cc]/10 bg-[#1c1a17] px-2.5">
+        <div className="flex h-9 items-center justify-between rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5">
           <div className="flex items-center gap-2.5 font-mono text-xs">
-            <span className="inline-flex items-center gap-1 font-bold text-[#d4a253]">
+            <span className="inline-flex items-center gap-1 font-bold text-[var(--accent)]">
               <Timer className="h-3.5 w-3.5" />
               {Math.ceil(timeLeftMs / 1000)}с
             </span>
@@ -456,14 +456,14 @@ export function BlitzDrillView({
                   key={i}
                   className={`h-3.5 w-3.5 ${
                     i < lives
-                      ? 'fill-[#c95353] text-[#c95353]'
-                      : 'text-[#a89e8e]/30'
+                      ? 'fill-[var(--danger)] text-[var(--danger)]'
+                      : 'text-[var(--text-muted)]/30'
                   }`}
                 />
               ))}
             </span>
-            <span className="text-[#6b96b8]">x{combo}</span>
-            <span className="text-[#f2ece1]">
+            <span className="text-[var(--info)]">x{combo}</span>
+            <span className="text-[var(--text-primary)]">
               Счёт: <strong>{score}</strong>
             </span>
           </div>
@@ -472,15 +472,15 @@ export function BlitzDrillView({
             <button
               type="button"
               onClick={onSwitchToFsrs}
-              className="rounded border border-[#ece0cc]/12 bg-[#25221d] px-2 py-0.5 text-[11px] font-medium text-[#a89e8e]"
+              className="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)]"
             >
               Стоп
             </button>
           )}
         </div>
-        <div className="h-1 w-full overflow-hidden rounded-full bg-[#25221d]">
+        <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--bg-surface-2)]">
           <div
-            className="h-full rounded-full bg-[#6b96b8] transition-all duration-75"
+            className="h-full rounded-full bg-[var(--info)] transition-all duration-75"
             style={{ width: `${Math.round((paceLeftMs / 5000) * 100)}%` }}
           />
         </div>
@@ -490,10 +490,10 @@ export function BlitzDrillView({
         <div
           className={`rounded-xl border p-1.5 transition-colors sm:p-2 lg:p-2.5 ${
             flash === 'green'
-              ? 'border-[#67a978] bg-[#528c62]/15'
+              ? 'border-[var(--success)] bg-[var(--success-soft)]'
               : flash === 'red'
-                ? 'border-[#c95353] bg-[#c95353]/15'
-                : 'border-[#ece0cc]/10 bg-[#1c1a17]'
+                ? 'border-[var(--danger)] bg-[var(--danger-soft)]'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
           }`}
         >
           {currentCtx && (
@@ -513,16 +513,16 @@ export function BlitzDrillView({
             />
           )}
         </div>
-        <p className="mt-2 text-center text-xs text-[#a89e8e] lg:hidden">
-          Ход <span className="font-mono text-[#f2ece1]">{currentCtx?.moveNumber}</span> ·
+        <p className="mt-2 text-center text-xs text-[var(--text-muted)] lg:hidden">
+          Ход <span className="font-mono text-[var(--text-primary)]">{currentCtx?.moveNumber}</span> ·
           Сыграйте лучший ход максимально быстро!
         </p>
       </div>
 
       <div className="hidden flex-col gap-4 lg:flex">
-        <section className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-5">
+        <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
           <div className="flex items-center justify-between gap-3">
-            <div className="inline-flex items-center gap-2 font-mono text-2xl font-bold text-[#d4a253]">
+            <div className="inline-flex items-center gap-2 font-mono text-2xl font-bold text-[var(--accent)]">
               <Timer className="h-5 w-5" />
               {Math.ceil(timeLeftMs / 1000)}с
             </div>
@@ -533,8 +533,8 @@ export function BlitzDrillView({
                   key={i}
                   className={`h-5 w-5 transition ${
                     i < lives
-                      ? 'fill-[#c95353] text-[#c95353]'
-                      : 'text-[#a89e8e]/30'
+                      ? 'fill-[var(--danger)] text-[var(--danger)]'
+                      : 'text-[var(--text-muted)]/30'
                   }`}
                 />
               ))}
@@ -543,35 +543,35 @@ export function BlitzDrillView({
 
           {/* Шкала темпа 5с на ход */}
           <div className="mt-4">
-            <div className="mb-1 flex justify-between text-[11px] text-[#a89e8e]">
+            <div className="mb-1 flex justify-between text-[11px] text-[var(--text-muted)]">
               <span>Темп хода</span>
-              <span className="font-mono text-[#d4a253]">Комбо x{combo}</span>
+              <span className="font-mono text-[var(--accent)]">Комбо x{combo}</span>
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-[#25221d]">
+            <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-surface-2)]">
               <div
-                className="h-full rounded-full bg-[#6b96b8] transition-all duration-75"
+                className="h-full rounded-full bg-[var(--info)] transition-all duration-75"
                 style={{ width: `${Math.round((paceLeftMs / 5000) * 100)}%` }}
               />
             </div>
           </div>
 
           <div className="mt-5 grid grid-cols-2 gap-3">
-            <div className="rounded-lg border border-[#ece0cc]/10 bg-[#161411] p-3">
-              <div className="text-[11px] text-[#a89e8e]">Счёт</div>
-              <div className="mt-0.5 font-mono text-xl font-bold text-[#f2ece1]">
+            <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-3">
+              <div className="text-[11px] text-[var(--text-muted)]">Счёт</div>
+              <div className="mt-0.5 font-mono text-xl font-bold text-[var(--text-primary)]">
                 {score}
               </div>
             </div>
-            <div className="rounded-lg border border-[#ece0cc]/10 bg-[#161411] p-3">
-              <div className="text-[11px] text-[#a89e8e]">Верно</div>
-              <div className="mt-0.5 flex items-center gap-1.5 font-mono text-xl font-bold text-[#67a978]">
-                <Flame className="h-4 w-4 text-[#d4a253]" />
+            <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-3">
+              <div className="text-[11px] text-[var(--text-muted)]">Верно</div>
+              <div className="mt-0.5 flex items-center gap-1.5 font-mono text-xl font-bold text-[var(--success)]">
+                <Flame className="h-4 w-4 text-[var(--accent)]" />
                 {correctCount}
               </div>
             </div>
           </div>
 
-          <p className="mt-4 text-xs text-[#a89e8e]">
+          <p className="mt-4 text-xs text-[var(--text-muted)]">
             Ход <span className="font-mono">{currentCtx?.moveNumber}</span> ·
             Сыграйте лучший ход белых максимально быстро!
           </p>

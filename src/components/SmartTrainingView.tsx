@@ -1163,15 +1163,15 @@ export function SmartTrainingView({
   return (
     <div className="flex flex-col gap-2.5 lg:gap-4">
       {/* Мобильная 1-строчная полоса HUD (до lg) */}
-      <div className="flex h-9 items-center justify-between gap-2 rounded-lg border border-[#ece0cc]/10 bg-[#1c1a17] px-2.5 lg:hidden">
-        <div className="flex items-center gap-2 font-mono text-[11px] text-[#a89e8e]">
+      <div className="flex h-9 items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 lg:hidden">
+        <div className="flex items-center gap-2 font-mono text-[11px] text-[var(--text-muted)]">
           <span>
             Повт{' '}
             <strong
               className={
                 scheduleSummary.dueNowCount > 0
-                  ? 'text-[#d4a253]'
-                  : 'text-[#67a978]'
+                  ? 'text-[var(--accent)]'
+                  : 'text-[var(--success)]'
               }
             >
               {scheduleSummary.dueNowCount}
@@ -1179,7 +1179,7 @@ export function SmartTrainingView({
           </span>
           <span className="opacity-35">·</span>
           <span>
-            Нов <strong className="text-[#6b96b8]">{scheduleSummary.remainingNewToday}</strong>
+            Нов <strong className="text-[var(--info)]">{scheduleSummary.remainingNewToday}</strong>
           </span>
           <span className="opacity-35">·</span>
           <span className="inline-flex items-center gap-0.5">
@@ -1187,7 +1187,7 @@ export function SmartTrainingView({
             {scheduleSummary.lockedCount}
           </span>
           <span className="opacity-35">·</span>
-          <span className="inline-flex items-center gap-0.5 text-[#d4a253]">
+          <span className="inline-flex items-center gap-0.5 text-[var(--accent)]">
             <Flame className="h-3 w-3" />
             {streakStats.currentStreak}д
           </span>
@@ -1197,7 +1197,7 @@ export function SmartTrainingView({
           <button
             type="button"
             onClick={onSwitchToBlitz}
-            className="inline-flex items-center gap-1 rounded-md border border-[#6b96b8]/30 bg-[#6b96b8]/12 px-2 py-1 text-[11px] font-semibold text-[#6b96b8]"
+            className="inline-flex items-center gap-1 rounded-md border border-[var(--info-border)] bg-[var(--info-soft)] px-2 py-1 text-[11px] font-semibold text-[var(--info)]"
           >
             <Zap className="h-3 w-3" />
             Блиц
@@ -1208,8 +1208,8 @@ export function SmartTrainingView({
             aria-label="Настройки тренировки"
             className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition ${
               trainingScope.kind !== 'all'
-                ? 'border-[#d4a253]/40 bg-[#d4a253]/14 text-[#d4a253]'
-                : 'border-[#ece0cc]/12 bg-[#25221d] text-[#f2ece1]'
+                ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[var(--text-primary)]'
             }`}
           >
             <SlidersHorizontal className="h-3 w-3" />
@@ -1220,72 +1220,72 @@ export function SmartTrainingView({
 
       {/* Десктоп-панель статистики Anki/FSRS */}
       <section className="hidden grid-cols-6 gap-2.5 lg:grid">
-        <div className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] px-3.5 py-2.5">
-          <div className="text-[11px] font-medium text-[#a89e8e]">
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5">
+          <div className="text-[11px] font-medium text-[var(--text-muted)]">
             К повторению
           </div>
           <div
             className={`mt-0.5 font-mono text-lg font-bold ${
               scheduleSummary.dueNowCount > 0
-                ? 'text-[#d4a253]'
-                : 'text-[#67a978]'
+                ? 'text-[var(--accent)]'
+                : 'text-[var(--success)]'
             }`}
           >
             {scheduleSummary.dueNowCount}
           </div>
         </div>
 
-        <div className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] px-3.5 py-2.5">
-          <div className="text-[11px] font-medium text-[#a89e8e]">
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5">
+          <div className="text-[11px] font-medium text-[var(--text-muted)]">
             Новые сегодня
           </div>
           <div className="mt-0.5 flex items-baseline gap-1.5 font-mono">
-            <span className="text-lg font-bold text-[#6b96b8]">
+            <span className="text-lg font-bold text-[var(--info)]">
               {scheduleSummary.remainingNewToday}
             </span>
-            <span className="text-[10px] text-[#a89e8e]/70">
+            <span className="text-[10px] text-[var(--text-muted)]/75">
               всего {scheduleSummary.totalUnseenNew}
             </span>
           </div>
         </div>
 
-        <div className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] px-3.5 py-2.5">
-          <div className="inline-flex items-center gap-1 text-[11px] font-medium text-[#a89e8e]">
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5">
+          <div className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--text-muted)]">
             <Lock className="h-3 w-3 opacity-70" />
             На консолидации
           </div>
-          <div className="mt-0.5 font-mono text-lg font-bold text-[#f2ece1]">
+          <div className="mt-0.5 font-mono text-lg font-bold text-[var(--text-primary)]">
             {scheduleSummary.lockedCount}
           </div>
         </div>
 
-        <div className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] px-3.5 py-2.5">
-          <div className="text-[11px] font-medium text-[#a89e8e]">Закреплено</div>
-          <div className="mt-0.5 font-mono text-lg font-bold text-[#67a978]">
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5">
+          <div className="text-[11px] font-medium text-[var(--text-muted)]">Закреплено</div>
+          <div className="mt-0.5 font-mono text-lg font-bold text-[var(--success)]">
             {masteryStats.masteredCount}
           </div>
         </div>
 
-        <div className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] px-3.5 py-2.5">
-          <div className="text-[11px] font-medium text-[#a89e8e]">Серия / Цель</div>
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5">
+          <div className="text-[11px] font-medium text-[var(--text-muted)]">Серия / Цель</div>
           <div className="mt-0.5 flex items-center gap-2 font-mono text-sm font-bold">
-            <span className="inline-flex items-center gap-1 text-[#d4a253]">
+            <span className="inline-flex items-center gap-1 text-[var(--accent)]">
               <Flame className="h-3.5 w-3.5" />
               {streakStats.currentStreak}д
             </span>
-            <span className="text-[#a89e8e]/40">·</span>
-            <span className="text-[#f2ece1]">
+            <span className="text-[var(--text-muted)]/45">·</span>
+            <span className="text-[var(--text-primary)]">
               {streakStats.todayReviews}/{streakStats.dailyGoal}
             </span>
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] px-3.5 py-2.5">
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5">
           <div className="min-w-0 flex-1">
-            <div className="text-[11px] font-medium text-[#a89e8e]">Сессия</div>
-            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#25221d]">
+            <div className="text-[11px] font-medium text-[var(--text-muted)]">Сессия</div>
+            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-surface-2)]">
               <div
-                className="h-full rounded-full bg-[#d4a253] transition-all duration-300"
+                className="h-full rounded-full bg-[var(--accent)] transition-all duration-300"
                 style={{ width: `${sessionProgressPct}%` }}
               />
             </div>
@@ -1294,7 +1294,7 @@ export function SmartTrainingView({
             type="button"
             onClick={() => startScientificSession()}
             title="Обновить очередь по расписанию FSRS"
-            className="rounded-lg border border-[#ece0cc]/12 bg-[#25221d] p-2 text-[#a89e8e] transition hover:border-[#d4a253]/40 hover:text-[#f2ece1]"
+            className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] p-2 text-[var(--text-muted)] transition hover:border-[var(--accent-border)] hover:text-[var(--text-primary)]"
           >
             <RefreshCw className="h-3.5 w-3.5" />
           </button>
@@ -1302,25 +1302,25 @@ export function SmartTrainingView({
       </section>
 
       {/* Десктоп-настройки проверки, области и формата */}
-      <div className="hidden flex-col gap-2 rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] px-3.5 py-2.5 lg:flex">
+      <div className="hidden flex-col gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5 lg:flex">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs text-[#a89e8e]">
+            <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
               <SlidersHorizontal className="h-3.5 w-3.5 opacity-70" />
               Проверка:
             </span>
             <div
               role="group"
               aria-label="Строгость проверки"
-              className="inline-flex rounded-lg border border-[#ece0cc]/10 bg-[#161411] p-0.5"
+              className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-0.5"
             >
               <button
                 type="button"
                 onClick={() => handleToggleStrictness('strict')}
                 className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
                   strictness === 'strict'
-                    ? 'bg-[#d4a253]/16 text-[#d4a253] ring-1 ring-[#d4a253]/35'
-                    : 'text-[#a89e8e] hover:text-[#f2ece1]'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 Строго по репертуару
@@ -1330,8 +1330,8 @@ export function SmartTrainingView({
                 onClick={() => handleToggleStrictness('flexible')}
                 className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
                   strictness === 'flexible'
-                    ? 'bg-[#528c62]/20 text-[#67a978] ring-1 ring-[#528c62]/40'
-                    : 'text-[#a89e8e] hover:text-[#f2ece1]'
+                    ? 'bg-[var(--success-soft)] text-[var(--success)] ring-1 ring-[var(--success-border)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 Гибкий (по смыслу)
@@ -1339,9 +1339,9 @@ export function SmartTrainingView({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 text-xs text-[#a89e8e]">
+          <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
             <span>Лимит новых:</span>
-            <div className="inline-flex rounded-lg border border-[#ece0cc]/10 bg-[#161411] p-0.5">
+            <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-0.5">
               {DAILY_NEW_PRESETS.map((preset) => (
                 <button
                   key={preset}
@@ -1349,8 +1349,8 @@ export function SmartTrainingView({
                   onClick={() => onSetDailyNewLimit(preset)}
                   className={`rounded-md px-2 py-0.5 font-mono text-xs font-semibold transition ${
                     activeNewLimit === preset
-                      ? 'bg-[#6b96b8]/18 text-[#6b96b8] ring-1 ring-[#6b96b8]/40'
-                      : 'text-[#a89e8e] hover:text-[#f2ece1]'
+                      ? 'bg-[var(--info-soft)] text-[var(--info)] ring-1 ring-[var(--info-border)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   {preset}/д
@@ -1361,7 +1361,7 @@ export function SmartTrainingView({
         </div>
 
         {/* Область изучения, 80/20 микс и формат карточек */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[#ece0cc]/8 pt-2">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[var(--border-subtle)] pt-2">
           <div className="flex flex-wrap items-center gap-2">
             <div ref={scopeMenuRef} className="relative">
               <button
@@ -1369,33 +1369,33 @@ export function SmartTrainingView({
                 onClick={() => setScopeMenuOpen((o) => !o)}
                 className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
                   trainingScope.kind !== 'all'
-                    ? 'border-[#d4a253]/40 bg-[#d4a253]/14 text-[#d4a253]'
-                    : 'border-[#ece0cc]/12 bg-[#161411] text-[#f2ece1] hover:border-[#ece0cc]/25'
+                    ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-deep)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
                 }`}
               >
-                <Target className="h-3.5 w-3.5 text-[#d4a253]" />
+                <Target className="h-3.5 w-3.5 text-[var(--accent)]" />
                 <span>Область: {getScopeLabel(trainingScope)}</span>
-                <ChevronDown className="h-3.5 w-3.5 text-[#a89e8e]" />
+                <ChevronDown className="h-3.5 w-3.5 text-[var(--text-muted)]" />
               </button>
 
               {scopeMenuOpen && (
-                <div className="absolute left-0 z-30 mt-1.5 max-h-[380px] w-80 overflow-y-auto rounded-xl border border-[#ece0cc]/12 bg-[#1c1a17] p-2 shadow-2xl shadow-black/70">
+                <div className="absolute left-0 z-30 mt-1.5 max-h-[380px] w-80 overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2 shadow-2xl shadow-black/40">
                   <button
                     type="button"
                     onClick={() => handleSelectScope({ kind: 'all' })}
                     className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-semibold transition ${
                       trainingScope.kind === 'all'
-                        ? 'bg-[#d4a253]/16 text-[#d4a253]'
-                        : 'text-[#f2ece1] hover:bg-[#25221d]'
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                        : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]'
                     }`}
                   >
                     <span>Весь репертуар (по ступеням)</span>
-                    <span className="font-mono text-[10px] text-[#a89e8e]">
+                    <span className="font-mono text-[10px] text-[var(--text-muted)]">
                       14 веток
                     </span>
                   </button>
 
-                  <div className="mt-2 px-2 pb-1 text-[10px] font-semibold tracking-wider text-[#a89e8e]/70 uppercase">
+                  <div className="mt-2 px-2 pb-1 text-[10px] font-semibold tracking-wider text-[var(--text-muted)]/75 uppercase">
                     По дебютным группам
                   </div>
                   {DEFENSE_GROUP_OPTIONS.map((opt) => {
@@ -1411,8 +1411,8 @@ export function SmartTrainingView({
                         }
                         className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
                           active
-                            ? 'bg-[#d4a253]/16 font-semibold text-[#d4a253]'
-                            : 'text-[#f2ece1] hover:bg-[#25221d]'
+                            ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)]'
+                            : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]'
                         }`}
                       >
                         <span>{opt.label}</span>
@@ -1420,7 +1420,7 @@ export function SmartTrainingView({
                     );
                   })}
 
-                  <div className="mt-2 px-2 pb-1 text-[10px] font-semibold tracking-wider text-[#a89e8e]/70 uppercase">
+                  <div className="mt-2 px-2 pb-1 text-[10px] font-semibold tracking-wider text-[var(--text-muted)]/75 uppercase">
                     Конкретная ветка
                   </div>
                   {QG_BRANCHES.map((branch) => {
@@ -1439,12 +1439,12 @@ export function SmartTrainingView({
                         }
                         className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
                           active
-                            ? 'bg-[#d4a253]/16 font-semibold text-[#d4a253]'
-                            : 'text-[#f2ece1] hover:bg-[#25221d]'
+                            ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)]'
+                            : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]'
                         }`}
                       >
                         <span className="truncate">{branch.shortName}</span>
-                        <span className="shrink-0 font-mono text-[10px] text-[#a89e8e]">
+                        <span className="shrink-0 font-mono text-[10px] text-[var(--text-muted)]">
                           Ст.{branch.tier} · ~{branch.poolShare}%
                         </span>
                       </button>
@@ -1455,15 +1455,15 @@ export function SmartTrainingView({
             </div>
 
             {trainingScope.kind !== 'all' && (
-              <div className="inline-flex rounded-lg border border-[#ece0cc]/10 bg-[#161411] p-0.5">
+              <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-0.5">
                 <button
                   type="button"
                   onClick={() => handleToggleInterleave(true)}
                   title="80% ходов из выбранной ветки + 20% проверка контекста из других изученных линий"
                   className={`rounded-md px-2 py-1 text-[11px] font-semibold transition ${
                     interleave8020
-                      ? 'bg-[#6b96b8]/18 text-[#6b96b8] ring-1 ring-[#6b96b8]/35'
-                      : 'text-[#a89e8e] hover:text-[#f2ece1]'
+                      ? 'bg-[var(--info-soft)] text-[var(--info)] ring-1 ring-[var(--info-border)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   Микс 80/20 (рекомендуется)
@@ -1473,8 +1473,8 @@ export function SmartTrainingView({
                   onClick={() => handleToggleInterleave(false)}
                   className={`rounded-md px-2 py-1 text-[11px] font-semibold transition ${
                     !interleave8020
-                      ? 'bg-[#d4a253]/16 text-[#d4a253] ring-1 ring-[#d4a253]/35'
-                      : 'text-[#a89e8e] hover:text-[#f2ece1]'
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   100% только эта ветка
@@ -1483,12 +1483,12 @@ export function SmartTrainingView({
             )}
           </div>
 
-          <div className="flex items-center gap-2 text-xs text-[#a89e8e]">
+          <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
             <span className="inline-flex items-center gap-1">
               <Layers className="h-3.5 w-3.5 opacity-70" />
               Формат:
             </span>
-            <div className="inline-flex rounded-lg border border-[#ece0cc]/10 bg-[#161411] p-0.5">
+            <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-0.5">
               {FORMAT_OPTIONS.map((opt) => (
                 <button
                   key={opt.value}
@@ -1496,8 +1496,8 @@ export function SmartTrainingView({
                   onClick={() => handleSelectFormat(opt.value)}
                   className={`rounded-md px-2 py-0.5 text-[11px] font-semibold transition ${
                     trainingFormat === opt.value
-                      ? 'bg-[#d4a253]/16 text-[#d4a253] ring-1 ring-[#d4a253]/35'
-                      : 'text-[#a89e8e] hover:text-[#f2ece1]'
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   {opt.label}
@@ -1510,7 +1510,7 @@ export function SmartTrainingView({
 
       {/* Баннер внеплановой разминки */}
       {sessionMode === 'cram_dry_run' && currentCard && (
-        <div className="rounded-lg border border-[#d4a253]/35 bg-[#d4a253]/10 px-3 py-1.5 text-center text-[11px] font-semibold text-[#d4a253]">
+        <div className="rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1.5 text-center text-[11px] font-semibold text-[var(--accent)]">
           Внеплановая разминка · Расписание FSRS не изменяется
         </div>
       )}
@@ -1520,16 +1520,16 @@ export function SmartTrainingView({
       (!isPlanCheckCard && (!currentNode || !currentColdCtx)) ||
       (isPlanCheckCard && (!activePlan || !activePlanBranch)) ? (
         sessionMode === 'cram_dry_run' ? (
-          <section className="mx-auto w-full max-w-2xl rounded-2xl border border-[#d4a253]/30 bg-[#1c1a17] p-5 sm:p-7">
+          <section className="mx-auto w-full max-w-2xl rounded-2xl border border-[var(--accent-border)] bg-[var(--bg-surface)] p-5 sm:p-7">
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#d4a253]/14 text-[#d4a253] ring-1 ring-[#d4a253]/30">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]">
                 <Award className="h-5 w-5" />
               </div>
               <div>
-                <h2 className="font-serif-title text-lg font-bold text-[#f2ece1]">
+                <h2 className="font-serif-title text-lg font-bold text-[var(--text-primary)]">
                   Внеплановая разминка завершена!
                 </h2>
-                <p className="text-xs text-[#a89e8e]">
+                <p className="text-xs text-[var(--text-muted)]">
                   Интервалы FSRS остались нетронутыми. Точность:{' '}
                   <span className="font-mono">{sessionSummary.accuracyPct}%</span>.
                 </p>
@@ -1540,14 +1540,14 @@ export function SmartTrainingView({
               <button
                 type="button"
                 onClick={() => startScientificSession()}
-                className="rounded-xl border border-[#ece0cc]/12 bg-[#25221d] px-4 py-2 text-xs font-semibold text-[#f2ece1] transition hover:border-[#ece0cc]/25"
+                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--border-strong)]"
               >
                 Вернуться к расписанию
               </button>
               <button
                 type="button"
                 onClick={() => startDryRunSession(trainingScope.kind !== 'all')}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#d4a253] px-4 py-2 text-xs font-semibold text-[#131210] transition hover:bg-[#e0b268]"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-contrast)] transition hover:bg-[var(--accent-hover)]"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Ещё разминка
@@ -1556,46 +1556,46 @@ export function SmartTrainingView({
           </section>
         ) : scheduleSummary.dueNowCount > 0 ||
           scheduleSummary.remainingNewToday > 0 ? (
-          <section className="mx-auto w-full max-w-2xl rounded-2xl border border-[#528c62]/35 bg-[#1c1a17] p-5 sm:p-7">
+          <section className="mx-auto w-full max-w-2xl rounded-2xl border border-[var(--success-border)] bg-[var(--bg-surface)] p-5 sm:p-7">
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#528c62]/15 text-[#67a978] ring-1 ring-[#528c62]/35">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--success-soft)] text-[var(--success)] ring-1 ring-[var(--success-border)]">
                 <Award className="h-5 w-5" />
               </div>
               <div>
-                <h2 className="font-serif-title text-lg font-bold text-[#f2ece1]">
+                <h2 className="font-serif-title text-lg font-bold text-[var(--text-primary)]">
                   Блок завершён!
                 </h2>
-                <p className="text-xs text-[#a89e8e]">
+                <p className="text-xs text-[var(--text-muted)]">
                   Все позиции блока прошли через буфер Zero-Echo.
                 </p>
               </div>
             </div>
 
             <div className="mt-5 grid grid-cols-3 gap-2.5">
-              <div className="rounded-xl border border-[#ece0cc]/10 bg-[#161411] p-3">
-                <div className="text-[11px] text-[#a89e8e]">Точность</div>
-                <div className="mt-1 font-mono text-xl font-bold text-[#67a978]">
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-3">
+                <div className="text-[11px] text-[var(--text-muted)]">Точность</div>
+                <div className="mt-1 font-mono text-xl font-bold text-[var(--success)]">
                   {sessionSummary.accuracyPct}%
                 </div>
               </div>
-              <div className="rounded-xl border border-[#ece0cc]/10 bg-[#161411] p-3">
-                <div className="text-[11px] text-[#a89e8e]">Время</div>
-                <div className="mt-1 font-mono text-xl font-bold text-[#6b96b8]">
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-3">
+                <div className="text-[11px] text-[var(--text-muted)]">Время</div>
+                <div className="mt-1 font-mono text-xl font-bold text-[var(--info)]">
                   {formatLatencySeconds(sessionSummary.avgLatencyMs)}
                 </div>
               </div>
-              <div className="rounded-xl border border-[#ece0cc]/10 bg-[#161411] p-3">
-                <div className="text-[11px] text-[#a89e8e]">Zero-Echo</div>
-                <div className="mt-1 font-mono text-xl font-bold text-[#d4a253]">
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-3">
+                <div className="text-[11px] text-[var(--text-muted)]">Zero-Echo</div>
+                <div className="mt-1 font-mono text-xl font-bold text-[var(--accent)]">
                   {sessionSummary.echoGraduatedCount}
                 </div>
               </div>
             </div>
 
             {weakestBranchName && (
-              <div className="mt-4 rounded-xl border border-[#d4a253]/25 bg-[#d4a253]/10 px-4 py-2.5 text-xs text-[#f2ece1]">
+              <div className="mt-4 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-4 py-2.5 text-xs text-[var(--text-primary)]">
                 Зона внимания:{' '}
-                <strong className="font-semibold text-[#d4a253]">
+                <strong className="font-semibold text-[var(--accent)]">
                   {weakestBranchName}
                 </strong>{' '}
                 — алгоритм FSRS вернёт эти позиции раньше.
@@ -1606,7 +1606,7 @@ export function SmartTrainingView({
               <button
                 type="button"
                 onClick={() => startScientificSession()}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#d4a253] px-5 py-2.5 text-xs font-semibold text-[#131210] transition hover:bg-[#e0b268] sm:w-auto"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-5 py-2.5 text-xs font-semibold text-[var(--accent-contrast)] transition hover:bg-[var(--accent-hover)] sm:w-auto"
               >
                 <Sparkles className="h-4 w-4" />
                 Продолжить ({scheduleSummary.dueNowCount} повт.,{' '}
@@ -1616,9 +1616,9 @@ export function SmartTrainingView({
           </section>
         ) : (
           /* Научный экран блокировки («Мозгу нужен сон») */
-          <section className="mx-auto w-full max-w-3xl rounded-2xl border border-[#528c62]/30 bg-[#1c1a17] p-5 sm:p-7">
+          <section className="mx-auto w-full max-w-3xl rounded-2xl border border-[var(--success-border)] bg-[var(--bg-surface)] p-5 sm:p-7">
             <div className="flex items-start gap-3.5">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#528c62]/15 text-[#67a978] ring-1 ring-[#528c62]/35">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--success-soft)] text-[var(--success)] ring-1 ring-[var(--success-border)]">
                 {isShortIntradayWait ? (
                   <Clock className="h-5 w-5" />
                 ) : (
@@ -1626,12 +1626,12 @@ export function SmartTrainingView({
                 )}
               </div>
               <div>
-                <h2 className="font-serif-title text-lg font-bold text-[#f2ece1]">
+                <h2 className="font-serif-title text-lg font-bold text-[var(--text-primary)]">
                   {isShortIntradayWait
                     ? 'Короткая пауза для памяти'
                     : 'План на сегодня выполнен! Мозгу нужен сон'}
                 </h2>
-                <p className="mt-1.5 text-xs leading-relaxed text-[#a89e8e] sm:text-sm">
+                <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-muted)] sm:text-sm">
                   {isShortIntradayWait
                     ? 'Позиция на коротком шаге закрепления — дайте памяти немного «остыть», чтобы проверить реальное вспоминание.'
                     : 'Все активные позиции отправлены на интервальную паузу. Повторять их сейчас не нужно — именно сон и лёгкое подзабывание переводят дебют в долговременную память.'}
@@ -1640,26 +1640,26 @@ export function SmartTrainingView({
             </div>
 
             {msUntilNext !== null && (
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#ece0cc]/10 bg-[#161411] px-4 py-3">
-                <div className="flex items-center gap-2 text-xs text-[#f2ece1] sm:text-sm">
-                  <Lock className="h-4 w-4 text-[#d4a253]" />
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-4 py-3">
+                <div className="flex items-center gap-2 text-xs text-[var(--text-primary)] sm:text-sm">
+                  <Lock className="h-4 w-4 text-[var(--accent)]" />
                   {isShortIntradayWait ? (
                     <span>
                       Следующая проверка через{' '}
-                      <strong className="font-mono text-base text-[#d4a253]">
+                      <strong className="font-mono text-base text-[var(--accent)]">
                         {formatShortCountdown(msUntilNext)}
                       </strong>{' '}
-                      <span className="text-xs text-[#a89e8e]">
+                      <span className="text-xs text-[var(--text-muted)]">
                         ({scheduleSummary.intradaySoonCount} поз.)
                       </span>
                     </span>
                   ) : (
                     <span>
                       Следующее повторение через{' '}
-                      <strong className="font-mono text-[#d4a253]">
+                      <strong className="font-mono text-[var(--accent)]">
                         {formatLongCountdown(msUntilNext)}
                       </strong>{' '}
-                      <span className="text-xs text-[#a89e8e]">
+                      <span className="text-xs text-[var(--text-muted)]">
                         · откроется {scheduleSummary.nextDueBatchCount} поз.
                       </span>
                     </span>
@@ -1670,7 +1670,7 @@ export function SmartTrainingView({
                   <button
                     type="button"
                     onClick={() => startScientificSession()}
-                    className="rounded-lg bg-[#528c62] px-3.5 py-1.5 text-xs font-semibold text-[#f2ece1] transition hover:bg-[#67a978]"
+                    className="rounded-lg bg-[var(--success-bg)] px-3.5 py-1.5 text-xs font-semibold text-[var(--success-contrast)] transition hover:opacity-90"
                   >
                     Проверить сейчас
                   </button>
@@ -1680,7 +1680,7 @@ export function SmartTrainingView({
                     <button
                       type="button"
                       onClick={startEarlyCheck}
-                      className="text-xs font-medium text-[#6b96b8] underline-offset-4 hover:underline"
+                      className="text-xs font-medium text-[var(--info)] underline-offset-4 hover:underline"
                     >
                       Проверить чуть раньше
                     </button>
@@ -1690,9 +1690,9 @@ export function SmartTrainingView({
             )}
 
             {!isShortIntradayWait && (
-              <div className="mt-4 rounded-xl border border-[#ece0cc]/10 bg-[#161411] p-4">
-                <div className="mb-3 flex items-center gap-2 text-xs font-semibold text-[#f2ece1]">
-                  <Calendar className="h-3.5 w-3.5 text-[#6b96b8]" />
+              <div className="mt-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-4">
+                <div className="mb-3 flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
+                  <Calendar className="h-3.5 w-3.5 text-[var(--info)]" />
                   Прогноз повторений на 7 дней
                 </div>
                 <div className="grid grid-cols-7 gap-2">
@@ -1706,18 +1706,18 @@ export function SmartTrainingView({
                         key={day.dateKey}
                         className="flex flex-col items-center gap-1"
                       >
-                        <span className="font-mono text-[11px] font-semibold text-[#f2ece1]">
+                        <span className="font-mono text-[11px] font-semibold text-[var(--text-primary)]">
                           {day.count}
                         </span>
-                        <div className="flex h-12 w-full items-end justify-center rounded bg-[#1c1a17] p-1">
+                        <div className="flex h-12 w-full items-end justify-center rounded bg-[var(--bg-surface)] p-1">
                           <div
                             className={`w-full rounded-sm transition-all ${
-                              day.count > 0 ? 'bg-[#6b96b8]' : 'bg-[#25221d]'
+                              day.count > 0 ? 'bg-[var(--info)]' : 'bg-[var(--bg-surface-2)]'
                             }`}
                             style={{ height: `${heightPct}%` }}
                           />
                         </div>
-                        <span className="text-[10px] text-[#a89e8e]">
+                        <span className="text-[10px] text-[var(--text-muted)]">
                           {day.label}
                         </span>
                       </div>
@@ -1731,7 +1731,7 @@ export function SmartTrainingView({
               <button
                 type="button"
                 onClick={onSwitchToSparring}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#6b96b8] px-4 py-2 text-xs font-semibold text-[#131210] transition hover:opacity-90"
+                className="inline-flex items-center gap-2 rounded-xl bg-[var(--info)] px-4 py-2 text-xs font-semibold text-[var(--accent-contrast)] transition hover:opacity-90"
               >
                 <Swords className="h-4 w-4" />
                 Сыграть Спарринг
@@ -1739,7 +1739,7 @@ export function SmartTrainingView({
               <button
                 type="button"
                 onClick={onSwitchToBlitz}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#d4a253] px-4 py-2 text-xs font-semibold text-[#131210] transition hover:bg-[#e0b268]"
+                className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-contrast)] transition hover:bg-[var(--accent-hover)]"
               >
                 <Zap className="h-4 w-4" />
                 Блиц-интуиция (60с)
@@ -1748,7 +1748,7 @@ export function SmartTrainingView({
                 <button
                   type="button"
                   onClick={() => handleSelectScope({ kind: 'all' })}
-                  className="inline-flex items-center gap-2 rounded-xl border border-[#ece0cc]/12 bg-[#25221d] px-4 py-2 text-xs font-semibold text-[#f2ece1] transition hover:border-[#ece0cc]/25"
+                  className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--border-strong)]"
                 >
                   Показать весь репертуар
                 </button>
@@ -1758,8 +1758,8 @@ export function SmartTrainingView({
             {(masteryStats.learnedCount > 0 ||
               trainingScope.kind !== 'all' ||
               scheduleSummary.totalUnseenNew > 0) && (
-              <div className="mt-4 border-t border-[#ece0cc]/10 pt-3.5">
-                <div className="mb-2 text-[11px] font-medium text-[#a89e8e]">
+              <div className="mt-4 border-t border-[var(--border-subtle)] pt-3.5">
+                <div className="mb-2 text-[11px] font-medium text-[var(--text-muted)]">
                   Дополнительно (для желающих):
                 </div>
                 <div className="flex flex-wrap items-center gap-2.5">
@@ -1767,7 +1767,7 @@ export function SmartTrainingView({
                     <button
                       type="button"
                       onClick={() => startDryRunSession(true)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#d4a253]/35 bg-[#d4a253]/10 px-3 py-1.5 text-xs font-semibold text-[#d4a253] transition hover:bg-[#d4a253]/18"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--accent)] transition hover:bg-[var(--accent-soft)]"
                     >
                       <RotateCcw className="h-3.5 w-3.5" />
                       Отработать ветку вне плана (без сдвига FSRS)
@@ -1777,9 +1777,9 @@ export function SmartTrainingView({
                       <button
                         type="button"
                         onClick={() => startDryRunSession(false)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#ece0cc]/12 bg-[#25221d] px-3 py-1.5 text-xs font-medium text-[#f2ece1] transition hover:border-[#d4a253]/35"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--accent-border)]"
                       >
-                        <RotateCcw className="h-3.5 w-3.5 text-[#d4a253]" />
+                        <RotateCcw className="h-3.5 w-3.5 text-[var(--accent)]" />
                         Внеплановая разминка (без сдвига FSRS)
                       </button>
                     )
@@ -1790,9 +1790,9 @@ export function SmartTrainingView({
                       type="button"
                       onClick={handleUnlockExtraFour}
                       title="Увеличение дневной нормы может повысить путаницу между ветками"
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#ece0cc]/10 bg-[#161411] px-3 py-1.5 text-xs font-medium text-[#a89e8e] transition hover:border-[#ece0cc]/25 hover:text-[#f2ece1]"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-3 py-1.5 text-xs font-medium text-[var(--text-muted)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
                     >
-                      <Plus className="h-3.5 w-3.5 text-[#6b96b8]" />
+                      <Plus className="h-3.5 w-3.5 text-[var(--info)]" />
                       Открыть +4 новых на сегодня
                     </button>
                   )}
@@ -1804,7 +1804,7 @@ export function SmartTrainingView({
       ) : isPlanCheckCard && activePlan && activePlanBranch ? (
         <div className="grid grid-cols-1 items-start gap-2.5 lg:grid-cols-[minmax(0,520px)_1fr] lg:gap-7">
           <div className="mx-auto w-[min(100%,calc(100dvh-355px))] min-w-[236px] lg:w-full lg:max-w-[520px]">
-            <div className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-1.5 sm:p-2 lg:p-2.5">
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 sm:p-2 lg:p-2.5">
               <ChessBoard
                 fen={boardFen}
                 orientation="white"
@@ -1813,30 +1813,30 @@ export function SmartTrainingView({
                 autoShapes={autoShapes}
                 onMove={() => {}}
               />
-              <div className="mt-1.5 hidden items-center justify-between px-1 text-xs text-[#a89e8e] lg:flex">
+              <div className="mt-1.5 hidden items-center justify-between px-1 text-xs text-[var(--text-muted)] lg:flex">
                 <span>Позиция на 10-м ходу · {activePlanBranch.eco}</span>
-                <span className="font-mono text-[11px] text-[#67a978]">
+                <span className="font-mono text-[11px] text-[var(--success)]">
                   Скан плана
                 </span>
               </div>
             </div>
           </div>
 
-          <section className="rounded-xl border border-[#528c62]/30 bg-[#1c1a17] p-3 lg:p-5">
+          <section className="rounded-xl border border-[var(--success-border)] bg-[var(--bg-surface)] p-3 lg:p-5">
             <div className="mb-2 flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-md bg-[#528c62]/15 px-2 py-0.5 text-[11px] font-semibold text-[#67a978]">
+              <span className="inline-flex items-center gap-1 rounded-md bg-[var(--success-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--success)]">
                 <Compass className="h-3 w-3" />
                 Скан плана
               </span>
-              <span className="rounded bg-[#25221d] px-2 py-0.5 text-[11px] font-medium text-[#f2ece1]">
+              <span className="rounded bg-[var(--bg-surface-2)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-primary)]">
                 {activePlanBranch.shortName}
               </span>
             </div>
 
-            <div className="text-[11px] font-medium text-[#a89e8e]">
+            <div className="text-[11px] font-medium text-[var(--text-muted)]">
               {activePlan.structureName}
             </div>
-            <h2 className="font-serif-title mt-0.5 text-sm font-semibold text-[#f2ece1] lg:text-base">
+            <h2 className="font-serif-title mt-0.5 text-sm font-semibold text-[var(--text-primary)] lg:text-base">
               {activePlan.planQuiz.question}
             </h2>
 
@@ -1871,12 +1871,12 @@ export function SmartTrainingView({
                       }}
                       className={`w-full rounded-lg border px-3 py-2 text-left text-xs leading-snug transition lg:px-3.5 lg:py-2.5 ${
                         !answered
-                          ? 'border-[#ece0cc]/10 bg-[#161411] text-[#f2ece1] hover:border-[#d4a253]/50 hover:bg-[#25221d]'
+                          ? 'border-[var(--border-subtle)] bg-[var(--bg-deep)] text-[var(--text-primary)] hover:border-[var(--accent-border)] hover:bg-[var(--bg-surface-2)]'
                           : isCorrect
-                            ? 'border-[#528c62]/55 bg-[#528c62]/18 text-[#f2ece1]'
+                            ? 'border-[var(--success-border)] bg-[var(--success-bg)]/18 text-[var(--success-contrast)]'
                             : isPicked
-                              ? 'border-[#c95353]/55 bg-[#c95353]/18 text-[#f2ece1]'
-                              : 'border-[#ece0cc]/6 bg-[#161411]/60 text-[#a89e8e]/60'
+                              ? 'border-[var(--danger-border)] bg-[var(--danger-bg)]/18 text-[var(--danger-contrast)]'
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-deep)]/70 text-[var(--text-muted)]/60'
                       }`}
                     >
                       {opt.label}
@@ -1884,7 +1884,7 @@ export function SmartTrainingView({
                     {answered && (isPicked || isCorrect) && (
                       <p
                         className={`mt-1 px-1 text-[11px] leading-snug ${
-                          isCorrect ? 'text-[#67a978]' : 'text-[#c95353]'
+                          isCorrect ? 'text-[var(--success)]' : 'text-[var(--danger)]'
                         }`}
                       >
                         {opt.explanation}
@@ -1896,15 +1896,15 @@ export function SmartTrainingView({
             </div>
 
             {cardState.kind === 'solved' && (
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#528c62]/30 bg-[#528c62]/12 p-2.5 lg:mt-4 lg:flex-col lg:items-start lg:p-3.5">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#67a978]">
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--success-border)] bg-[var(--success-soft)] p-2.5 lg:mt-4 lg:flex-col lg:items-start lg:p-3.5">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--success)]">
                   <CheckCircle2 className="h-4 w-4 shrink-0" />
                   <span>{cardState.badgeText}</span>
                 </div>
                 <button
                   type="button"
                   onClick={handleAdvanceNext}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#528c62] px-4 py-2 text-xs font-semibold text-[#f2ece1] transition hover:bg-[#67a978] sm:w-auto"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[var(--success-bg)] px-4 py-2 text-xs font-semibold text-[var(--success-contrast)] transition hover:opacity-90 sm:w-auto"
                 >
                   Дальше <span className="hidden lg:inline">(Enter / Пробел)</span>
                   <ArrowRight className="h-3.5 w-3.5" />
@@ -1919,7 +1919,7 @@ export function SmartTrainingView({
           <div className="flex h-7 items-center justify-between gap-2 px-0.5 lg:hidden">
             <div className="flex min-w-0 items-center gap-1.5">
               {isChunkCard && currentCard.chunkNodeIds ? (
-                <span className="inline-flex items-center gap-1.5 rounded bg-[#d4a253]/15 px-1.5 py-0.5 text-[11px] font-semibold text-[#d4a253]">
+                <span className="inline-flex items-center gap-1.5 rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent)]">
                   <span>Связка {chunkStepIndex + 1}/3</span>
                   <span className="inline-flex items-center gap-1">
                     {[0, 1, 2].map((dotIdx) => (
@@ -1928,37 +1928,37 @@ export function SmartTrainingView({
                         className={`h-1.5 w-1.5 rounded-full ${
                           dotIdx < chunkResults.length
                             ? chunkResults[dotIdx].clean
-                              ? 'bg-[#67a978]'
-                              : 'bg-[#d4a253]'
+                              ? 'bg-[var(--success)]'
+                              : 'bg-[var(--accent)]'
                             : dotIdx === chunkStepIndex
-                              ? 'bg-[#d4a253]'
-                              : 'bg-[#a89e8e]/30'
+                              ? 'bg-[var(--accent)]'
+                              : 'bg-[var(--text-muted)]/35'
                         }`}
                       />
                     ))}
                   </span>
                 </span>
               ) : currentCard.phase === 'teach' ? (
-                <span className="rounded bg-[#d4a253]/15 px-1.5 py-0.5 text-[11px] font-semibold text-[#d4a253]">
+                <span className="rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent)]">
                   Новая идея
                 </span>
               ) : currentCard.phase === 'echo' ? (
-                <span className="rounded bg-[#6b96b8]/16 px-1.5 py-0.5 text-[11px] font-semibold text-[#6b96b8]">
+                <span className="rounded bg-[var(--info-soft)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--info)]">
                   Zero-Echo
                 </span>
               ) : (
-                <span className="rounded bg-[#528c62]/18 px-1.5 py-0.5 text-[11px] font-semibold text-[#67a978]">
+                <span className="rounded bg-[var(--success-soft)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--success)]">
                   {sessionMode === 'cram_dry_run' ? 'Разминка' : 'Повтор'}
                 </span>
               )}
 
               {currentCard.isContextCheck && (
-                <span className="rounded bg-[#6b96b8]/15 px-1.5 py-0.5 text-[10px] font-medium text-[#6b96b8]">
+                <span className="rounded bg-[var(--info-soft)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--info)]">
                   Контекст
                 </span>
               )}
 
-              <span className="font-mono text-[11px] text-[#a89e8e]">
+              <span className="font-mono text-[11px] text-[var(--text-muted)]">
                 Ход {currentColdCtx!.moveNumber} · {formatLatencySeconds(elapsedMs)}
               </span>
             </div>
@@ -1973,7 +1973,7 @@ export function SmartTrainingView({
                       cardState.kind !== 'good_alt'
                     }
                     onClick={handleHint}
-                    className="inline-flex items-center gap-1 rounded border border-[#ece0cc]/12 bg-[#1c1a17] px-2 py-0.5 text-[11px] font-medium text-[#d4a253] disabled:opacity-40"
+                    className="inline-flex items-center gap-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent)] disabled:opacity-40"
                   >
                     <HelpCircle className="h-3 w-3" />
                     Подсказка
@@ -1983,7 +1983,7 @@ export function SmartTrainingView({
                 type="button"
                 onClick={() => setShowBranchLabel((v) => !v)}
                 aria-label="Показать ветку"
-                className="inline-flex items-center rounded border border-[#ece0cc]/10 bg-[#1c1a17] p-1 text-[#a89e8e]"
+                className="inline-flex items-center rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 text-[var(--text-muted)]"
               >
                 {showBranchLabel ? (
                   <EyeOff className="h-3 w-3" />
@@ -1996,7 +1996,7 @@ export function SmartTrainingView({
 
           {/* Доска */}
           <div className="mx-auto w-[min(100%,calc(100dvh-330px))] min-w-[240px] lg:w-full lg:max-w-[520px]">
-            <div className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-1.5 sm:p-2 lg:p-2.5">
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 sm:p-2 lg:p-2.5">
               <ChessBoard
                 fen={boardFen || currentColdCtx!.targetFen}
                 orientation="white"
@@ -2009,12 +2009,12 @@ export function SmartTrainingView({
                 onMove={handleMove}
               />
 
-              <div className="mt-2 hidden items-center justify-between px-1 text-xs text-[#a89e8e] lg:flex">
+              <div className="mt-2 hidden items-center justify-between px-1 text-xs text-[var(--text-muted)] lg:flex">
                 <span>
                   Ход {currentColdCtx!.moveNumber} ·{' '}
-                  <strong className="text-[#f2ece1]">Ход белых</strong>
+                  <strong className="text-[var(--text-primary)]">Ход белых</strong>
                 </span>
-                <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#a89e8e]">
+                <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[var(--text-muted)]">
                   <Clock className="h-3 w-3 opacity-70" />
                   {formatLatencySeconds(elapsedMs)}
                 </span>
@@ -2024,11 +2024,11 @@ export function SmartTrainingView({
 
           {/* Панель активной карточки */}
           <div className="flex flex-col gap-3">
-            <section className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-3 lg:p-5">
+            <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 lg:p-5">
               <div className="mb-3 hidden flex-wrap items-center justify-between gap-2 lg:flex">
                 <div className="flex flex-wrap items-center gap-2">
                   {isChunkCard && currentCard.chunkNodeIds ? (
-                    <span className="inline-flex items-center gap-2 rounded-md bg-[#d4a253]/14 px-2.5 py-0.5 text-xs font-semibold text-[#d4a253] ring-1 ring-[#d4a253]/30">
+                    <span className="inline-flex items-center gap-2 rounded-md bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--accent)] ring-1 ring-[var(--accent-border)]">
                       <span>
                         Связка 3 ходов · Ходы{' '}
                         {QG_COLD_START_MAP[currentCard.chunkNodeIds[0]]?.moveNumber}–
@@ -2041,39 +2041,39 @@ export function SmartTrainingView({
                             className={`h-2 w-2 rounded-full ${
                               dotIdx < chunkResults.length
                                 ? chunkResults[dotIdx].clean
-                                  ? 'bg-[#67a978]'
-                                  : 'bg-[#d4a253]'
+                                  ? 'bg-[var(--success)]'
+                                  : 'bg-[var(--accent)]'
                                 : dotIdx === chunkStepIndex
-                                  ? 'bg-[#d4a253] ring-2 ring-[#d4a253]/40'
-                                  : 'bg-[#a89e8e]/30'
+                                  ? 'bg-[var(--accent)] ring-2 ring-[var(--accent-border)]'
+                                  : 'bg-[var(--text-muted)]/35'
                             }`}
                           />
                         ))}
                       </span>
                     </span>
                   ) : currentCard.phase === 'teach' ? (
-                    <span className="inline-flex items-center gap-1 rounded-md bg-[#d4a253]/14 px-2.5 py-0.5 text-xs font-semibold text-[#d4a253] ring-1 ring-[#d4a253]/30">
+                    <span className="inline-flex items-center gap-1 rounded-md bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--accent)] ring-1 ring-[var(--accent-border)]">
                       <Lightbulb className="h-3.5 w-3.5" />
                       Новая идея
                     </span>
                   ) : currentCard.phase === 'echo' ? (
-                    <span className="inline-flex items-center gap-1 rounded-md bg-[#6b96b8]/14 px-2.5 py-0.5 text-xs font-semibold text-[#6b96b8] ring-1 ring-[#6b96b8]/30">
+                    <span className="inline-flex items-center gap-1 rounded-md bg-[var(--info-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--info)] ring-1 ring-[var(--info-border)]">
                       <Brain className="h-3.5 w-3.5" />
                       Буфер памяти (Zero-Echo)
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 rounded-md bg-[#528c62]/16 px-2.5 py-0.5 text-xs font-semibold text-[#67a978] ring-1 ring-[#528c62]/35">
+                    <span className="inline-flex items-center gap-1 rounded-md bg-[var(--success-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--success)] ring-1 ring-[var(--success-border)]">
                       {sessionMode === 'cram_dry_run' ? 'Разминка' : 'Повторение'}
                     </span>
                   )}
 
                   {currentCard.isContextCheck && (
-                    <span className="rounded-md bg-[#6b96b8]/14 px-2 py-0.5 text-[11px] font-semibold text-[#6b96b8] ring-1 ring-[#6b96b8]/30">
+                    <span className="rounded-md bg-[var(--info-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--info)] ring-1 ring-[var(--info-border)]">
                       Проверка контекста
                     </span>
                   )}
 
-                  <span className="font-mono text-xs text-[#a89e8e]">
+                  <span className="font-mono text-xs text-[var(--text-muted)]">
                     Ход {currentColdCtx!.moveNumber}
                   </span>
                 </div>
@@ -2081,7 +2081,7 @@ export function SmartTrainingView({
                 <button
                   type="button"
                   onClick={() => setShowBranchLabel((v) => !v)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#ece0cc]/10 bg-[#161411] px-2.5 py-1 text-[11px] font-medium text-[#a89e8e] transition hover:border-[#ece0cc]/25 hover:text-[#f2ece1]"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-muted)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
                 >
                   {showBranchLabel ? (
                     <EyeOff className="h-3 w-3" />
@@ -2094,7 +2094,7 @@ export function SmartTrainingView({
 
               {(showBranchLabel || cardState.kind === 'solved') && (
                 <div className="mb-2 lg:mb-3">
-                  <span className="rounded border border-[#ece0cc]/12 bg-[#25221d] px-2 py-0.5 text-[11px] font-medium text-[#f2ece1]">
+                  <span className="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-primary)]">
                     {QG_BRANCHES.find((b) => b.id === currentCard.branchId)
                       ?.shortName ?? currentColdCtx!.branchName}
                   </span>
@@ -2102,25 +2102,25 @@ export function SmartTrainingView({
               )}
 
               {cardState.kind === 'checking' && (
-                <div className="mb-2.5 inline-flex items-center gap-2 rounded-lg border border-[#6b96b8]/35 bg-[#6b96b8]/12 px-3 py-1.5 text-xs font-medium text-[#f2ece1] lg:mb-4">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#6b96b8]" />
+                <div className="mb-2.5 inline-flex items-center gap-2 rounded-lg border border-[var(--info-border)] bg-[var(--info-soft)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] lg:mb-4">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--info)]" />
                   Движок проверяет ход ({cardState.playedSan})...
                 </div>
               )}
 
               {cardState.kind === 'good_alt' && (
-                <div className="mb-2.5 rounded-lg border border-[#6b96b8]/35 bg-[#6b96b8]/12 px-3 py-2 text-xs text-[#f2ece1] lg:mb-4 lg:px-4 lg:py-3">
-                  <div className="flex items-center gap-1.5 font-semibold text-[#6b96b8]">
+                <div className="mb-2.5 rounded-lg border border-[var(--info-border)] bg-[var(--info-soft)] px-3 py-2 text-xs text-[var(--text-primary)] lg:mb-4 lg:px-4 lg:py-3">
+                  <div className="flex items-center gap-1.5 font-semibold text-[var(--info)]">
                     <ShieldCheck className="h-4 w-4 shrink-0" />
                     {cardState.attemptCount === 1
                       ? `Хороший ход (${cardState.playedSan}), без штрафа!`
                       : `Снова неплохой ход (${cardState.playedSan}), без штрафа`}
                   </div>
-                  <p className="mt-1 leading-snug text-[#f2ece1]/90">
+                  <p className="mt-1 leading-snug text-[var(--text-primary)]">
                     {cardState.attemptCount === 1 ? (
                       <>
                         В репертуаре другая идея:{' '}
-                        <strong className="text-[#d4a253]">
+                        <strong className="text-[var(--accent)]">
                           «{currentNode!.conceptTitle}»
                         </strong>
                         . Найдите ход под неё.
@@ -2128,7 +2128,7 @@ export function SmartTrainingView({
                     ) : (
                       <>
                         Подсказка: посмотрите на{' '}
-                        <strong className="text-[#d4a253]">
+                        <strong className="text-[var(--accent)]">
                           подсвеченную фигуру
                         </strong>{' '}
                         для идеи «{currentNode!.conceptTitle}».
@@ -2136,7 +2136,7 @@ export function SmartTrainingView({
                     )}
                   </p>
                   {cardState.note && (
-                    <p className="mt-1 hidden text-[11px] leading-relaxed text-[#a89e8e] lg:block">
+                    <p className="mt-1 hidden text-[11px] leading-relaxed text-[var(--text-muted)] lg:block">
                       {cardState.note}
                     </p>
                   )}
@@ -2144,27 +2144,27 @@ export function SmartTrainingView({
               )}
 
               {cardState.kind === 'refutation' && (
-                <div className="mb-2.5 rounded-lg border border-[#c95353]/40 bg-[#c95353]/12 p-3 lg:mb-4 lg:p-4">
+                <div className="mb-2.5 rounded-lg border border-[var(--danger-border)] bg-[var(--danger-soft)] p-3 lg:mb-4 lg:p-4">
                   <div className="flex items-start gap-2.5">
-                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#c95353] lg:h-5 lg:w-5" />
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--danger)] lg:h-5 lg:w-5" />
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs font-semibold text-[#f2ece1] lg:text-sm">
+                      <p className="text-xs font-semibold text-[var(--text-primary)] lg:text-sm">
                         Ошибка:{' '}
-                        <span className="font-mono text-[#c95353]">
+                        <span className="font-mono text-[var(--danger)]">
                           {cardState.playedSan}
                         </span>{' '}
-                        <span className="text-[#a89e8e]">→</span> Ответ:{' '}
-                        <span className="font-mono text-[#f2ece1]">
+                        <span className="text-[var(--text-muted)]">→</span> Ответ:{' '}
+                        <span className="font-mono text-[var(--text-primary)]">
                           {cardState.refutationSan}
                         </span>
                       </p>
-                      <p className="mt-1 text-xs leading-snug text-[#f2ece1]/90 lg:text-sm">
+                      <p className="mt-1 text-xs leading-snug text-[var(--text-primary)] lg:text-sm">
                         {cardState.reason}
                       </p>
                       <button
                         type="button"
                         onClick={handleTryAgain}
-                        className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#c95353] px-3.5 py-2 text-xs font-semibold text-[#f2ece1] transition hover:opacity-90 sm:w-auto"
+                        className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[var(--danger-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--danger-contrast)] transition hover:opacity-90 sm:w-auto"
                       >
                         <RotateCcw className="h-3.5 w-3.5" />
                         Попробовать снова (откат)
@@ -2179,14 +2179,14 @@ export function SmartTrainingView({
                 <div>
                   {cardState.kind === 'solved' &&
                     cardState.flexibleAccepted && (
-                      <div className="mb-2.5 rounded-lg border border-[#528c62]/35 bg-[#528c62]/12 px-3 py-2 text-xs leading-snug text-[#f2ece1]">
-                        <strong className="text-[#67a978]">Засчитано!</strong>{' '}
+                      <div className="mb-2.5 rounded-lg border border-[var(--success-border)] bg-[var(--success-bg)]/12 px-3 py-2 text-xs leading-snug text-[var(--success-contrast)]">
+                        <strong className="text-[var(--success)]">Засчитано!</strong>{' '}
                         Ход{' '}
                         <span className="font-mono font-semibold">
                           {cardState.flexibleAccepted.playedSan}
                         </span>{' '}
                         не хуже теории. Основной ход:{' '}
-                        <strong className="font-mono text-[#d4a253]">
+                        <strong className="font-mono text-[var(--accent)]">
                           {cardState.flexibleAccepted.expectedSan}
                         </strong>
                         .
@@ -2194,24 +2194,24 @@ export function SmartTrainingView({
                     )}
 
                   {isChunkCard && chunkResults.length === 3 ? (
-                    <div className="mb-2.5 hidden space-y-1 rounded-lg border border-[#d4a253]/25 bg-[#161411] p-2.5 lg:block">
-                      <div className="text-[11px] font-semibold text-[#d4a253]">
+                    <div className="mb-2.5 hidden space-y-1 rounded-lg border border-[var(--accent-border)] bg-[var(--bg-deep)] p-2.5 lg:block">
+                      <div className="text-[11px] font-semibold text-[var(--accent)]">
                         Цепочка идей 3-ходовой связки:
                       </div>
                       {chunkResults.map((item, idx) => (
                         <div
                           key={idx}
-                          className="flex items-center gap-2 text-xs text-[#f2ece1]"
+                          className="flex items-center gap-2 text-xs text-[var(--text-primary)]"
                         >
                           <span
                             className={`h-2 w-2 rounded-full ${
-                              item.clean ? 'bg-[#67a978]' : 'bg-[#d4a253]'
+                              item.clean ? 'bg-[var(--success)]' : 'bg-[var(--accent)]'
                             }`}
                           />
-                          <span className="font-mono font-semibold text-[#d4a253]">
+                          <span className="font-mono font-semibold text-[var(--accent)]">
                             {item.san}
                           </span>
-                          <span className="text-[#a89e8e]">
+                          <span className="text-[var(--text-muted)]">
                             — {item.conceptTitle}
                           </span>
                         </div>
@@ -2219,26 +2219,26 @@ export function SmartTrainingView({
                     </div>
                   ) : null}
 
-                  <h2 className="font-serif-title text-sm font-semibold tracking-tight text-[#f2ece1] lg:text-base">
+                  <h2 className="font-serif-title text-sm font-semibold tracking-tight text-[var(--text-primary)] lg:text-base">
                     {currentNode!.conceptTitle}
                   </h2>
-                  <p className="mt-1 text-xs leading-snug text-[#a89e8e] lg:mt-1.5 lg:text-sm lg:leading-relaxed">
+                  <p className="mt-1 text-xs leading-snug text-[var(--text-muted)] lg:mt-1.5 lg:text-sm lg:leading-relaxed">
                     {currentNode!.explanation}
                   </p>
 
                   {/* На десктопе «Почему именно этот ход?» всегда открыто; на мобильных — по тапу на чип */}
                   {currentNode!.whyNotAlternative && (
                     <>
-                      <div className="mt-2.5 hidden rounded-lg border border-[#ece0cc]/10 bg-[#161411] px-3 py-2 text-xs leading-relaxed text-[#a89e8e] lg:block">
-                        <span className="font-semibold text-[#d4a253]">
+                      <div className="mt-2.5 hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-3 py-2 text-xs leading-relaxed text-[var(--text-muted)] lg:block">
+                        <span className="font-semibold text-[var(--accent)]">
                           Почему именно этот ход?{' '}
                         </span>
                         {currentNode!.whyNotAlternative}
                       </div>
 
                       {mobileWhyOpen && (
-                        <div className="mt-2 rounded-lg border border-[#ece0cc]/10 bg-[#161411] px-2.5 py-1.5 text-[11px] leading-snug text-[#a89e8e] lg:hidden">
-                          <span className="font-semibold text-[#d4a253]">
+                        <div className="mt-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-2.5 py-1.5 text-[11px] leading-snug text-[var(--text-muted)] lg:hidden">
+                          <span className="font-semibold text-[var(--accent)]">
                             Почему?{' '}
                           </span>
                           {currentNode!.whyNotAlternative}
@@ -2262,7 +2262,7 @@ export function SmartTrainingView({
                       <button
                         type="button"
                         onClick={() => setMobileWhyOpen((v) => !v)}
-                        className="rounded-md border border-[#ece0cc]/12 bg-[#25221d] px-2 py-1 text-[11px] font-medium text-[#d4a253]"
+                        className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-2 py-1 text-[11px] font-medium text-[var(--accent)]"
                       >
                         {mobileWhyOpen ? 'Скрыть «Почему?»' : 'Почему этот ход?'}
                       </button>
@@ -2272,8 +2272,8 @@ export function SmartTrainingView({
                   {!isChunkCard &&
                     currentCard.phase === 'teach' &&
                     cardState.kind !== 'solved' && (
-                      <div className="mt-2.5 flex items-center gap-2 text-xs text-[#d4a253]">
-                        <span className="rounded border border-[#d4a253]/35 bg-[#d4a253]/12 px-2 py-0.5 font-mono font-semibold">
+                      <div className="mt-2.5 flex items-center gap-2 text-xs text-[var(--accent)]">
+                        <span className="rounded border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 font-mono font-semibold">
                           Сыграйте на доске: {currentNode!.moveNumber}.{' '}
                           {currentNode!.expectedMove?.san}
                         </span>
@@ -2281,15 +2281,15 @@ export function SmartTrainingView({
                     )}
 
                   {cardState.kind === 'solved' && (
-                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#528c62]/30 bg-[#528c62]/12 p-2.5 lg:mt-4 lg:flex-col lg:items-start lg:gap-3 lg:p-3.5">
-                      <div className="flex items-center gap-1.5 text-xs font-semibold text-[#67a978]">
+                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--success-border)] bg-[var(--success-soft)] p-2.5 lg:mt-4 lg:flex-col lg:items-start lg:gap-3 lg:p-3.5">
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--success)]">
                         <CheckCircle2 className="h-4 w-4 shrink-0" />
                         <span>{cardState.badgeText}</span>
                       </div>
                       <button
                         type="button"
                         onClick={handleAdvanceNext}
-                        className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#528c62] px-4 py-2 text-xs font-semibold text-[#f2ece1] transition hover:bg-[#67a978] sm:w-auto"
+                        className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[var(--success-bg)] px-4 py-2 text-xs font-semibold text-[var(--success-contrast)] transition hover:opacity-90 sm:w-auto"
                       >
                         Дальше <span className="hidden lg:inline">(Enter / Пробел)</span>
                         <ArrowRight className="h-3.5 w-3.5" />
@@ -2298,13 +2298,13 @@ export function SmartTrainingView({
                   )}
                 </div>
               ) : (
-                <div className="rounded-lg border border-[#ece0cc]/8 bg-[#161411] p-3 lg:p-4">
-                  <h2 className="font-serif-title text-sm font-semibold text-[#f2ece1]">
+                <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-3 lg:p-4">
+                  <h2 className="font-serif-title text-sm font-semibold text-[var(--text-primary)]">
                     {isChunkCard
                       ? `Шаг ${chunkStepIndex + 1}/3 связки — найдите точный ход белых`
                       : 'Найдите сильнейший ход белых'}
                   </h2>
-                  <p className="mt-1 text-xs leading-snug text-[#a89e8e] lg:text-sm">
+                  <p className="mt-1 text-xs leading-snug text-[var(--text-muted)] lg:text-sm">
                     {hintLevel === 0 &&
                       'Оцените позицию после ответа чёрных и сделайте ход на доске.'}
                     {hintLevel === 1 &&
@@ -2321,9 +2321,9 @@ export function SmartTrainingView({
                         cardState.kind !== 'good_alt'
                       }
                       onClick={handleHint}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#ece0cc]/12 bg-[#25221d] px-3 py-1.5 text-xs font-semibold text-[#f2ece1] transition hover:border-[#d4a253]/40 disabled:cursor-not-allowed disabled:opacity-45"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent-border)] disabled:cursor-not-allowed disabled:opacity-45"
                     >
-                      <HelpCircle className="h-3.5 w-3.5 text-[#d4a253]" />
+                      <HelpCircle className="h-3.5 w-3.5 text-[var(--accent)]" />
                       {hintLevel === 0
                         ? 'Подсказка (клетка)'
                         : hintLevel === 1
@@ -2346,16 +2346,16 @@ export function SmartTrainingView({
           aria-modal="true"
           aria-label="Настройки тренировки"
         >
-          <div className="max-h-[85dvh] w-full overflow-y-auto rounded-t-2xl border-t border-[#ece0cc]/15 bg-[#1c1a17] p-4 pb-8 shadow-2xl">
-            <div className="mb-3 flex items-center justify-between border-b border-[#ece0cc]/10 pb-2.5">
-              <h3 className="font-serif-title text-base font-semibold text-[#f2ece1]">
+          <div className="max-h-[85dvh] w-full overflow-y-auto rounded-t-2xl border-t border-[var(--border-strong)] bg-[var(--bg-surface)] p-4 pb-8 shadow-2xl">
+            <div className="mb-3 flex items-center justify-between border-b border-[var(--border-subtle)] pb-2.5">
+              <h3 className="font-serif-title text-base font-semibold text-[var(--text-primary)]">
                 Настройки тренировки
               </h3>
               <button
                 type="button"
                 onClick={() => setMobileSettingsOpen(false)}
                 aria-label="Закрыть настройки"
-                className="rounded-lg p-1.5 text-[#a89e8e] hover:bg-[#25221d] hover:text-[#f2ece1]"
+                className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-surface-2)] hover:text-[var(--text-primary)]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -2363,17 +2363,17 @@ export function SmartTrainingView({
 
             <div className="space-y-4 text-xs">
               <div>
-                <div className="mb-1.5 font-semibold text-[#a89e8e]">
+                <div className="mb-1.5 font-semibold text-[var(--text-muted)]">
                   Строгость проверки
                 </div>
-                <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-[#ece0cc]/10 bg-[#161411] p-1">
+                <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-1">
                   <button
                     type="button"
                     onClick={() => handleToggleStrictness('strict')}
                     className={`rounded-md py-2 font-semibold transition ${
                       strictness === 'strict'
-                        ? 'bg-[#d4a253]/20 text-[#d4a253]'
-                        : 'text-[#a89e8e]'
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                        : 'text-[var(--text-muted)]'
                     }`}
                   >
                     Строго по репертуару
@@ -2383,8 +2383,8 @@ export function SmartTrainingView({
                     onClick={() => handleToggleStrictness('flexible')}
                     className={`rounded-md py-2 font-semibold transition ${
                       strictness === 'flexible'
-                        ? 'bg-[#528c62]/25 text-[#67a978]'
-                        : 'text-[#a89e8e]'
+                        ? 'bg-[var(--success-soft)] text-[var(--success)]'
+                        : 'text-[var(--text-muted)]'
                     }`}
                   >
                     Гибкий (по смыслу)
@@ -2393,10 +2393,10 @@ export function SmartTrainingView({
               </div>
 
               <div>
-                <div className="mb-1.5 font-semibold text-[#a89e8e]">
+                <div className="mb-1.5 font-semibold text-[var(--text-muted)]">
                   Формат карточек
                 </div>
-                <div className="grid grid-cols-3 gap-1.5 rounded-lg border border-[#ece0cc]/10 bg-[#161411] p-1">
+                <div className="grid grid-cols-3 gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-1">
                   {FORMAT_OPTIONS.map((opt) => (
                     <button
                       key={opt.value}
@@ -2404,8 +2404,8 @@ export function SmartTrainingView({
                       onClick={() => handleSelectFormat(opt.value)}
                       className={`rounded-md py-2 text-[11px] font-semibold transition ${
                         trainingFormat === opt.value
-                          ? 'bg-[#d4a253]/20 text-[#d4a253]'
-                          : 'text-[#a89e8e]'
+                          ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                          : 'text-[var(--text-muted)]'
                       }`}
                     >
                       {opt.label}
@@ -2415,10 +2415,10 @@ export function SmartTrainingView({
               </div>
 
               <div>
-                <div className="mb-1.5 font-semibold text-[#a89e8e]">
+                <div className="mb-1.5 font-semibold text-[var(--text-muted)]">
                   Лимит новых карточек в день
                 </div>
-                <div className="grid grid-cols-3 gap-1.5 rounded-lg border border-[#ece0cc]/10 bg-[#161411] p-1">
+                <div className="grid grid-cols-3 gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-1">
                   {DAILY_NEW_PRESETS.map((preset) => (
                     <button
                       key={preset}
@@ -2426,8 +2426,8 @@ export function SmartTrainingView({
                       onClick={() => onSetDailyNewLimit(preset)}
                       className={`rounded-md py-2 font-mono font-semibold transition ${
                         activeNewLimit === preset
-                          ? 'bg-[#6b96b8]/20 text-[#6b96b8]'
-                          : 'text-[#a89e8e]'
+                          ? 'bg-[var(--info-soft)] text-[var(--info)]'
+                          : 'text-[var(--text-muted)]'
                       }`}
                     >
                       {preset}/день
@@ -2438,17 +2438,17 @@ export function SmartTrainingView({
 
               {trainingScope.kind !== 'all' && (
                 <div>
-                  <div className="mb-1.5 font-semibold text-[#a89e8e]">
+                  <div className="mb-1.5 font-semibold text-[var(--text-muted)]">
                     Режим фокуса
                   </div>
-                  <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-[#ece0cc]/10 bg-[#161411] p-1">
+                  <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-1">
                     <button
                       type="button"
                       onClick={() => handleToggleInterleave(true)}
                       className={`rounded-md py-2 font-semibold transition ${
                         interleave8020
-                          ? 'bg-[#6b96b8]/20 text-[#6b96b8]'
-                          : 'text-[#a89e8e]'
+                          ? 'bg-[var(--info-soft)] text-[var(--info)]'
+                          : 'text-[var(--text-muted)]'
                       }`}
                     >
                       Микс 80/20
@@ -2458,8 +2458,8 @@ export function SmartTrainingView({
                       onClick={() => handleToggleInterleave(false)}
                       className={`rounded-md py-2 font-semibold transition ${
                         !interleave8020
-                          ? 'bg-[#d4a253]/20 text-[#d4a253]'
-                          : 'text-[#a89e8e]'
+                          ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                          : 'text-[var(--text-muted)]'
                       }`}
                     >
                       100% только ветка
@@ -2469,10 +2469,10 @@ export function SmartTrainingView({
               )}
 
               <div>
-                <div className="mb-1.5 font-semibold text-[#a89e8e]">
+                <div className="mb-1.5 font-semibold text-[var(--text-muted)]">
                   Область изучения
                 </div>
-                <div className="space-y-1 rounded-xl border border-[#ece0cc]/10 bg-[#161411] p-2">
+                <div className="space-y-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-2">
                   <button
                     type="button"
                     onClick={() => {
@@ -2481,12 +2481,12 @@ export function SmartTrainingView({
                     }}
                     className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left font-semibold ${
                       trainingScope.kind === 'all'
-                        ? 'bg-[#d4a253]/18 text-[#d4a253]'
-                        : 'text-[#f2ece1]'
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                        : 'text-[var(--text-primary)]'
                     }`}
                   >
                     <span>Весь репертуар (по ступеням)</span>
-                    <span className="font-mono text-[10px] text-[#a89e8e]">
+                    <span className="font-mono text-[10px] text-[var(--text-muted)]">
                       14 веток
                     </span>
                   </button>
@@ -2501,14 +2501,14 @@ export function SmartTrainingView({
                       className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left ${
                         trainingScope.kind === 'group' &&
                         trainingScope.group === opt.group
-                          ? 'bg-[#d4a253]/18 font-semibold text-[#d4a253]'
-                          : 'text-[#f2ece1]'
+                          ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)]'
+                          : 'text-[var(--text-primary)]'
                       }`}
                     >
                       <span>{opt.label}</span>
                     </button>
                   ))}
-                  <div className="border-t border-[#ece0cc]/8 pt-1.5 text-[10px] font-semibold tracking-wider text-[#a89e8e] uppercase">
+                  <div className="border-t border-[var(--border-subtle)] pt-1.5 text-[10px] font-semibold tracking-wider text-[var(--text-muted)] uppercase">
                     Отдельная ветка
                   </div>
                   {QG_BRANCHES.map((branch) => (
@@ -2525,12 +2525,12 @@ export function SmartTrainingView({
                       className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left ${
                         trainingScope.kind === 'branch' &&
                         trainingScope.branchId === branch.id
-                          ? 'bg-[#d4a253]/18 font-semibold text-[#d4a253]'
-                          : 'text-[#f2ece1]'
+                          ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)]'
+                          : 'text-[var(--text-primary)]'
                       }`}
                     >
                       <span className="truncate">{branch.shortName}</span>
-                      <span className="shrink-0 font-mono text-[10px] text-[#a89e8e]">
+                      <span className="shrink-0 font-mono text-[10px] text-[var(--text-muted)]">
                         Ст.{branch.tier}
                       </span>
                     </button>

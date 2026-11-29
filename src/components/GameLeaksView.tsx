@@ -247,11 +247,11 @@ export function GameLeaksView({
   return (
     <div className="flex flex-col gap-5">
       {/* Поиск игрока */}
-      <section className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-4 sm:p-5">
-        <h2 className="font-serif-title text-base font-semibold text-[#f2ece1]">
+      <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5">
+        <h2 className="font-serif-title text-base font-semibold text-[var(--text-primary)]">
           Детектор пробоин по реальным партиям
         </h2>
-        <p className="mt-1 text-xs text-[#a89e8e]">
+        <p className="mt-1 text-xs text-[var(--text-muted)]">
           Загрузите до 60 последних партий белыми с Lichess или Chess.com —
           анализатор учитывает перестановки ходов и книжные альтернативы.
         </p>
@@ -260,14 +260,14 @@ export function GameLeaksView({
           onSubmit={handleFetch}
           className="mt-4 flex flex-wrap items-center gap-2.5"
         >
-          <div className="inline-flex rounded-lg border border-[#ece0cc]/12 bg-[#161411] p-0.5">
+          <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-0.5">
             <button
               type="button"
               onClick={() => handleSelectPlatform('lichess')}
               className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
                 platform === 'lichess'
-                  ? 'bg-[#d4a253]/18 text-[#d4a253]'
-                  : 'text-[#a89e8e] hover:text-[#f2ece1]'
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
               }`}
             >
               Lichess
@@ -277,8 +277,8 @@ export function GameLeaksView({
               onClick={() => handleSelectPlatform('chesscom')}
               className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
                 platform === 'chesscom'
-                  ? 'bg-[#528c62]/20 text-[#67a978]'
-                  : 'text-[#a89e8e] hover:text-[#f2ece1]'
+                  ? 'bg-[var(--success-soft)] text-[var(--success)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
               }`}
             >
               Chess.com
@@ -290,13 +290,13 @@ export function GameLeaksView({
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             placeholder="Никнейм игрока"
-            className="min-w-[180px] flex-1 rounded-lg border border-[#ece0cc]/12 bg-[#161411] px-3 py-2 text-sm text-[#f2ece1] placeholder-[#a89e8e]/60 focus:border-[#d4a253]/60 focus:outline-none"
+            className="min-w-[180px] flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--accent-border)] focus:outline-none"
           />
 
           <button
             type="submit"
             disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#d4a253] px-4 py-2 text-xs font-semibold text-[#131210] transition hover:bg-[#e0b268] disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-contrast)] transition hover:bg-[var(--accent-hover)] disabled:opacity-60"
           >
             {loading ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -308,7 +308,7 @@ export function GameLeaksView({
         </form>
 
         {error && (
-          <div className="mt-3 rounded-lg border border-[#c95353]/40 bg-[#c95353]/12 px-3 py-2 text-xs text-[#f2ece1]">
+          <div className="mt-3 rounded-lg border border-[var(--danger-border)] bg-[var(--danger-bg)]/12 px-3 py-2 text-xs text-[var(--danger-contrast)]">
             {error}
           </div>
         )}
@@ -318,36 +318,36 @@ export function GameLeaksView({
         <>
           {/* Сводка */}
           <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-4">
-              <div className="text-xs text-[#a89e8e]">
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+              <div className="text-xs text-[var(--text-muted)]">
                 Партий в ФГ (из {totalScanned})
               </div>
-              <div className="mt-1 font-mono text-2xl font-bold text-[#f2ece1]">
+              <div className="mt-1 font-mono text-2xl font-bold text-[var(--text-primary)]">
                 {baseReport.totalGames}
               </div>
             </div>
-            <div className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-4">
-              <div className="text-xs text-[#a89e8e]">Винрейт белыми</div>
-              <div className="mt-1 font-mono text-2xl font-bold text-[#67a978]">
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+              <div className="text-xs text-[var(--text-muted)]">Винрейт белыми</div>
+              <div className="mt-1 font-mono text-2xl font-bold text-[var(--success)]">
                 {baseReport.winRatePct}%
               </div>
             </div>
-            <div className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-4">
-              <div className="text-xs text-[#a89e8e]">Точность по теории</div>
-              <div className="mt-1 font-mono text-2xl font-bold text-[#6b96b8]">
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+              <div className="text-xs text-[var(--text-muted)]">Точность по теории</div>
+              <div className="mt-1 font-mono text-2xl font-bold text-[var(--info)]">
                 {baseReport.theoryAccuracyPct}%
               </div>
             </div>
-            <div className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-4">
-              <div className="text-xs text-[#a89e8e]">Пробоины (ошибки)</div>
-              <div className="mt-1 font-mono text-2xl font-bold text-[#c95353]">
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+              <div className="text-xs text-[var(--text-muted)]">Пробоины (ошибки)</div>
+              <div className="mt-1 font-mono text-2xl font-bold text-[var(--danger)]">
                 {activeLeaks.length}
               </div>
             </div>
           </section>
 
           {baseReport.totalGames === 0 ? (
-            <section className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-6 text-sm text-[#a89e8e]">
+            <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 text-sm text-[var(--text-muted)]">
               Среди последних {totalScanned} партий не найдено партий за белых с
               дебютом 1. d4 d5 2. c4.
             </section>
@@ -355,11 +355,11 @@ export function GameLeaksView({
             <div className="flex flex-col gap-5">
               <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
                 {/* Список пробоин */}
-                <section className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-4 sm:p-5">
+                <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <AlertTriangle className="h-4 w-4 text-[#c95353]" />
-                      <h3 className="font-serif-title text-sm font-semibold text-[#f2ece1]">
+                      <AlertTriangle className="h-4 w-4 text-[var(--danger)]" />
+                      <h3 className="font-serif-title text-sm font-semibold text-[var(--text-primary)]">
                         Пробоины ({activeLeaks.length})
                       </h3>
                     </div>
@@ -370,7 +370,7 @@ export function GameLeaksView({
                           type="button"
                           disabled={verifying}
                           onClick={() => void handleVerifyLeaksWithEngine()}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#6b96b8]/35 bg-[#6b96b8]/14 px-3 py-1.5 text-xs font-semibold text-[#6b96b8] transition hover:bg-[#6b96b8]/22 disabled:opacity-60"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--info-border)] bg-[var(--info-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--info)] transition hover:bg-[var(--info-soft)] disabled:opacity-60"
                         >
                           {verifying ? (
                             <>
@@ -391,7 +391,7 @@ export function GameLeaksView({
                           type="button"
                           disabled={sentAll}
                           onClick={handleSendAllLeaksToFsrs}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#c95353] px-3 py-1.5 text-xs font-semibold text-[#f2ece1] transition hover:opacity-90 disabled:bg-[#528c62]"
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--danger-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--danger-contrast)] transition hover:opacity-90 disabled:bg-[var(--success-bg)] disabled:text-[var(--success-contrast)]"
                         >
                           {sentAll ? (
                             <>
@@ -410,7 +410,7 @@ export function GameLeaksView({
                   </div>
 
                   {activeLeaks.length === 0 ? (
-                    <p className="text-sm text-[#67a978]">
+                    <p className="text-sm text-[var(--success)]">
                       Чистая игра! Настоящих пробоин в изученных позициях не
                       обнаружено.
                     </p>
@@ -419,45 +419,45 @@ export function GameLeaksView({
                       {activeLeaks.map((leak, idx) => (
                         <div
                           key={`${leak.gameId}-${idx}`}
-                          className="rounded-lg border border-[#ece0cc]/8 bg-[#161411] p-3"
+                          className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-3"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                             <div className="flex items-center gap-2">
-                              <span className="font-semibold text-[#f2ece1]">
+                              <span className="font-semibold text-[var(--text-primary)]">
                                 {leak.branchName} · Ход {leak.moveNumber}
                               </span>
                               {leak.verificationStatus === 'engine_blunder' &&
                                 leak.evalDropCp !== undefined && (
-                                  <span className="rounded bg-[#c95353]/18 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#c95353]">
+                                  <span className="rounded bg-[var(--danger-soft)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--danger)]">
                                     Пробоина · -
                                     {(leak.evalDropCp / 100).toFixed(1)}
                                   </span>
                                 )}
                               {leak.verificationStatus === 'curated_mistake' && (
-                                <span className="rounded bg-[#c95353]/18 px-1.5 py-0.5 text-[10px] font-semibold text-[#c95353]">
+                                <span className="rounded bg-[var(--danger-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--danger)]">
                                   Типичный зевок
                                 </span>
                               )}
                             </div>
-                            <span className="text-[11px] text-[#a89e8e]">
+                            <span className="text-[11px] text-[var(--text-muted)]">
                               vs {leak.opponent}
                               {leak.opponentRating
                                 ? ` (${leak.opponentRating})`
                                 : ''}
                             </span>
                           </div>
-                          <p className="mt-1 text-xs text-[#a89e8e]">
+                          <p className="mt-1 text-xs text-[var(--text-muted)]">
                             Вы сыграли{' '}
-                            <span className="font-mono font-semibold text-[#c95353]">
+                            <span className="font-mono font-semibold text-[var(--danger)]">
                               {leak.moveNumber}. {leak.playedSan}
                             </span>{' '}
                             вместо{' '}
-                            <span className="font-mono font-semibold text-[#67a978]">
+                            <span className="font-mono font-semibold text-[var(--success)]">
                               {leak.moveNumber}. {leak.expectedSan}
                             </span>
                           </p>
                           {leak.refutationNote && (
-                            <p className="mt-1 text-[11px] text-[#f2ece1]/80">
+                            <p className="mt-1 text-[11px] text-[var(--text-primary)]">
                               {leak.refutationNote}
                             </p>
                           )}
@@ -467,16 +467,16 @@ export function GameLeaksView({
                               onClick={() =>
                                 onJumpToBranchPly(leak.branchId, leak.plyCount)
                               }
-                              className="inline-flex items-center gap-1 rounded-md border border-[#ece0cc]/12 bg-[#25221d] px-2.5 py-1 text-[11px] font-medium text-[#f2ece1] transition hover:border-[#d4a253]/40"
+                              className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)] transition hover:border-[var(--accent-border)]"
                             >
-                              <Eye className="h-3 w-3 text-[#d4a253]" />
+                              <Eye className="h-3 w-3 text-[var(--accent)]" />
                               Посмотреть на доске
                             </button>
                             <a
                               href={leak.gameUrl}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-[#6b96b8] transition hover:underline"
+                              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-[var(--info)] transition hover:underline"
                             >
                               Открыть партию
                               <ExternalLink className="h-3 w-3" />
@@ -489,8 +489,8 @@ export function GameLeaksView({
                 </section>
 
                 {/* Статистика по веткам */}
-                <section className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-4 sm:p-5">
-                  <h3 className="font-serif-title mb-3 text-sm font-semibold text-[#f2ece1]">
+                <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5">
+                  <h3 className="font-serif-title mb-3 text-sm font-semibold text-[var(--text-primary)]">
                     Результаты по веткам (W / D / L)
                   </h3>
                   <div className="space-y-3">
@@ -502,27 +502,27 @@ export function GameLeaksView({
                       return (
                         <div
                           key={st.branchId}
-                          className="rounded-lg border border-[#ece0cc]/8 bg-[#161411] p-3"
+                          className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-3"
                         >
                           <div className="flex items-center justify-between text-xs">
-                            <span className="font-semibold text-[#f2ece1]">
+                            <span className="font-semibold text-[var(--text-primary)]">
                               {st.branchName}
                             </span>
-                            <span className="font-mono text-[11px] text-[#a89e8e]">
+                            <span className="font-mono text-[11px] text-[var(--text-muted)]">
                               {st.games} игр · {st.wins}W/{st.draws}D/{st.losses}L
                             </span>
                           </div>
-                          <div className="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-[#25221d]">
+                          <div className="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-[var(--bg-surface-2)]">
                             <div
-                              className="bg-[#528c62]"
+                              className="bg-[var(--success-bg)]"
                               style={{ width: `${wPct}%` }}
                             />
                             <div
-                              className="bg-[#a89e8e]/60"
+                              className="bg-[var(--text-muted)]/60"
                               style={{ width: `${dPct}%` }}
                             />
                             <div
-                              className="bg-[#c95353]"
+                              className="bg-[var(--danger-bg)]"
                               style={{ width: `${lPct}%` }}
                             />
                           </div>
@@ -535,23 +535,23 @@ export function GameLeaksView({
 
               {/* Книжные альтернативы и перестановки */}
               {totalBookAndTransp > 0 && (
-                <section className="rounded-xl border border-[#6b96b8]/25 bg-[#1c1a17] p-4">
+                <section className="rounded-xl border border-[var(--info-border)] bg-[var(--bg-surface)] p-4">
                   <button
                     type="button"
                     onClick={() => setShowAlternatives((v) => !v)}
                     className="flex w-full items-center justify-between text-left"
                   >
                     <div className="flex items-center gap-2">
-                      <BookOpen className="h-4 w-4 text-[#6b96b8]" />
-                      <h3 className="font-serif-title text-sm font-semibold text-[#f2ece1]">
+                      <BookOpen className="h-4 w-4 text-[var(--info)]" />
+                      <h3 className="font-serif-title text-sm font-semibold text-[var(--text-primary)]">
                         Книжные альтернативы и перестановки (
                         {totalBookAndTransp})
                       </h3>
                     </div>
                     {showAlternatives ? (
-                      <ChevronUp className="h-4 w-4 text-[#a89e8e]" />
+                      <ChevronUp className="h-4 w-4 text-[var(--text-muted)]" />
                     ) : (
-                      <ChevronDown className="h-4 w-4 text-[#a89e8e]" />
+                      <ChevronDown className="h-4 w-4 text-[var(--text-muted)]" />
                     )}
                   </button>
 
@@ -560,15 +560,15 @@ export function GameLeaksView({
                       {baseReport.transpositions.map((tr, idx) => (
                         <div
                           key={`tr-${tr.gameId}-${idx}`}
-                          className="rounded-lg border border-[#6b96b8]/20 bg-[#161411] p-3 text-xs"
+                          className="rounded-lg border border-[var(--info-border)] bg-[var(--bg-deep)] p-3 text-xs"
                         >
-                          <div className="font-semibold text-[#6b96b8]">
+                          <div className="font-semibold text-[var(--info)]">
                             Перестановка ходов · Ход {tr.moveNumber} (
                             <span className="font-mono">{tr.playedSan}</span>{' '}
                             вместо{' '}
                             <span className="font-mono">{tr.expectedSan}</span>)
                           </div>
-                          <p className="mt-1 text-[#a89e8e]">
+                          <p className="mt-1 text-[var(--text-muted)]">
                             Позиция вернулась в ветку «{tr.branchName}» на{' '}
                             {tr.rejoinedAtMove}-м ходу — ошибки нет.
                           </p>
@@ -578,27 +578,27 @@ export function GameLeaksView({
                       {baseReport.bookAlternatives.map((alt, idx) => (
                         <div
                           key={`ba-${alt.gameId}-${idx}`}
-                          className="rounded-lg border border-[#6b96b8]/20 bg-[#161411] p-3 text-xs"
+                          className="rounded-lg border border-[var(--info-border)] bg-[var(--bg-deep)] p-3 text-xs"
                         >
-                          <div className="font-semibold text-[#6b96b8]">
+                          <div className="font-semibold text-[var(--info)]">
                             Книжная альтернатива · Ход {alt.moveNumber}.{' '}
                             <span className="font-mono">{alt.playedSan}</span>
                           </div>
-                          <p className="mt-1 text-[#a89e8e]">{alt.note}</p>
+                          <p className="mt-1 text-[var(--text-muted)]">{alt.note}</p>
                         </div>
                       ))}
 
                       {engineAlternatives.map((ea, idx) => (
                         <div
                           key={`ea-${ea.gameId}-${idx}`}
-                          className="rounded-lg border border-[#6b96b8]/20 bg-[#161411] p-3 text-xs"
+                          className="rounded-lg border border-[var(--info-border)] bg-[var(--bg-deep)] p-3 text-xs"
                         >
-                          <div className="font-semibold text-[#6b96b8]">
+                          <div className="font-semibold text-[var(--info)]">
                             Играбельная альтернатива (≤ 0.4 пешки) · Ход{' '}
                             {ea.moveNumber}.{' '}
                             <span className="font-mono">{ea.playedSan}</span>
                           </div>
-                          <p className="mt-1 text-[#a89e8e]">
+                          <p className="mt-1 text-[var(--text-muted)]">
                             Движок подтвердил равенство/перевес (потеря{' '}
                             {(ea.evalDropCp / 100).toFixed(2)} пешки по
                             сравнению с{' '}

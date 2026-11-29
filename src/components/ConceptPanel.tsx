@@ -89,9 +89,9 @@ const DEFENSE_GROUPS: Array<{ key: 'All' | DefenseGroup; label: string }> = [
 ];
 
 function tierBadgeClass(tier: RepertoireTier): string {
-  if (tier === 1) return 'bg-[#528c62]/18 text-[#67a978]';
-  if (tier === 2) return 'bg-[#6b96b8]/18 text-[#6b96b8]';
-  return 'bg-[#d4a253]/16 text-[#d4a253]';
+  if (tier === 1) return 'bg-[var(--success-soft)] text-[var(--success)]';
+  if (tier === 2) return 'bg-[var(--info-soft)] text-[var(--info)]';
+  return 'bg-[var(--accent-soft)] text-[var(--accent)]';
 }
 
 function groupMovesIntoPairs(moves: string[]): MovePair[] {
@@ -176,15 +176,15 @@ export function ConceptPanel({
   return (
     <div className="flex flex-col gap-2.5 lg:gap-4">
       {/* Выбор ветки и режима — только на десктопе (на мобиле в нижней шторке) */}
-      <section className="hidden rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-4 lg:block">
+      <section className="hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 lg:block">
         <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold tracking-wider text-[#a89e8e] uppercase">
+            <span className="text-xs font-semibold tracking-wider text-[var(--text-muted)] uppercase">
               Ветки репертуара
             </span>
             <span
               title={`Источник частот: ${statsSource === 'lichess-explorer' ? 'Lichess Explorer' : 'базовый пул 1600–2000'}`}
-              className="rounded bg-[#25221d] px-1.5 py-0.5 text-[10px] font-medium text-[#a89e8e]"
+              className="rounded bg-[var(--bg-surface-2)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-muted)]"
             >
               Пул 1600–2000
             </span>
@@ -193,15 +193,15 @@ export function ConceptPanel({
           <div
             role="group"
             aria-label="Режим изучения"
-            className="inline-flex rounded-lg border border-[#ece0cc]/10 bg-[#161411] p-0.5"
+            className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-0.5"
           >
             <button
               type="button"
               onClick={() => onToggleMode('learn')}
               className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
                 mode === 'learn'
-                  ? 'bg-[#d4a253]/18 text-[#d4a253] ring-1 ring-[#d4a253]/35'
-                  : 'text-[#a89e8e] hover:text-[#f2ece1]'
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
               }`}
             >
               <BookOpen className="h-3.5 w-3.5" />
@@ -212,8 +212,8 @@ export function ConceptPanel({
               onClick={() => onToggleMode('test')}
               className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
                 mode === 'test'
-                  ? 'bg-[#528c62]/20 text-[#67a978] ring-1 ring-[#528c62]/40'
-                  : 'text-[#a89e8e] hover:text-[#f2ece1]'
+                  ? 'bg-[var(--success-soft)] text-[var(--success)] ring-1 ring-[var(--success-border)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
               }`}
             >
               <Target className="h-3.5 w-3.5" />
@@ -234,8 +234,8 @@ export function ConceptPanel({
                   onClick={() => setGroupFilter(group.key)}
                   className={`rounded-md px-2 py-1 font-mono text-[11px] font-medium transition ${
                     isSelected
-                      ? 'bg-[#25221d] text-[#f2ece1] ring-1 ring-[#ece0cc]/20'
-                      : 'bg-[#161411] text-[#a89e8e] hover:bg-[#25221d] hover:text-[#f2ece1]'
+                      ? 'bg-[var(--bg-surface-2)] text-[var(--text-primary)] ring-1 ring-[var(--border-strong)]'
+                      : 'bg-[var(--bg-deep)] text-[var(--text-muted)] hover:bg-[var(--bg-surface-2)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   {group.label}
@@ -248,7 +248,7 @@ export function ConceptPanel({
             <button
               type="button"
               onClick={() => onTrainBranch(activeBranch.id)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#d4a253]/16 px-2.5 py-1 text-xs font-semibold text-[#d4a253] ring-1 ring-[#d4a253]/35 transition hover:bg-[#d4a253]/25"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--accent)] ring-1 ring-[var(--accent-border)] transition hover:bg-[var(--accent-soft)]"
             >
               <Play className="h-3 w-3" />
               Тренировать эту ветку
@@ -274,8 +274,8 @@ export function ConceptPanel({
                 onClick={() => onSelectBranch(branch.id)}
                 className={`flex flex-col items-start rounded-lg border px-3 py-2 text-left transition ${
                   isActive
-                    ? 'border-[#d4a253]/55 bg-[#d4a253]/10 text-[#f2ece1]'
-                    : 'border-[#ece0cc]/10 bg-[#161411] text-[#a89e8e] hover:border-[#ece0cc]/20 hover:bg-[#25221d] hover:text-[#f2ece1]'
+                    ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-deep)] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-2)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 <div className="flex w-full items-center justify-between gap-2">
@@ -287,18 +287,18 @@ export function ConceptPanel({
                     >
                       Ступень {branch.tier}
                     </span>
-                    <span className="rounded bg-[#25221d] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#f2ece1]">
+                    <span className="rounded bg-[var(--bg-surface-2)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--text-primary)]">
                       {branch.eco}
                     </span>
-                    <span className="rounded bg-[#25221d] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#d4a253]">
+                    <span className="rounded bg-[var(--bg-surface-2)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--accent)]">
                       ~{branch.poolShare}%
                     </span>
                   </div>
-                  <span className="font-mono text-[11px] font-medium text-[#67a978]">
+                  <span className="font-mono text-[11px] font-medium text-[var(--success)]">
                     {masteryPct}%
                   </span>
                 </div>
-                <span className="mt-1 text-xs font-semibold leading-snug text-[#f2ece1]">
+                <span className="mt-1 text-xs font-semibold leading-snug text-[var(--text-primary)]">
                   {branch.shortName}
                 </span>
               </button>
@@ -308,13 +308,13 @@ export function ConceptPanel({
       </section>
 
       {/* Карточка идеи и обратная связь */}
-      <section className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-3 lg:p-5">
+      <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 lg:p-5">
         <div className="mb-2 hidden flex-wrap items-center justify-between gap-2 lg:flex">
           <div className="flex items-center gap-2">
-            <span className="rounded-md border border-[#ece0cc]/12 bg-[#25221d] px-2 py-0.5 text-xs font-medium text-[#f2ece1]">
+            <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-2 py-0.5 text-xs font-medium text-[var(--text-primary)]">
               {currentNode.branchName}
             </span>
-            <span className="font-mono text-xs text-[#a89e8e]">
+            <span className="font-mono text-xs text-[var(--text-muted)]">
               Ход {currentNode.moveNumber}
             </span>
           </div>
@@ -323,33 +323,33 @@ export function ConceptPanel({
             <button
               type="button"
               onClick={() => onInspectPly(null)}
-              className="inline-flex items-center gap-1 rounded-full bg-[#6b96b8]/16 px-2.5 py-0.5 text-xs font-semibold text-[#6b96b8] ring-1 ring-[#6b96b8]/30 transition hover:bg-[#6b96b8]/25"
+              className="inline-flex items-center gap-1 rounded-full bg-[var(--info-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--info)] ring-1 ring-[var(--info-border)] transition hover:bg-[var(--info-soft)]"
             >
               Вернуться к активному ходу
               <ArrowRight className="h-3 w-3" />
             </button>
           ) : feedback.kind === 'checking' ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-[#6b96b8]/16 px-2.5 py-0.5 text-xs font-semibold text-[#6b96b8] ring-1 ring-[#6b96b8]/30">
+            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--info-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--info)] ring-1 ring-[var(--info-border)]">
               <Loader2 className="h-3 w-3 animate-spin" />
               Анализ хода...
             </span>
           ) : feedback.kind === 'refutation' ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-[#c95353]/16 px-2.5 py-0.5 text-xs font-semibold text-[#c95353] ring-1 ring-[#c95353]/35">
+            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--danger-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--danger)] ring-1 ring-[var(--danger-border)]">
               <AlertTriangle className="h-3.5 w-3.5" />
               Опровержение
             </span>
           ) : isLineComplete ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-[#528c62]/18 px-2.5 py-0.5 text-xs font-semibold text-[#67a978] ring-1 ring-[#528c62]/35">
+            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--success-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--success)] ring-1 ring-[var(--success-border)]">
               <Sparkles className="h-3.5 w-3.5" />
               Линия пройдена
             </span>
           ) : feedback.kind === 'correct' ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-[#528c62]/18 px-2.5 py-0.5 text-xs font-semibold text-[#67a978] ring-1 ring-[#528c62]/35">
+            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--success-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--success)] ring-1 ring-[var(--success-border)]">
               <CheckCircle2 className="h-3.5 w-3.5" />
               Верно ({feedback.san})
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1 rounded-full bg-[#d4a253]/14 px-2.5 py-0.5 text-xs font-semibold text-[#d4a253] ring-1 ring-[#d4a253]/30">
+            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--accent)] ring-1 ring-[var(--accent-border)]">
               {currentNode.turn === 'w' ? 'Ход белых' : 'Ответ чёрных'}
             </span>
           )}
@@ -357,25 +357,25 @@ export function ConceptPanel({
 
         {/* Оценка движком */}
         {!isInspecting && feedback.kind === 'checking' && (
-          <div className="mb-2.5 inline-flex items-center gap-2 rounded-lg border border-[#6b96b8]/35 bg-[#6b96b8]/12 px-3 py-1.5 text-xs font-medium text-[#f2ece1] lg:mb-4">
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#6b96b8]" />
+          <div className="mb-2.5 inline-flex items-center gap-2 rounded-lg border border-[var(--info-border)] bg-[var(--info-soft)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] lg:mb-4">
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--info)]" />
             Движок проверяет ход ({feedback.playedSan})...
           </div>
         )}
 
         {/* Направленная эскалация на хорошей альтернативе */}
         {!isInspecting && feedback.kind === 'good_alt' && (
-          <div className="mb-2.5 rounded-lg border border-[#6b96b8]/35 bg-[#6b96b8]/12 px-3 py-2 text-xs text-[#f2ece1] lg:mb-4 lg:px-4 lg:py-3">
-            <div className="font-semibold text-[#6b96b8]">
+          <div className="mb-2.5 rounded-lg border border-[var(--info-border)] bg-[var(--info-soft)] px-3 py-2 text-xs text-[var(--text-primary)] lg:mb-4 lg:px-4 lg:py-3">
+            <div className="font-semibold text-[var(--info)]">
               {feedback.attemptCount === 1
                 ? `Хороший ход (${feedback.playedSan}), без штрафа!`
                 : `Снова неплохой ход (${feedback.playedSan}), без штрафа`}
             </div>
-            <p className="mt-1 leading-snug text-[#f2ece1]/90">
+            <p className="mt-1 leading-snug text-[var(--text-primary)]">
               {feedback.attemptCount === 1 ? (
                 <>
                   Но в репертуаре другая идея:{' '}
-                  <strong className="text-[#d4a253]">
+                  <strong className="text-[var(--accent)]">
                     «{currentNode.conceptTitle}»
                   </strong>
                   . Найдите ход под неё.
@@ -383,7 +383,7 @@ export function ConceptPanel({
               ) : (
                 <>
                   Подсказка: посмотрите на{' '}
-                  <strong className="text-[#d4a253]">
+                  <strong className="text-[var(--accent)]">
                     подсвеченную фигуру
                   </strong>{' '}
                   для идеи «{currentNode.conceptTitle}».
@@ -391,7 +391,7 @@ export function ConceptPanel({
               )}
             </p>
             {feedback.note && (
-              <p className="mt-1 hidden text-[11px] leading-relaxed text-[#a89e8e] lg:block">
+              <p className="mt-1 hidden text-[11px] leading-relaxed text-[var(--text-muted)] lg:block">
                 {feedback.note}
               </p>
             )}
@@ -400,25 +400,25 @@ export function ConceptPanel({
 
         {/* Опровержение */}
         {!isInspecting && feedback.kind === 'refutation' && (
-          <div className="mb-2.5 rounded-lg border border-[#c95353]/40 bg-[#c95353]/12 p-3 lg:mb-4 lg:p-4">
+          <div className="mb-2.5 rounded-lg border border-[var(--danger-border)] bg-[var(--danger-soft)] p-3 lg:mb-4 lg:p-4">
             <div className="flex items-start gap-2.5">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#c95353] lg:h-5 lg:w-5" />
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--danger)] lg:h-5 lg:w-5" />
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold text-[#f2ece1] lg:text-sm">
+                <p className="text-xs font-semibold text-[var(--text-primary)] lg:text-sm">
                   Ошибка:{' '}
-                  <span className="font-mono text-[#c95353]">
+                  <span className="font-mono text-[var(--danger)]">
                     {feedback.playedSan}
                   </span>{' '}
-                  <span className="text-[#a89e8e]">→</span> Ответ:{' '}
+                  <span className="text-[var(--text-muted)]">→</span> Ответ:{' '}
                   <span className="font-mono">{feedback.refutationSan}</span>
                 </p>
-                <p className="mt-1 text-xs leading-snug text-[#f2ece1]/90 lg:text-sm">
+                <p className="mt-1 text-xs leading-snug text-[var(--text-primary)] lg:text-sm">
                   {feedback.reason}
                 </p>
                 <button
                   type="button"
                   onClick={onTryAgain}
-                  className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-[#c95353] px-3 py-1.5 text-xs font-semibold text-[#f2ece1] transition hover:opacity-90"
+                  className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-[var(--danger-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--danger-contrast)] transition hover:opacity-90"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   Попробовать снова
@@ -431,16 +431,16 @@ export function ConceptPanel({
         {/* Заголовок, объяснение идеи и личная заметка */}
         {showConceptDetails ? (
           <div>
-            <h2 className="font-serif-title text-sm font-semibold tracking-tight text-[#f2ece1] lg:text-base">
+            <h2 className="font-serif-title text-sm font-semibold tracking-tight text-[var(--text-primary)] lg:text-base">
               {currentNode.conceptTitle ?? activeBranch.name}
             </h2>
-            <p className="mt-1 text-xs leading-snug text-[#a89e8e] lg:mt-1.5 lg:text-sm lg:leading-relaxed">
+            <p className="mt-1 text-xs leading-snug text-[var(--text-muted)] lg:mt-1.5 lg:text-sm lg:leading-relaxed">
               {currentNode.explanation ?? activeBranch.description}
             </p>
 
             {currentNode.whyNotAlternative && (
-              <div className="mt-2.5 hidden rounded-lg border border-[#ece0cc]/10 bg-[#161411] px-3 py-2 text-xs leading-relaxed text-[#a89e8e] lg:block">
-                <span className="font-semibold text-[#d4a253]">
+              <div className="mt-2.5 hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-3 py-2 text-xs leading-relaxed text-[var(--text-muted)] lg:block">
+                <span className="font-semibold text-[var(--accent)]">
                   Почему именно этот ход?{' '}
                 </span>
                 {currentNode.whyNotAlternative}
@@ -459,8 +459,8 @@ export function ConceptPanel({
             )}
 
             {currentNode.expectedMove && !isLineComplete && (
-              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[#a89e8e] lg:mt-3">
-                <span className="rounded border border-[#528c62]/35 bg-[#528c62]/14 px-2 py-0.5 font-mono font-semibold text-[#67a978]">
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)] lg:mt-3">
+                <span className="rounded border border-[var(--success-border)] bg-[var(--success-soft)] px-2 py-0.5 font-mono font-semibold text-[var(--success)]">
                   Цель: {currentNode.moveNumber}. {currentNode.expectedMove.san}
                 </span>
                 {currentNode.arrows && currentNode.arrows.length > 0 && (
@@ -470,14 +470,14 @@ export function ConceptPanel({
             )}
           </div>
         ) : (
-          <div className="rounded-lg border border-[#ece0cc]/8 bg-[#161411] p-3 lg:p-4">
+          <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-3 lg:p-4">
             <div className="flex items-start gap-2.5">
-              <Eye className="mt-0.5 h-4 w-4 shrink-0 text-[#67a978]" />
+              <Eye className="mt-0.5 h-4 w-4 shrink-0 text-[var(--success)]" />
               <div>
-                <h2 className="font-serif-title text-sm font-semibold text-[#f2ece1]">
+                <h2 className="font-serif-title text-sm font-semibold text-[var(--text-primary)]">
                   Проверка памяти — подсказки скрыты
                 </h2>
-                <p className="mt-1 text-xs leading-snug text-[#a89e8e] lg:text-sm">
+                <p className="mt-1 text-xs leading-snug text-[var(--text-muted)] lg:text-sm">
                   {hintLevel === 0 &&
                     'Найдите сильнейший ход за белых. Идея и стрелки откроются сразу после ответа.'}
                   {hintLevel === 1 &&
@@ -493,30 +493,30 @@ export function ConceptPanel({
 
       {/* План на миттельшпиль после 10-го хода */}
       {isLineComplete && !isInspecting && middlegamePlan && (
-        <section className="rounded-xl border border-[#528c62]/30 bg-[#1c1a17] p-3.5 lg:p-5">
+        <section className="rounded-xl border border-[var(--success-border)] bg-[var(--bg-surface)] p-3.5 lg:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Compass className="h-4 w-4 text-[#67a978]" />
-              <h3 className="font-serif-title text-sm font-bold text-[#f2ece1]">
+              <Compass className="h-4 w-4 text-[var(--success)]" />
+              <h3 className="font-serif-title text-sm font-bold text-[var(--text-primary)]">
                 План: {middlegamePlan.structureName}
               </h3>
             </div>
-            <span className="rounded bg-[#528c62]/15 px-2 py-0.5 text-[11px] font-semibold text-[#67a978]">
+            <span className="rounded bg-[var(--success-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--success)]">
               Прорыв: {middlegamePlan.keyBreak}
             </span>
           </div>
 
-          <ul className="mt-2.5 space-y-1.5 text-xs leading-relaxed text-[#a89e8e]">
+          <ul className="mt-2.5 space-y-1.5 text-xs leading-relaxed text-[var(--text-muted)]">
             {middlegamePlan.whitePlan.map((point, idx) => (
               <li key={idx} className="flex items-start gap-2">
-                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#67a978]" />
+                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--success)]" />
                 <span>{point}</span>
               </li>
             ))}
           </ul>
 
-          <p className="mt-2.5 rounded-lg border border-[#ece0cc]/10 bg-[#161411] px-3 py-2 text-xs text-[#a89e8e]">
-            <strong className="text-[#f2ece1]">Контригра чёрных:</strong>{' '}
+          <p className="mt-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-3 py-2 text-xs text-[var(--text-muted)]">
+            <strong className="text-[var(--text-primary)]">Контригра чёрных:</strong>{' '}
             {middlegamePlan.blackCounterplay}
           </p>
 
@@ -525,14 +525,14 @@ export function ConceptPanel({
               <button
                 type="button"
                 onClick={() => setQuizOpenBranchId(activeBranch.id)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#528c62]/18 px-3.5 py-2 text-xs font-semibold text-[#67a978] ring-1 ring-[#528c62]/35 transition hover:bg-[#528c62]/28"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--success-soft)] px-3.5 py-2 text-xs font-semibold text-[var(--success)] ring-1 ring-[var(--success-border)] transition hover:bg-[var(--success-soft)]"
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 Проверить понимание плана
               </button>
             ) : (
-              <div className="rounded-lg border border-[#ece0cc]/10 bg-[#161411] p-3">
-                <p className="text-xs font-semibold text-[#f2ece1]">
+              <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-3">
+                <p className="text-xs font-semibold text-[var(--text-primary)]">
                   {middlegamePlan.planQuiz.question}
                 </p>
                 <div className="mt-2.5 space-y-1.5">
@@ -553,12 +553,12 @@ export function ConceptPanel({
                           }
                           className={`w-full rounded-lg border px-3 py-2 text-left text-xs transition ${
                             !answered
-                              ? 'border-[#ece0cc]/10 bg-[#1c1a17] text-[#f2ece1] hover:border-[#d4a253]/50'
+                              ? 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-border)]'
                               : isCorrect
-                                ? 'border-[#528c62]/55 bg-[#528c62]/18 text-[#f2ece1]'
+                                ? 'border-[var(--success-border)] bg-[var(--success-bg)]/18 text-[var(--success-contrast)]'
                                 : isPicked
-                                  ? 'border-[#c95353]/55 bg-[#c95353]/18 text-[#f2ece1]'
-                                  : 'border-[#ece0cc]/6 bg-[#1c1a17]/60 text-[#a89e8e]/60'
+                                  ? 'border-[var(--danger-border)] bg-[var(--danger-bg)]/18 text-[var(--danger-contrast)]'
+                                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 text-[var(--text-muted)]/60'
                           }`}
                         >
                           {opt.label}
@@ -566,7 +566,7 @@ export function ConceptPanel({
                         {isPicked && (
                           <p
                             className={`mt-1 px-1 text-[11px] leading-relaxed ${
-                              isCorrect ? 'text-[#67a978]' : 'text-[#c95353]'
+                              isCorrect ? 'text-[var(--success)]' : 'text-[var(--danger)]'
                             }`}
                           >
                             {opt.explanation}
@@ -583,17 +583,17 @@ export function ConceptPanel({
       )}
 
       {/* Интерактивная лента ходов (горизонтальный скролл в 1 строку на мобильных, перенос на десктопе) */}
-      <section className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-2.5 lg:p-4">
+      <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 lg:p-4">
         <div className="mb-2 hidden items-center justify-between lg:flex">
-          <span className="text-xs font-semibold tracking-wider text-[#a89e8e] uppercase">
+          <span className="text-xs font-semibold tracking-wider text-[var(--text-muted)] uppercase">
             Прогресс линии
           </span>
-          <span className="font-mono text-xs text-[#a89e8e]">
+          <span className="font-mono text-xs text-[var(--text-muted)]">
             {playedPlyCount}/{activeBranch.canonicalMoves.length} полуходов
           </span>
         </div>
 
-        <div className="flex flex-nowrap items-center gap-x-2 overflow-x-auto rounded-lg border border-[#ece0cc]/8 bg-[#161411] px-2.5 py-2 font-mono text-xs whitespace-nowrap lg:flex-wrap lg:gap-y-1.5 lg:px-3 lg:py-2.5 lg:whitespace-normal">
+        <div className="flex flex-nowrap items-center gap-x-2 overflow-x-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-2.5 py-2 font-mono text-xs whitespace-nowrap lg:flex-wrap lg:gap-y-1.5 lg:px-3 lg:py-2.5 lg:whitespace-normal">
           {movePairs.map((pair) => {
             const renderMove = (
               item: { san: string; plyIndex: number } | undefined,
@@ -619,8 +619,8 @@ export function ConceptPanel({
                     }
                     className={`rounded px-1.5 py-0.5 transition ${
                       isSelected
-                        ? 'bg-[#d4a253]/20 font-semibold text-[#d4a253] ring-1 ring-[#d4a253]/40'
-                        : 'text-[#f2ece1] hover:bg-[#25221d]'
+                        ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
+                        : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]'
                     }`}
                   >
                     {item.san}
@@ -629,7 +629,7 @@ export function ConceptPanel({
               }
 
               return (
-                <span key={item.plyIndex} className="rounded px-1.5 py-0.5 text-[#a89e8e]/50">
+                <span key={item.plyIndex} className="rounded px-1.5 py-0.5 text-[var(--text-muted)]/55">
                   {hideAnswer ? '???' : item.san}
                 </span>
               );
@@ -637,7 +637,7 @@ export function ConceptPanel({
 
             return (
               <span key={pair.moveNumber} className="inline-flex items-center gap-1">
-                <span className="text-[#a89e8e]/60">{pair.moveNumber}.</span>
+                <span className="text-[var(--text-muted)]/60">{pair.moveNumber}.</span>
                 {renderMove(pair.white, true)}
                 {renderMove(pair.black, false)}
               </span>
@@ -652,7 +652,7 @@ export function ConceptPanel({
               disabled={activeInspectPly <= 3}
               onClick={() => handleStepPly(-1)}
               aria-label="Предыдущий ход"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#ece0cc]/10 bg-[#161411] text-[#a89e8e] transition hover:text-[#f2ece1] disabled:opacity-35"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] text-[var(--text-muted)] transition hover:text-[var(--text-primary)] disabled:opacity-35"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
@@ -661,7 +661,7 @@ export function ConceptPanel({
               disabled={activeInspectPly >= playedPlyCount}
               onClick={() => handleStepPly(1)}
               aria-label="Следующий ход"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#ece0cc]/10 bg-[#161411] text-[#a89e8e] transition hover:text-[#f2ece1] disabled:opacity-35"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] text-[var(--text-muted)] transition hover:text-[var(--text-primary)] disabled:opacity-35"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
@@ -672,12 +672,12 @@ export function ConceptPanel({
               type="button"
               disabled={!canRequestHint}
               onClick={onHint}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#ece0cc]/12 bg-[#25221d] px-3 py-1.5 text-xs font-semibold text-[#f2ece1] transition hover:border-[#d4a253]/40 disabled:cursor-not-allowed disabled:opacity-45 lg:px-3.5 lg:py-2"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent-border)] disabled:cursor-not-allowed disabled:opacity-45 lg:px-3.5 lg:py-2"
             >
               {hintLevel === 0 ? (
-                <Lightbulb className="h-3.5 w-3.5 text-[#d4a253]" />
+                <Lightbulb className="h-3.5 w-3.5 text-[var(--accent)]" />
               ) : (
-                <HelpCircle className="h-3.5 w-3.5 text-[#d4a253]" />
+                <HelpCircle className="h-3.5 w-3.5 text-[var(--accent)]" />
               )}
               <span className="lg:hidden">Подсказка</span>
               <span className="hidden lg:inline">
@@ -692,7 +692,7 @@ export function ConceptPanel({
             <button
               type="button"
               onClick={onResetLine}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#ece0cc]/10 bg-[#161411] px-3 py-1.5 text-xs font-semibold text-[#a89e8e] transition hover:border-[#ece0cc]/25 hover:text-[#f2ece1] lg:px-3.5 lg:py-2"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-3 py-1.5 text-xs font-semibold text-[var(--text-muted)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] lg:px-3.5 lg:py-2"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span className="lg:hidden">Сброс</span>
@@ -710,13 +710,13 @@ export function ConceptPanel({
           aria-modal="true"
           aria-label="Выбор ветки репертуара"
         >
-          <div className="flex max-h-[85dvh] w-full flex-col rounded-t-2xl border-t border-[#ece0cc]/15 bg-[#1c1a17] p-4 pb-8 shadow-2xl">
-            <div className="mb-3 flex items-center justify-between border-b border-[#ece0cc]/10 pb-2.5">
+          <div className="flex max-h-[85dvh] w-full flex-col rounded-t-2xl border-t border-[var(--border-strong)] bg-[var(--bg-surface)] p-4 pb-8 shadow-2xl">
+            <div className="mb-3 flex items-center justify-between border-b border-[var(--border-subtle)] pb-2.5">
               <div>
-                <h3 className="font-serif-title text-base font-semibold text-[#f2ece1]">
+                <h3 className="font-serif-title text-base font-semibold text-[var(--text-primary)]">
                   Ветки репертуара (14)
                 </h3>
-                <p className="text-[11px] text-[#a89e8e]">
+                <p className="text-[11px] text-[var(--text-muted)]">
                   Выберите линию для разбора или тренировки
                 </p>
               </div>
@@ -724,7 +724,7 @@ export function ConceptPanel({
                 type="button"
                 onClick={onCloseMobilePicker}
                 aria-label="Закрыть выбор ветки"
-                className="rounded-lg p-1.5 text-[#a89e8e] hover:bg-[#25221d] hover:text-[#f2ece1]"
+                className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-surface-2)] hover:text-[var(--text-primary)]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -738,8 +738,8 @@ export function ConceptPanel({
                   onClick={() => setGroupFilter(group.key)}
                   className={`rounded-md px-2 py-1 font-mono text-[11px] font-medium ${
                     groupFilter === group.key
-                      ? 'bg-[#d4a253]/18 text-[#d4a253] ring-1 ring-[#d4a253]/35'
-                      : 'bg-[#161411] text-[#a89e8e]'
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
+                      : 'bg-[var(--bg-deep)] text-[var(--text-muted)]'
                   }`}
                 >
                   {group.label}
@@ -754,7 +754,7 @@ export function ConceptPanel({
                   onCloseMobilePicker?.();
                   onTrainBranch(activeBranch.id);
                 }}
-                className="mb-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#d4a253] px-3 py-2 text-xs font-semibold text-[#131210]"
+                className="mb-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--accent)] px-3 py-2 text-xs font-semibold text-[var(--accent-contrast)]"
               >
                 <Play className="h-3.5 w-3.5" />
                 Тренировать: {activeBranch.shortName}
@@ -785,8 +785,8 @@ export function ConceptPanel({
                     }}
                     className={`flex w-full flex-col items-start rounded-xl border px-3 py-2.5 text-left transition ${
                       isActive
-                        ? 'border-[#d4a253]/55 bg-[#d4a253]/10 text-[#f2ece1]'
-                        : 'border-[#ece0cc]/10 bg-[#161411] text-[#f2ece1]'
+                        ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-deep)] text-[var(--text-primary)]'
                     }`}
                   >
                     <div className="flex w-full items-center justify-between gap-2">
@@ -798,14 +798,14 @@ export function ConceptPanel({
                         >
                           Ст.{branch.tier}
                         </span>
-                        <span className="rounded bg-[#25221d] px-1.5 py-0.5 font-mono text-[10px] text-[#f2ece1]">
+                        <span className="rounded bg-[var(--bg-surface-2)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-primary)]">
                           {branch.eco}
                         </span>
-                        <span className="font-mono text-[10px] text-[#d4a253]">
+                        <span className="font-mono text-[10px] text-[var(--accent)]">
                           ~{branch.poolShare}%
                         </span>
                       </div>
-                      <span className="font-mono text-[11px] font-semibold text-[#67a978]">
+                      <span className="font-mono text-[11px] font-semibold text-[var(--success)]">
                         {masteryPct}%
                       </span>
                     </div>

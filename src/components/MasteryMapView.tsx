@@ -117,15 +117,15 @@ function getBranchCells(
 
 function cellClasses(status: FsrsStatus): string {
   if (status === 'mastered') {
-    return 'border-[#528c62]/50 bg-[#528c62]/22 text-[#f2ece1] hover:bg-[#528c62]/32';
+    return 'border-[var(--success-border)] bg-[var(--success-bg)]/22 text-[var(--success-contrast)] hover:bg-[var(--success)]/28';
   }
   if (status === 'review') {
-    return 'border-[#6b96b8]/50 bg-[#6b96b8]/20 text-[#f2ece1] hover:bg-[#6b96b8]/30';
+    return 'border-[var(--info-border)] bg-[var(--info-soft)] text-[var(--text-primary)] hover:bg-[var(--info)]/25';
   }
   if (status === 'learning') {
-    return 'border-[#d4a253]/50 bg-[#d4a253]/20 text-[#f2ece1] hover:bg-[#d4a253]/30';
+    return 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--text-primary)] hover:bg-[var(--accent)]/25';
   }
-  return 'border-[#ece0cc]/12 bg-[#161411] text-[#a89e8e] hover:border-[#ece0cc]/25 hover:text-[#f2ece1]';
+  return 'border-[var(--border-subtle)] bg-[var(--bg-deep)] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]';
 }
 
 export function MasteryMapView({
@@ -202,14 +202,14 @@ export function MasteryMapView({
   return (
     <div className="flex flex-col gap-4 lg:gap-5">
       {/* Подвкладки внутри «Карта» */}
-      <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-1 sm:w-fit">
+      <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 sm:w-fit">
         <button
           type="button"
           onClick={() => setSubTab('heatmap')}
           className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
             subTab === 'heatmap'
-              ? 'bg-[#d4a253]/18 text-[#d4a253] ring-1 ring-[#d4a253]/35'
-              : 'text-[#a89e8e] hover:text-[#f2ece1]'
+              ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
+              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
           }`}
         >
           <MapIcon className="h-3.5 w-3.5" />
@@ -220,8 +220,8 @@ export function MasteryMapView({
           onClick={() => setSubTab('games')}
           className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
             subTab === 'games'
-              ? 'bg-[#d4a253]/18 text-[#d4a253] ring-1 ring-[#d4a253]/35'
-              : 'text-[#a89e8e] hover:text-[#f2ece1]'
+              ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
+              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
           }`}
         >
           <Gamepad2 className="h-3.5 w-3.5" />
@@ -232,8 +232,8 @@ export function MasteryMapView({
           onClick={() => setSubTab('stats')}
           className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
             subTab === 'stats'
-              ? 'bg-[#d4a253]/18 text-[#d4a253] ring-1 ring-[#d4a253]/35'
-              : 'text-[#a89e8e] hover:text-[#f2ece1]'
+              ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
+              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
           }`}
         >
           <Activity className="h-3.5 w-3.5" />
@@ -258,34 +258,34 @@ export function MasteryMapView({
       ) : (
         <div className="flex flex-col gap-5">
           {/* Тепловая карта по веткам и ходам */}
-          <section className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-4 sm:p-5">
+          <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <MapIcon className="h-4 w-4 text-[#d4a253]" />
-                <h2 className="font-serif-title text-base font-semibold text-[#f2ece1]">
+                <MapIcon className="h-4 w-4 text-[var(--accent)]" />
+                <h2 className="font-serif-title text-base font-semibold text-[var(--text-primary)]">
                   Карта знаний по веткам (ходы 3–10)
                 </h2>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#a89e8e]">
+              <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--text-muted)]">
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-sm bg-[#25221d] ring-1 ring-[#ece0cc]/15" />
+                  <span className="h-2.5 w-2.5 rounded-sm bg-[var(--bg-surface-2)] ring-1 ring-[var(--border-strong)]" />
                   Новая
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-sm bg-[#d4a253]/70" />
+                  <span className="h-2.5 w-2.5 rounded-sm bg-[var(--accent)]/75" />
                   Изучается
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-sm bg-[#6b96b8]/70" />
+                  <span className="h-2.5 w-2.5 rounded-sm bg-[var(--info)]/75" />
                   На повторении
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-sm bg-[#528c62]" />
+                  <span className="h-2.5 w-2.5 rounded-sm bg-[var(--success-bg)]" />
                   Закреплено
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-[#c95353]" />
+                  <span className="h-2 w-2 rounded-full bg-[var(--danger-bg)]" />
                   Риск / медленно
                 </span>
               </div>
@@ -297,29 +297,29 @@ export function MasteryMapView({
                 return (
                   <div
                     key={branch.id}
-                    className="flex flex-col gap-2 rounded-lg border border-[#ece0cc]/8 bg-[#161411] p-3 lg:flex-row lg:items-center lg:justify-between"
+                    className="flex flex-col gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-3 lg:flex-row lg:items-center lg:justify-between"
                   >
                     <div className="min-w-0 lg:w-72">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span
                           className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
                             branch.tier === 1
-                              ? 'bg-[#528c62]/18 text-[#67a978]'
+                              ? 'bg-[var(--success-soft)] text-[var(--success)]'
                               : branch.tier === 2
-                                ? 'bg-[#6b96b8]/18 text-[#6b96b8]'
-                                : 'bg-[#d4a253]/16 text-[#d4a253]'
+                                ? 'bg-[var(--info-soft)] text-[var(--info)]'
+                                : 'bg-[var(--accent-soft)] text-[var(--accent)]'
                           }`}
                         >
                           Ступень {branch.tier}
                         </span>
-                        <span className="rounded bg-[#25221d] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#f2ece1]">
+                        <span className="rounded bg-[var(--bg-surface-2)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--text-primary)]">
                           {branch.eco}
                         </span>
-                        <span className="font-mono text-[11px] text-[#d4a253]">
+                        <span className="font-mono text-[11px] text-[var(--accent)]">
                           ~{branch.poolShare}%
                         </span>
                       </div>
-                      <div className="mt-1 truncate text-xs font-semibold text-[#f2ece1]">
+                      <div className="mt-1 truncate text-xs font-semibold text-[var(--text-primary)]">
                         {branch.shortName}
                       </div>
                     </div>
@@ -338,7 +338,7 @@ export function MasteryMapView({
                               cell.status
                             )} ${
                               cell.isDueNow
-                                ? 'ring-2 ring-[#d4a253]/65'
+                                ? 'ring-2 ring-[var(--accent-border)]'
                                 : cell.isLocked
                                   ? 'opacity-85'
                                   : ''
@@ -352,7 +352,7 @@ export function MasteryMapView({
                               <Lock className="absolute top-1 left-1 h-2.5 w-2.5 opacity-60" />
                             )}
                             {cell.hasWarning && (
-                              <span className="absolute -top-1 -right-1 h-2 w-2 rounded-full bg-[#c95353] ring-2 ring-[#161411]" />
+                              <span className="absolute -top-1 -right-1 h-2 w-2 rounded-full bg-[var(--danger-bg)] ring-2 ring-[var(--bg-deep)]" />
                             )}
                           </button>
                         ))}
@@ -366,11 +366,11 @@ export function MasteryMapView({
 
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             {/* Слабые места */}
-            <section className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-4 sm:p-5">
+            <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Flame className="h-4 w-4 text-[#c95353]" />
-                  <h2 className="font-serif-title text-base font-semibold text-[#f2ece1]">
+                  <Flame className="h-4 w-4 text-[var(--danger)]" />
+                  <h2 className="font-serif-title text-base font-semibold text-[var(--text-primary)]">
                     Слабые места
                   </h2>
                 </div>
@@ -381,7 +381,7 @@ export function MasteryMapView({
                     onClick={() =>
                       onStartWeakSpotDrill(weakSpots.map((w) => w.id))
                     }
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#c95353] px-3 py-1.5 text-xs font-semibold text-[#f2ece1] transition hover:opacity-90"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--danger-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--danger-contrast)] transition hover:opacity-90"
                   >
                     Отработать слабые места
                   </button>
@@ -389,7 +389,7 @@ export function MasteryMapView({
               </div>
 
               {weakSpots.length === 0 ? (
-                <p className="text-xs leading-relaxed text-[#a89e8e] sm:text-sm">
+                <p className="text-xs leading-relaxed text-[var(--text-muted)] sm:text-sm">
                   Пока нет проблемных позиций — пройдите сессию в «Умной
                   тренировке» или «Спарринге», чтобы алгоритм выявил уязвимые ходы.
                 </p>
@@ -398,24 +398,24 @@ export function MasteryMapView({
                   {weakSpots.map(({ id, rec, ctx, node }) => (
                     <div
                       key={id}
-                      className="flex items-center justify-between gap-3 rounded-lg border border-[#ece0cc]/8 bg-[#161411] px-3.5 py-2.5"
+                      className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-3.5 py-2.5"
                     >
                       <div className="min-w-0">
-                        <div className="truncate text-xs font-semibold text-[#f2ece1]">
+                        <div className="truncate text-xs font-semibold text-[var(--text-primary)]">
                           {node?.conceptTitle ?? ctx?.branchName}
                         </div>
-                        <div className="mt-0.5 text-[11px] text-[#a89e8e]">
+                        <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
                           {ctx?.branchName} · Ход {ctx?.moveNumber}.{' '}
-                          <span className="font-mono text-[#67a978]">
+                          <span className="font-mono text-[var(--success)]">
                             {node?.expectedMove?.san}
                           </span>
                         </div>
                       </div>
                       <div className="shrink-0 text-right font-mono text-[11px]">
-                        <div className="text-[#c95353]">
+                        <div className="text-[var(--danger)]">
                           Ошибок: {rec?.lapses ?? 0}
                         </div>
-                        <div className="text-[#a89e8e]">
+                        <div className="text-[var(--text-muted)]">
                           {formatLatencySeconds(rec?.avgLatencyMs ?? 0)}
                         </div>
                       </div>
@@ -426,11 +426,11 @@ export function MasteryMapView({
             </section>
 
             {/* Резервное копирование JSON */}
-            <section className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-4 sm:p-5">
-              <h2 className="font-serif-title text-base font-semibold text-[#f2ece1]">
+            <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5">
+              <h2 className="font-serif-title text-base font-semibold text-[var(--text-primary)]">
                 Резервная копия прогресса (JSON)
               </h2>
-              <p className="mt-1.5 text-xs leading-relaxed text-[#a89e8e] sm:text-sm">
+              <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-muted)] sm:text-sm">
                 Экспортируйте память FSRS в файл, чтобы перенести прогресс между
                 компьютером и телефоном.
               </p>
@@ -439,18 +439,18 @@ export function MasteryMapView({
                 <button
                   type="button"
                   onClick={handleExport}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#ece0cc]/12 bg-[#25221d] px-3.5 py-2 text-xs font-semibold text-[#f2ece1] transition hover:border-[#d4a253]/40"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent-border)]"
                 >
-                  <Download className="h-3.5 w-3.5 text-[#d4a253]" />
+                  <Download className="h-3.5 w-3.5 text-[var(--accent)]" />
                   Экспорт JSON
                 </button>
 
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#ece0cc]/10 bg-[#161411] px-3.5 py-2 text-xs font-semibold text-[#f2ece1] transition hover:border-[#ece0cc]/25"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--border-strong)]"
                 >
-                  <Upload className="h-3.5 w-3.5 text-[#67a978]" />
+                  <Upload className="h-3.5 w-3.5 text-[var(--success)]" />
                   Импорт JSON
                 </button>
                 <input
@@ -466,8 +466,8 @@ export function MasteryMapView({
                 <div
                   className={`mt-3 inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs ${
                     backupNotice.kind === 'ok'
-                      ? 'bg-[#528c62]/18 text-[#67a978]'
-                      : 'bg-[#c95353]/18 text-[#c95353]'
+                      ? 'bg-[var(--success-soft)] text-[var(--success)]'
+                      : 'bg-[var(--danger-soft)] text-[var(--danger)]'
                   }`}
                 >
                   {backupNotice.kind === 'ok' ? (
