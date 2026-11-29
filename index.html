@@ -3,6 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#131210" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="GambitForge" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
     <title>GambitForge — Мастерство ферзевого гамбита</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -14,8 +22,15 @@
       (function () {
         try {
           var st = localStorage.getItem('gambitforge_site_theme_v1');
+          var themeColors = {
+            atelier: '#131210',
+            oxford: '#E4DED3',
+            'oxford-dark': '#0B192C',
+          };
           if (st === 'oxford' || st === 'oxford-dark' || st === 'atelier') {
             document.documentElement.dataset.siteTheme = st;
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute('content', themeColors[st]);
           }
           var bt = localStorage.getItem('gambitforge_board_theme_v1');
           if (bt === 'walnut' || bt === 'tournament' || bt === 'obsidian' || bt === 'oxford' || bt === 'khaki') {

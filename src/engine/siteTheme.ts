@@ -6,6 +6,12 @@ export interface SiteThemeSpec {
   dots: [string, string, string];
 }
 
+export const SITE_THEME_META_COLORS: Record<SiteTheme, string> = {
+  atelier: '#131210',
+  oxford: '#E4DED3',
+  'oxford-dark': '#0B192C',
+};
+
 export const SITE_THEMES: SiteThemeSpec[] = [
   {
     id: 'atelier',
@@ -45,5 +51,14 @@ export function saveSiteTheme(theme: SiteTheme): void {
     window.localStorage.setItem(SITE_THEME_KEY, theme);
   } catch {
     // Ignore storage errors
+  }
+}
+
+export function syncThemeColorMeta(theme: SiteTheme): void {
+  if (typeof document === 'undefined') return;
+  const color = SITE_THEME_META_COLORS[theme] ?? SITE_THEME_META_COLORS.atelier;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) {
+    meta.setAttribute('content', color);
   }
 }

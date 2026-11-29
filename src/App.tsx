@@ -13,6 +13,7 @@ import {
   Map as MapIcon,
   RefreshCw,
   ShieldCheck,
+  Smartphone,
   Swords,
   Trash2,
   Upload,
@@ -48,8 +49,10 @@ import {
   SITE_THEMES,
   loadSiteTheme,
   saveSiteTheme,
+  syncThemeColorMeta,
   type SiteTheme,
 } from './engine/siteTheme';
+import { usePwaInstall } from './engine/pwaInstall';
 import { playMoveSound } from './engine/cognitiveEngine';
 import { diagnoseUnexpectedMove } from './engine/moveDiagnostics';
 import {
@@ -157,8 +160,10 @@ export function App() {
   const [boardTheme, setBoardTheme] = useState<BoardTheme>(() => loadBoardTheme());
   const [branchSheetOpen, setBranchSheetOpen] = useState<boolean>(false);
   const [dataMenuOpen, setDataMenuOpen] = useState<boolean>(false);
+  const [installHintOpen, setInstallHintOpen] = useState<boolean>(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState<boolean>(false);
   const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
+  const pwaInstall = usePwaInstall();
 
   const [authSession, setAuthSession] = useState<AuthSession | null>(() =>
     loadAuthSession()
@@ -220,6 +225,7 @@ export function App() {
   useEffect(() => {
     document.documentElement.dataset.siteTheme = siteTheme;
     saveSiteTheme(siteTheme);
+    syncThemeColorMeta(siteTheme);
   }, [siteTheme]);
 
   useEffect(() => {
@@ -1333,6 +1339,49 @@ export function App() {
                         Сбросить прогресс
                       </button>
                     )}
+
+                    {!pwaInstall.isStandalone && pwaInstall.canInstall && (
+                      <div className="mt-1 border-t border-[var(--border-subtle)] pt-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void pwaInstall.promptInstall();
+                            setDataMenuOpen(false);
+                          }}
+                          className="flex w-full items-center gap-2 rounded-lg bg-[var(--accent-soft)] px-2.5 py-2 text-left text-xs font-semibold text-[var(--accent)] ring-1 ring-[var(--accent-border)] transition hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)]"
+                        >
+                          <Smartphone className="h-3.5 w-3.5 shrink-0" />
+                          <span>Установить как приложение (Android)</span>
+                        </button>
+                      </div>
+                    )}
+
+                    {!pwaInstall.isStandalone &&
+                      !pwaInstall.canInstall &&
+                      pwaInstall.isMobile && (
+                        <div className="mt-1 border-t border-[var(--border-subtle)] pt-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setInstallHintOpen((v) => !v)}
+                            className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] font-medium text-[var(--text-muted)] transition hover:bg-[var(--bg-surface-2)] hover:text-[var(--text-primary)]"
+                          >
+                            <span className="inline-flex items-center gap-1.5">
+                              <Smartphone className="h-3.5 w-3.5 text-[var(--accent)]" />
+                              Установить как приложение
+                            </span>
+                            <ChevronDown
+                              className={`h-3 w-3 transition-transform ${
+                                installHintOpen ? 'rotate-180' : ''
+                              }`}
+                            />
+                          </button>
+                          {installHintOpen && (
+                            <p className="px-2.5 pt-1 pb-1.5 text-[11px] leading-snug text-[var(--text-muted)]">
+                              Откройте меню браузера → «Установить приложение» / «На экран Домой»
+                            </p>
+                          )}
+                        </div>
+                      )}
                   </div>
                 </div>
               )}
