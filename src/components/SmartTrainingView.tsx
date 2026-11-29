@@ -1294,9 +1294,10 @@ export function SmartTrainingView({
       return new Map<cg.Key, cg.Key[]>();
     }
     const chess = new Chess(boardFen);
-    if (chess.turn() !== 'w') return new Map<cg.Key, cg.Key[]>();
+    const expectedTurn = activePlayerColor === 'white' ? 'w' : 'b';
+    if (chess.turn() !== expectedTurn) return new Map<cg.Key, cg.Key[]>();
     return getLegalDests(boardFen);
-  }, [isPlanCheckCard, boardFen, currentCard, cardState.kind]);
+  }, [isPlanCheckCard, boardFen, currentCard, cardState.kind, activePlayerColor]);
 
   const turnColor: cg.Color = useMemo(() => {
     if (!boardFen) return 'white';
@@ -2384,6 +2385,8 @@ export function SmartTrainingView({
               <ChessBoard
                 fen={displayFen}
                 orientation={activePlayerColor}
+                playerColor={activePlayerColor}
+                interactive={false}
                 turnColor={activePlayerColor === 'white' ? 'black' : 'white'}
                 lastMove={displayLastMove}
                 dests={new Map()}
@@ -2694,6 +2697,8 @@ export function SmartTrainingView({
               <ChessBoard
                 fen={displayFen}
                 orientation={activePlayerColor}
+                playerColor={activePlayerColor}
+                interactive={displayDests.size > 0}
                 turnColor={turnColor}
                 movableColor={displayMovable}
                 dests={displayDests}

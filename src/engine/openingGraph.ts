@@ -20,6 +20,18 @@ export function toUci(move: { from: string; to: string; promotion?: string }): s
   return `${move.from}${move.to}${move.promotion ?? ''}`;
 }
 
+export function isPlayerTurnAtPly(
+  ply: number,
+  playerColor: PlayerColor
+): boolean {
+  return playerColor === 'white' ? ply % 2 === 0 : ply % 2 === 1;
+}
+
+export function getTurnColorFromFen(fen: string): cg.Color {
+  const chess = new Chess(fen);
+  return chess.turn() === 'w' ? 'white' : 'black';
+}
+
 export function getLegalDests(fen: string): cg.Dests {
   const chess = new Chess(fen);
   const dests: cg.Dests = new Map();

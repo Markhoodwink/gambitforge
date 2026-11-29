@@ -133,6 +133,13 @@ export function getAllBranchDecisionIds(
   return merged;
 }
 
+export function getNodeInDeck(
+  deck: OpeningDeck,
+  nodeId: string
+): OpeningNode | undefined {
+  return deck.graph[nodeId];
+}
+
 export function getNodeById(
   nodeId: string,
   registry: OpeningDeck[] = OPENINGS_REGISTRY

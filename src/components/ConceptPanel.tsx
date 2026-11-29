@@ -365,7 +365,13 @@ export function ConceptPanel({
             </span>
           ) : (
             <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--accent)] ring-1 ring-[var(--accent-border)]">
-              {currentNode.turn === 'w' ? 'Ход белых' : 'Ответ чёрных'}
+              {currentNode.turn === (activeBranch.playerColor === 'white' ? 'w' : 'b')
+                ? activeBranch.playerColor === 'white'
+                  ? 'Ход белых'
+                  : 'Ход чёрных'
+                : activeBranch.playerColor === 'white'
+                  ? 'Ответ чёрных'
+                  : 'Ответ белых'}
             </span>
           )}
         </div>
@@ -462,7 +468,9 @@ export function ConceptPanel({
               </div>
             )}
 
-            {currentNode.turn === 'w' && currentNode.expectedMove && (
+            {currentNode.turn ===
+              (activeBranch.playerColor === 'white' ? 'w' : 'b') &&
+              currentNode.expectedMove && (
               <div className="hidden lg:block">
                 <MnemonicNoteBox
                   key={currentNode.id}
@@ -476,7 +484,7 @@ export function ConceptPanel({
             {currentNode.expectedMove && !isLineComplete && (
               <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)] lg:mt-3">
                 <span className="rounded border border-[var(--success-border)] bg-[var(--success-soft)] px-2 py-0.5 font-mono font-semibold text-[var(--success)]">
-                  Цель: {currentNode.moveNumber}. {currentNode.expectedMove.san}
+                  Цель: {currentNode.moveNumber}.{currentNode.turn === 'b' ? '..' : ''} {currentNode.expectedMove.san}
                 </span>
                 {currentNode.arrows && currentNode.arrows.length > 0 && (
                   <span className="hidden lg:inline">Стрелки плана показаны на доске</span>
@@ -494,7 +502,7 @@ export function ConceptPanel({
                 </h2>
                 <p className="mt-1 text-xs leading-snug text-[var(--text-muted)] lg:text-sm">
                   {hintLevel === 0 &&
-                    'Найдите сильнейший ход за белых. Идея и стрелки откроются сразу после ответа.'}
+                    `Найдите сильнейший ход за ${activeBranch.playerColor === 'white' ? 'белых' : 'чёрных'}. Идея и стрелки откроются сразу после ответа.`}
                   {hintLevel === 1 &&
                     'Подсказка 1/2: посмотрите на фигуру на подсвеченной клетке.'}
                   {hintLevel === 2 &&
@@ -676,8 +684,12 @@ export function ConceptPanel({
               const canInspect = isPlayed && item.plyIndex >= 3;
               const activePly = inspectedPly ?? playedPlyCount;
               const isSelected = item.plyIndex === activePly;
+              const isPlayerMove =
+                activeBranch.playerColor === 'white'
+                  ? isWhiteMove
+                  : !isWhiteMove;
               const hideAnswer =
-                mode === 'test' && !isPlayed && isWhiteMove && !isLineComplete;
+                mode === 'test' && !isPlayed && isPlayerMove && !isLineComplete;
 
               if (canInspect) {
                 return (

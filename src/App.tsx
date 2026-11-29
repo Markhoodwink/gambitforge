@@ -44,7 +44,7 @@ import {
   getDeckForBranch,
   getEnabledOpenings,
   getMiddlegamePlan,
-  getNodeById,
+  getNodeInDeck,
 } from './data/openingsRegistry';
 import {
   BOARD_THEMES,
@@ -500,11 +500,19 @@ export function App() {
     (branchId: string) => {
       const branch = getBranchById(branchId) ?? DEFAULT_DECK.branches[0];
       const deck = getDeckForBranch(branch.id) ?? DEFAULT_DECK;
-      const rootNode = getNodeById(deck.rootId);
+      const rootNode = getNodeInDeck(deck, deck.rootId);
       const reply = rootNode?.opponentReplies?.find(
         (r) => r.san === branch.rootReplySan
       );
-      if (!reply) {
+      const autoReplySan =
+        reply?.san ??
+        (deck.playerColor === 'black' &&
+        rootNode?.turn === 'w' &&
+        branch.canonicalMoves.length > deck.rootMovesSan.length
+          ? branch.canonicalMoves[deck.rootMovesSan.length]
+          : undefined);
+
+      if (!autoReplySan) {
         schedule(() => {
           setIsBusy(false);
           decisionShownAtRef.current = Date.now();
@@ -514,9 +522,10 @@ export function App() {
 
       schedule(() => {
         const chess = new Chess(deck.rootFen);
-        const move = chess.move(reply.san);
+        const move = chess.move(autoReplySan);
+        const nextId = reply?.nextNodeId ?? normalizeFen(chess.fen());
         setBoardFen(chess.fen());
-        setCurrentNodeId(reply.nextNodeId);
+        setCurrentNodeId(nextId);
         setLastMove([move.from as cg.Key, move.to as cg.Key]);
         setPlayedPlyCount(deck.rootMovesSan.length + 1);
         setIsBusy(false);
@@ -532,11 +541,15 @@ export function App() {
       exploreCheckTokenRef.current += 1;
       const branch = getBranchById(branchId) ?? DEFAULT_DECK.branches[0];
       const deck = getDeckForBranch(branch.id) ?? DEFAULT_DECK;
+      const rootLastMove =
+        deck.rootMovesSan.length > 0
+          ? getPositionAtPly(deck.rootMovesSan, deck.rootMovesSan.length).lastMove
+          : undefined;
 
       setActiveBranchId(branch.id);
       setBoardFen(deck.rootFen);
       setCurrentNodeId(deck.rootId);
-      setLastMove(INITIAL_LAST_MOVE);
+      setLastMove(rootLastMove ?? INITIAL_LAST_MOVE);
       setPlayedPlyCount(deck.rootMovesSan.length);
       setInspectedPly(null);
       setFeedback({ kind: 'idle' });
@@ -598,9 +611,10 @@ export function App() {
   const displayedLastMove = inspectedPosition?.lastMove ?? lastMove;
 
   const currentNode: OpeningNode =
-    getNodeById(displayedNodeId) ?? getNodeById(activeDeck.rootId)!;
+    getNodeInDeck(activeDeck, displayedNodeId) ??
+    getNodeInDeck(activeDeck, activeDeck.rootId)!;
 
-  const currentTreeNode = getNodeById(currentNodeId);
+  const currentTreeNode = getNodeInDeck(activeDeck, currentNodeId);
   const isLineComplete =
     playedPlyCount >= activeBranch.canonicalMoves.length &&
     !currentTreeNode?.expectedMove &&
@@ -621,11 +635,19 @@ export function App() {
       return new Map<cg.Key, cg.Key[]>();
     }
     const chess = new Chess(boardFen);
-    if (chess.turn() !== 'w') {
+    const expectedTurn = activeBranch.playerColor === 'white' ? 'w' : 'b';
+    if (chess.turn() !== expectedTurn) {
       return new Map<cg.Key, cg.Key[]>();
     }
     return getLegalDests(boardFen);
-  }, [inspectedPly, boardFen, isBusy, isLineComplete, feedback.kind]);
+  }, [
+    inspectedPly,
+    boardFen,
+    isBusy,
+    isLineComplete,
+    feedback.kind,
+    activeBranch.playerColor,
+  ]);
 
   const turnColor: cg.Color = useMemo(() => {
     return new Chess(displayedFen).turn() === 'w' ? 'white' : 'black';
@@ -720,7 +742,7 @@ export function App() {
       ) {
         return;
       }
-      const node = getNodeById(currentNodeId);
+      const node = getNodeInDeck(activeDeck, currentNodeId);
       const expectedTurn = activeBranch.playerColor === 'white' ? 'w' : 'b';
       const opponentTurn = activeBranch.playerColor === 'white' ? 'b' : 'w';
       if (!node || node.turn !== expectedTurn || !node.expectedMove) return;
@@ -752,7 +774,7 @@ export function App() {
         playMoveSound('success', mutedRef.current);
 
         const nextNode = evaluation.nextNodeId
-          ? getNodeById(evaluation.nextNodeId)
+          ? getNodeInDeck(activeDeck, evaluation.nextNodeId)
           : undefined;
 
         if (!nextNode) return;
@@ -945,6 +967,7 @@ export function App() {
       boardFen,
       lastMove,
       playedPlyCount,
+      activeDeck,
       activeBranch.canonicalMoves,
       activeBranch.playerColor,
       exploreGoodAltAttempts,
@@ -1784,6 +1807,8 @@ export function App() {
                 <ChessBoard
                   fen={displayedFen}
                   orientation={activeBranch.playerColor}
+                  playerColor={activeBranch.playerColor}
+                  interactive={dests.size > 0}
                   turnColor={turnColor}
                   movableColor={
                     dests.size > 0 ? activeBranch.playerColor : undefined

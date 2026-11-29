@@ -737,6 +737,8 @@ export function SparringView({
             <ChessBoard
               fen={displayedFen}
               orientation={playerColor}
+              playerColor={playerColor}
+              interactive={dests.size > 0}
               turnColor={turnColor}
               movableColor={dests.size > 0 ? playerColor : undefined}
               dests={dests}

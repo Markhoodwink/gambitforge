@@ -288,13 +288,18 @@ export function BlitzDrillView({
     if (phase !== 'running' || locked || !currentCtx) {
       return new Map<cg.Key, cg.Key[]>();
     }
+    const chess = new Chess(currentCtx.targetFen);
+    const expectedTurn = activeColor === 'white' ? 'w' : 'b';
+    if (chess.turn() !== expectedTurn) {
+      return new Map<cg.Key, cg.Key[]>();
+    }
     return getLegalDests(currentCtx.targetFen);
-  }, [phase, locked, currentCtx]);
+  }, [phase, locked, currentCtx, activeColor]);
 
   const checkColor = useMemo(() => {
     if (!currentCtx) return false;
     const c = new Chess(currentCtx.targetFen);
-    return c.inCheck() ? 'white' : false;
+    return c.inCheck() ? (c.turn() === 'w' ? 'white' : 'black') : false;
   }, [currentCtx]);
 
   const avgSpeedMs =
@@ -547,6 +552,8 @@ export function BlitzDrillView({
             <ChessBoard
               fen={currentCtx.targetFen}
               orientation={activeColor}
+              playerColor={activeColor}
+              interactive={dests.size > 0}
               turnColor={activeColor}
               movableColor={dests.size > 0 ? activeColor : undefined}
               dests={dests}

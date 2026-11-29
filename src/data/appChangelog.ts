@@ -1,5 +1,5 @@
-export const APP_VERSION = '0.14.1';
-export const APP_VERSION_SHORT = 'v0.14.1';
+export const APP_VERSION = '0.14.2';
+export const APP_VERSION_SHORT = 'v0.14.2';
 export const SEEN_VERSION_STORAGE_KEY = 'gambitforge_seen_version_v1';
 
 export interface ChangelogEntry {
@@ -11,6 +11,17 @@ export interface ChangelogEntry {
 }
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.14.2',
+    shortVersion: 'v0.14.2',
+    date: '29 ноября 2026',
+    title: 'Хотфикс: ходы чёрными во всех режимах, чётность и ветки в Сицилианской',
+    highlights: [
+      'Исправлен клик и перетаскивание чёрных фигур в «Тренировке» и «Ветках» — все 5 сицилианских колод теперь полностью играбельны.',
+      'Исправлен режим «Тест» в «Ветках» для колод за чёрных: скрываются только ходы чёрных (???), а подсказки и бейджи корректно показывают «Ход чёрных» / «Ответ белых».',
+      'Исправлен поиск узла по общим начальным FEN: каждая сицилианская колода показывает собственную теорию и название ветки.',
+    ],
+  },
   {
     version: '0.14.1',
     shortVersion: 'v0.14.1',

@@ -4,11 +4,14 @@ import type { Api } from 'chessground/api';
 import type { Config } from 'chessground/config';
 import type { DrawShape } from 'chessground/draw';
 import type * as cg from 'chessground/types';
+import { getTurnColorFromFen } from '../engine/openingGraph';
 
 export interface ChessBoardProps {
   fen: string;
   orientation?: cg.Color;
-  turnColor: cg.Color;
+  playerColor?: cg.Color;
+  interactive?: boolean;
+  turnColor?: cg.Color;
   movableColor?: cg.Color;
   dests: cg.Dests;
   lastMove?: cg.Key[];
@@ -39,7 +42,8 @@ function dedupeHighlightWithArrowDest(shapes: DrawShape[]): DrawShape[] {
 export function ChessBoard({
   fen,
   orientation = 'white',
-  turnColor,
+  playerColor,
+  interactive,
   movableColor,
   dests,
   lastMove,
@@ -50,6 +54,13 @@ export function ChessBoard({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const apiRef = useRef<Api | null>(null);
   const onMoveRef = useRef(onMove);
+
+  const resolvedTurnColor = useMemo(() => getTurnColorFromFen(fen), [fen]);
+  const isInteractive =
+    interactive ?? (dests.size > 0 && Boolean(movableColor ?? playerColor));
+  const resolvedMovableColor: cg.Color | undefined = isInteractive
+    ? (movableColor ?? playerColor ?? resolvedTurnColor)
+    : undefined;
 
   const cleanShapes = useMemo(
     () => dedupeHighlightWithArrowDest(autoShapes),
@@ -67,9 +78,10 @@ export function ChessBoard({
     const initialConfig: Config = {
       fen,
       orientation,
-      turnColor,
+      turnColor: resolvedTurnColor,
       lastMove,
       check,
+      viewOnly: !isInteractive,
       coordinates: true,
       highlight: {
         lastMove: true,
@@ -80,15 +92,15 @@ export function ChessBoard({
         duration: 220,
       },
       draggable: {
-        enabled: true,
+        enabled: isInteractive,
         showGhost: true,
       },
       selectable: {
-        enabled: true,
+        enabled: isInteractive,
       },
       movable: {
         free: false,
-        color: movableColor,
+        color: resolvedMovableColor,
         dests,
         showDests: true,
         rookCastle: true,
@@ -131,12 +143,20 @@ export function ChessBoard({
     api.set({
       fen,
       orientation,
-      turnColor,
+      turnColor: resolvedTurnColor,
       lastMove,
       check,
+      viewOnly: !isInteractive,
+      draggable: {
+        enabled: isInteractive,
+        showGhost: true,
+      },
+      selectable: {
+        enabled: isInteractive,
+      },
       movable: {
         free: false,
-        color: movableColor,
+        color: resolvedMovableColor,
         dests,
         showDests: true,
       },
@@ -144,7 +164,17 @@ export function ChessBoard({
         autoShapes: cleanShapes,
       },
     });
-  }, [fen, orientation, turnColor, movableColor, dests, lastMove, check, cleanShapes]);
+  }, [
+    fen,
+    orientation,
+    resolvedTurnColor,
+    isInteractive,
+    resolvedMovableColor,
+    dests,
+    lastMove,
+    check,
+    cleanShapes,
+  ]);
 
   return (
     <div className="gambit-board relative aspect-square w-full select-none overflow-hidden rounded-xl">
