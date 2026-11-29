@@ -561,7 +561,10 @@ export function BlitzDrillView({
           )}
         </div>
         <p className="mt-2 text-center text-xs text-[var(--text-muted)] lg:hidden">
-          {activeColor === 'white' ? '♔' : '♚'} Ход{' '}
+          <span className="mr-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--text-primary)]">
+            {activeColor === 'white' ? '♔ Белыми' : '♚ Чёрными'}
+          </span>
+          Ход{' '}
           <span className="font-mono text-[var(--text-primary)]">{currentCtx?.moveNumber}</span> ·
           Сыграйте лучший ход!
         </p>

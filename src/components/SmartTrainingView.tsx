@@ -45,9 +45,13 @@ import {
   getAllDecisionIds,
   getBranchById,
   getColdStartEntry,
+  getDeckForBranch,
+  getEnabledOpenings,
   getMiddlegamePlan,
   getNodeById,
   getOpeningById,
+  getOpeningMasteryStats,
+  isSharedFenAcrossEnabledDecks,
 } from '../data/openingsRegistry';
 import {
   computeAutoRating,
@@ -568,8 +572,26 @@ export function SmartTrainingView({
   const activePlanBranch = isPlanCheckCard && currentCard
     ? getBranchById(currentCard.branchId)
     : undefined;
+  const activeDeckForCard = currentCard
+    ? getDeckForBranch(currentCard.branchId)
+    : undefined;
   const activePlayerColor =
     currentNode?.playerColor ?? activePlanBranch?.playerColor ?? 'white';
+  const hasMultipleColors = useMemo(
+    () =>
+      new Set(
+        getEnabledOpenings(profile.enabledOpeningIds).map((d) => d.playerColor)
+      ).size > 1,
+    [profile.enabledOpeningIds]
+  );
+  const isSharedFen = useMemo(
+    () =>
+      isSharedFenAcrossEnabledDecks(
+        boardFen || currentColdCtx?.targetFen || '',
+        profile.enabledOpeningIds
+      ),
+    [boardFen, currentColdCtx?.targetFen, profile.enabledOpeningIds]
+  );
 
   // Live 1s clock while on Lock Screen so countdowns tick smoothly
   useEffect(() => {
@@ -1737,108 +1759,128 @@ export function SmartTrainingView({
                     </span>
                   </button>
 
-                  {OPENINGS_REGISTRY.map((deck) => {
-                    const isDeckEnabled =
-                      !profile.enabledOpeningIds ||
-                      profile.enabledOpeningIds.includes(deck.id);
-                    const isDeckActive =
-                      trainingScope.kind === 'opening' &&
-                      trainingScope.openingId === deck.id;
+                  {(['white', 'black'] as const).map((colorGroup) => {
+                    const groupDecks = OPENINGS_REGISTRY.filter(
+                      (d) => d.playerColor === colorGroup
+                    );
+                    if (groupDecks.length === 0) return null;
                     return (
-                      <div key={deck.id} className="mt-2 border-t border-[var(--border-subtle)] pt-2">
-                        <div className="flex items-center gap-1.5 px-1">
-                          {OPENINGS_REGISTRY.length > 1 && onToggleEnabledOpening && (
-                            <input
-                              type="checkbox"
-                              checked={isDeckEnabled}
-                              aria-label={`Включить дебют ${deck.title}`}
-                              onChange={() => onToggleEnabledOpening(deck.id)}
-                              className="h-3.5 w-3.5 rounded border-[var(--border-strong)] accent-[var(--accent)]"
-                            />
-                          )}
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleSelectScope({
-                                kind: 'opening',
-                                openingId: deck.id,
-                              })
-                            }
-                            className={`flex flex-1 items-center justify-between rounded-lg px-2 py-1 text-left text-xs font-semibold transition ${
-                              isDeckActive
-                                ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                                : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]'
-                            }`}
-                          >
-                            <span>
-                              {deck.playerColor === 'white' ? '♔' : '♚'} {deck.title}
-                            </span>
-                            <span className="font-mono text-[10px] text-[var(--text-muted)]">
-                              {deck.branches.length} вет.
-                            </span>
-                          </button>
+                      <div key={colorGroup} className="mt-2 border-t border-[var(--border-subtle)] pt-2">
+                        <div className="px-2 pb-1 text-[10px] font-bold tracking-wider text-[var(--text-muted)] uppercase">
+                          {colorGroup === 'white' ? '♔ Белыми' : '♚ Чёрными'}
                         </div>
-
-                        <div className="mt-1 px-2 pb-0.5 text-[10px] font-semibold tracking-wider text-[var(--text-muted)]/75 uppercase">
-                          Группы ({deck.title})
-                        </div>
-                        {deck.defenseGroups.map((grp) => {
-                          const active =
-                            trainingScope.kind === 'group' &&
-                            trainingScope.group === grp.id &&
-                            (!trainingScope.openingId ||
-                              trainingScope.openingId === deck.id);
-                          return (
-                            <button
-                              key={`${deck.id}-${grp.id}`}
-                              type="button"
-                              onClick={() =>
-                                handleSelectScope({
-                                  kind: 'group',
-                                  group: grp.id,
-                                  openingId: deck.id,
-                                })
-                              }
-                              className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
-                                active
-                                  ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)]'
-                                  : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]'
-                              }`}
-                            >
-                              <span>{grp.label}</span>
-                            </button>
+                        {groupDecks.map((deck) => {
+                          const isDeckEnabled =
+                            !profile.enabledOpeningIds ||
+                            profile.enabledOpeningIds.includes(deck.id);
+                          const isDeckActive =
+                            trainingScope.kind === 'opening' &&
+                            trainingScope.openingId === deck.id;
+                          const deckStats = getOpeningMasteryStats(
+                            deck.id,
+                            progress,
+                            new Date(nowMs),
+                            profile
                           );
-                        })}
-
-                        <div className="mt-1.5 px-2 pb-0.5 text-[10px] font-semibold tracking-wider text-[var(--text-muted)]/75 uppercase">
-                          Ветки
-                        </div>
-                        {deck.branches.map((branch) => {
-                          const active =
-                            trainingScope.kind === 'branch' &&
-                            trainingScope.branchId === branch.id;
                           return (
-                            <button
-                              key={branch.id}
-                              type="button"
-                              onClick={() =>
-                                handleSelectScope({
-                                  kind: 'branch',
-                                  branchId: branch.id,
-                                  openingId: deck.id,
-                                })
-                              }
-                              className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
-                                active
-                                  ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)]'
-                                  : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]'
-                              }`}
-                            >
-                              <span className="truncate">{branch.shortName}</span>
-                              <span className="shrink-0 font-mono text-[10px] text-[var(--text-muted)]">
-                                Ст.{branch.tier} · ~{branch.poolShare}%
-                              </span>
-                            </button>
+                            <div key={deck.id} className="mt-1.5 rounded-lg border border-[var(--border-subtle)]/60 bg-[var(--bg-deep)]/40 p-1.5">
+                              <div className="flex items-center gap-1.5">
+                                {OPENINGS_REGISTRY.length > 1 && onToggleEnabledOpening && (
+                                  <input
+                                    type="checkbox"
+                                    checked={isDeckEnabled}
+                                    aria-label={`Включить дебют ${deck.title}`}
+                                    onChange={() => onToggleEnabledOpening(deck.id)}
+                                    className="h-3.5 w-3.5 rounded border-[var(--border-strong)] accent-[var(--accent)]"
+                                  />
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleSelectScope({
+                                      kind: 'opening',
+                                      openingId: deck.id,
+                                    })
+                                  }
+                                  className={`flex flex-1 items-center justify-between gap-2 rounded-md px-2 py-1 text-left text-xs font-semibold transition ${
+                                    isDeckActive
+                                      ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                                      : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]'
+                                  }`}
+                                >
+                                  <span className="truncate">{deck.title}</span>
+                                  <span className="shrink-0 font-mono text-[10px] text-[var(--text-muted)]">
+                                    {deckStats.learned}/{deckStats.total}
+                                  </span>
+                                </button>
+                              </div>
+                              <div className="px-2 pt-0.5 text-[10px] text-[var(--text-muted)] truncate">
+                                {deck.subtitle}
+                              </div>
+
+                              <div className="mt-1 px-2 pb-0.5 text-[10px] font-semibold tracking-wider text-[var(--text-muted)]/75 uppercase">
+                                Группы
+                              </div>
+                              {deck.defenseGroups.map((grp) => {
+                                const active =
+                                  trainingScope.kind === 'group' &&
+                                  trainingScope.group === grp.id &&
+                                  (!trainingScope.openingId ||
+                                    trainingScope.openingId === deck.id);
+                                return (
+                                  <button
+                                    key={`${deck.id}-${grp.id}`}
+                                    type="button"
+                                    onClick={() =>
+                                      handleSelectScope({
+                                        kind: 'group',
+                                        group: grp.id,
+                                        openingId: deck.id,
+                                      })
+                                    }
+                                    className={`flex w-full items-center justify-between rounded-md px-2 py-1 text-left text-xs transition ${
+                                      active
+                                        ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)]'
+                                        : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]'
+                                    }`}
+                                  >
+                                    <span>{grp.label}</span>
+                                  </button>
+                                );
+                              })}
+
+                              <div className="mt-1 px-2 pb-0.5 text-[10px] font-semibold tracking-wider text-[var(--text-muted)]/75 uppercase">
+                                Ветки
+                              </div>
+                              {deck.branches.map((branch) => {
+                                const active =
+                                  trainingScope.kind === 'branch' &&
+                                  trainingScope.branchId === branch.id;
+                                return (
+                                  <button
+                                    key={branch.id}
+                                    type="button"
+                                    onClick={() =>
+                                      handleSelectScope({
+                                        kind: 'branch',
+                                        branchId: branch.id,
+                                        openingId: deck.id,
+                                      })
+                                    }
+                                    className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-1 text-left text-xs transition ${
+                                      active
+                                        ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)]'
+                                        : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]'
+                                    }`}
+                                  >
+                                    <span className="truncate">{branch.shortName}</span>
+                                    <span className="shrink-0 font-mono text-[10px] text-[var(--text-muted)]">
+                                      Ст.{branch.tier} · ~{branch.poolShare}%
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
                           );
                         })}
                       </div>
@@ -2422,6 +2464,26 @@ export function SmartTrainingView({
 
           {/* Доска */}
           <div className="mx-auto w-[min(100%,calc(100dvh-330px))] min-w-[240px] lg:w-full lg:max-w-[520px]">
+            {(hasMultipleColors || (isSharedFen && activeDeckForCard)) && (
+              <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+                {hasMultipleColors && (
+                  <span
+                    className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                      activePlayerColor === 'white'
+                        ? 'bg-[var(--bg-surface-2)] text-[var(--text-primary)] ring-1 ring-[var(--border-subtle)]'
+                        : 'bg-[var(--bg-surface)] text-[var(--text-muted)] ring-1 ring-[var(--border-strong)]'
+                    }`}
+                  >
+                    {activePlayerColor === 'white' ? '♔ Белыми' : '♚ Чёрными'}
+                  </span>
+                )}
+                {isSharedFen && activeDeckForCard && (
+                  <span className="rounded-md bg-[var(--info-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--info)] ring-1 ring-[var(--info-border)]">
+                    Колода: {activeDeckForCard.shortTitle}
+                  </span>
+                )}
+              </div>
+            )}
             <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 sm:p-2 lg:p-2.5">
               <ChessBoard
                 fen={boardFen || currentColdCtx!.targetFen}

@@ -201,4 +201,46 @@ describe('gameLeakAnalyzer transposition & book-alternative detection', () => {
     expect(report.bookAlternatives[0]?.playedSan).toBe('Nc3');
     expect(report.theoryAccuracyPct).toBe(100);
   });
+
+  it('flags Black 3... Ne4 in Alapin (sicilian-anti) and matches Najdorf cleanly', () => {
+    const games: ExternalGame[] = [
+      {
+        id: 'alapin-ne4-leak',
+        platform: 'lichess',
+        url: 'https://lichess.org/alapin-ne4',
+        date: '2026-11-29T18:00:00Z',
+        opponent: 'WhiteClub',
+        opponentRating: 1680,
+        timeClass: 'blitz',
+        result: 'loss',
+        userColor: 'black',
+        movesSan: ['e4', 'c5', 'c3', 'Nf6', 'e5', 'Ne4', 'd3'],
+      },
+      {
+        id: 'najdorf-clean',
+        platform: 'lichess',
+        url: 'https://lichess.org/najdorf-clean',
+        date: '2026-11-29T18:10:00Z',
+        opponent: 'WhiteNajdorf',
+        opponentRating: 1820,
+        timeClass: 'rapid',
+        result: 'win',
+        userColor: 'black',
+        movesSan: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'a6', 'Be3', 'e5'],
+      },
+    ];
+
+    const report = analyzeGamesForLeaks(games);
+    expect(report.totalGames).toBe(2);
+    expect(report.leaks).toHaveLength(1);
+    expect(report.leaks[0]).toMatchObject({
+      gameId: 'alapin-ne4-leak',
+      openingId: 'sicilian-anti',
+      userColor: 'black',
+      moveNumber: 3,
+      playedSan: 'Ne4',
+      expectedSan: 'Nd5',
+      verificationStatus: 'curated_mistake',
+    });
+  });
 });

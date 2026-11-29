@@ -479,7 +479,13 @@ export function App() {
       const reply = rootNode?.opponentReplies?.find(
         (r) => r.san === branch.rootReplySan
       );
-      if (!reply) return;
+      if (!reply) {
+        schedule(() => {
+          setIsBusy(false);
+          decisionShownAtRef.current = Date.now();
+        }, 0);
+        return;
+      }
 
       schedule(() => {
         const chess = new Chess(deck.rootFen);
@@ -1622,6 +1628,44 @@ export function App() {
         ) : (
           <div className="grid grid-cols-1 items-start gap-2.5 lg:grid-cols-[minmax(0,520px)_1fr] lg:gap-7">
             {/* Компактный выбор ветки сверху на мобильных */}
+            {OPENINGS_REGISTRY.length > 1 && (
+              <div className="col-span-full flex flex-wrap items-center gap-1.5">
+                {(['white', 'black'] as const).map((colorGroup) => {
+                  const groupDecks = OPENINGS_REGISTRY.filter(
+                    (d) => d.playerColor === colorGroup
+                  );
+                  if (groupDecks.length === 0) return null;
+                  return (
+                    <div
+                      key={colorGroup}
+                      className="flex flex-wrap items-center gap-1.5"
+                    >
+                      <span className="text-[11px] font-semibold text-[var(--text-muted)]">
+                        {colorGroup === 'white' ? '♔ Белыми:' : '♚ Чёрными:'}
+                      </span>
+                      {groupDecks.map((deck) => {
+                        const isActiveDeck = activeDeck.id === deck.id;
+                        return (
+                          <button
+                            key={deck.id}
+                            type="button"
+                            onClick={() => startBranchLine(deck.branches[0].id)}
+                            className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                              isActiveDeck
+                                ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
+                                : 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                            }`}
+                          >
+                            {deck.shortTitle}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
             <div className="flex items-center justify-between gap-2 lg:hidden">
               <button
                 type="button"

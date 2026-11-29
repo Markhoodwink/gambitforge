@@ -8,6 +8,9 @@ import {
   QG_ROOT_FEN,
   QG_ROOT_ID,
 } from './queensGambitRepertoire';
+import { SICILIAN_ANTI_DECK } from './sicilianAntiRepertoire';
+import { SICILIAN_NAJDORF_DECK } from './sicilianNajdorfRepertoire';
+import { normalizeFen } from '../engine/openingGraph';
 import { getRemainingNewToday } from '../engine/profileStore';
 import { getDueNodes, getNewNodes } from '../engine/progressStore';
 import type {
@@ -47,7 +50,11 @@ export const QUEENS_GAMBIT_DECK: OpeningDeck = {
   middlegamePlans: MIDDLEGAME_PLANS,
 };
 
-export const OPENINGS_REGISTRY: OpeningDeck[] = [QUEENS_GAMBIT_DECK];
+export const OPENINGS_REGISTRY: OpeningDeck[] = [
+  QUEENS_GAMBIT_DECK,
+  SICILIAN_ANTI_DECK,
+  SICILIAN_NAJDORF_DECK,
+];
 
 export function getOpeningById(id: OpeningId): OpeningDeck | undefined {
   return OPENINGS_REGISTRY.find((deck) => deck.id === id);
@@ -228,4 +235,22 @@ export function getOpeningMasteryStats(
     newRemaining,
     total: ids.length,
   };
+}
+
+export function isSharedFenAcrossEnabledDecks(
+  fen: string,
+  enabledOpeningIds?: OpeningId[],
+  registry: OpeningDeck[] = OPENINGS_REGISTRY
+): boolean {
+  if (!fen) return false;
+  const normalized = normalizeFen(fen);
+  const enabled = getEnabledOpenings(enabledOpeningIds, registry);
+  let count = 0;
+  for (const deck of enabled) {
+    if (deck.graph[normalized]) {
+      count += 1;
+      if (count >= 2) return true;
+    }
+  }
+  return false;
 }
