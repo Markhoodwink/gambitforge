@@ -29,6 +29,13 @@ import { ConceptPanel, type BoardFeedback } from './components/ConceptPanel';
 import { MasteryMapView } from './components/MasteryMapView';
 import { SmartTrainingView } from './components/SmartTrainingView';
 import { SparringView } from './components/SparringView';
+import { WhatsNewModal } from './components/WhatsNewModal';
+import {
+  APP_VERSION,
+  APP_VERSION_SHORT,
+  loadSeenAppVersion,
+  saveSeenAppVersion,
+} from './data/appChangelog';
 import {
   OPENINGS_REGISTRY,
   getAllBranchDecisionIds,
@@ -166,7 +173,25 @@ export function App() {
   const [installHintOpen, setInstallHintOpen] = useState<boolean>(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState<boolean>(false);
   const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
+  const [whatsNewOpen, setWhatsNewOpen] = useState<boolean>(false);
+  const [seenVersion, setSeenVersion] = useState<string | null>(() =>
+    loadSeenAppVersion()
+  );
+  const [bannerDismissed, setBannerDismissed] = useState<boolean>(false);
   const pwaInstall = usePwaInstall();
+
+  const hasUnseenUpdate = seenVersion !== APP_VERSION;
+  const openWhatsNew = useCallback(() => {
+    setWhatsNewOpen(true);
+    setSeenVersion(APP_VERSION);
+    setBannerDismissed(true);
+    saveSeenAppVersion(APP_VERSION);
+  }, []);
+  const dismissUpdateBanner = useCallback(() => {
+    setSeenVersion(APP_VERSION);
+    setBannerDismissed(true);
+    saveSeenAppVersion(APP_VERSION);
+  }, []);
 
   const [authSession, setAuthSession] = useState<AuthSession | null>(() =>
     loadAuthSession()
@@ -1198,16 +1223,39 @@ export function App() {
                 <h1 className="font-serif-title truncate text-base font-bold tracking-tight text-[var(--text-primary)] lg:text-lg">
                   GambitForge
                 </h1>
-                <span className="hidden rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[10px] font-medium tracking-wide text-[var(--accent)] uppercase lg:inline-block">
-                  10 ходов
-                </span>
+                <button
+                  type="button"
+                  onClick={openWhatsNew}
+                  title="Что нового"
+                  className="relative inline-flex items-center rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wide text-[var(--accent)] transition hover:border-[var(--accent-border)]"
+                >
+                  {APP_VERSION_SHORT}
+                  {hasUnseenUpdate && (
+                    <span
+                      aria-hidden="true"
+                      className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-[var(--accent)]"
+                    />
+                  )}
+                </button>
               </div>
               <p className="hidden truncate text-[11px] text-[var(--text-muted)] lg:block">
-                {enabledDecks.length > 1
-                  ? enabledDecks.map((d) => d.title).join(' · ')
-                  : `${enabledDecks[0]?.title ?? 'Ферзевый гамбит'} (${
-                      enabledDecks[0]?.ecoRange ?? '1. d4 d5 2. c4'
-                    }) · Пул 1500–2000`}
+                {(() => {
+                  if (enabledDecks.length === 1) {
+                    const d = enabledDecks[0];
+                    return `${d.title} · ${
+                      d.playerColor === 'white' ? 'Белые' : 'Чёрные'
+                    }`;
+                  }
+                  const hasWhite = enabledDecks.some((d) => d.playerColor === 'white');
+                  const hasBlack = enabledDecks.some((d) => d.playerColor === 'black');
+                  const colorText =
+                    hasWhite && hasBlack
+                      ? 'Белые и чёрные'
+                      : hasWhite
+                        ? 'Белые'
+                        : 'Чёрные';
+                  return `${enabledDecks.length} дебютов · ${colorText}`;
+                })()}
               </p>
             </div>
           </div>
@@ -1543,6 +1591,30 @@ export function App() {
 
       {/* Рабочая область */}
       <main className="mx-auto max-w-6xl px-3 py-2 pb-20 lg:px-6 lg:py-6 lg:pb-8">
+        {hasUnseenUpdate && !bannerDismissed && (
+          <div className="mb-2.5 flex items-center justify-between gap-2 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)]/50 px-3 py-1.5 text-xs text-[var(--text-primary)]">
+            <span className="truncate">
+              ✨ Вышло обновление <strong>{APP_VERSION_SHORT}</strong>: добавлены Дракон, Ускоренный дракон и Тайманов
+            </span>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={openWhatsNew}
+                className="rounded-md bg-[var(--accent)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-contrast)] transition hover:bg-[var(--accent-hover)]"
+              >
+                Что нового
+              </button>
+              <button
+                type="button"
+                onClick={dismissUpdateBanner}
+                aria-label="Скрыть уведомление об обновлении"
+                className="rounded p-0.5 text-[var(--text-muted)] transition hover:text-[var(--text-primary)]"
+              >
+                ×
+              </button>
+            </div>
+          </div>
+        )}
         {viewMode === 'train' ? (
           <div className="flex flex-col gap-3 lg:gap-4">
             {/* Подвкладки внутри «Тренировка» на десктопе (на мобиле переключатель внутри HUD) */}
@@ -1846,6 +1918,11 @@ export function App() {
         localProgress={progress}
         onClose={() => setAuthModalOpen(false)}
         onAuthenticated={handleAuthenticated}
+      />
+
+      <WhatsNewModal
+        open={whatsNewOpen}
+        onClose={() => setWhatsNewOpen(false)}
       />
     </div>
   );

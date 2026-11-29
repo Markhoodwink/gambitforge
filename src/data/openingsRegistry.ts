@@ -9,7 +9,10 @@ import {
   QG_ROOT_ID,
 } from './queensGambitRepertoire';
 import { SICILIAN_ANTI_DECK } from './sicilianAntiRepertoire';
+import { SICILIAN_DRAGON_DECK } from './sicilianDragonRepertoire';
+import { SICILIAN_ACCELERATED_DRAGON_DECK } from './sicilianAcceleratedDragonRepertoire';
 import { SICILIAN_NAJDORF_DECK } from './sicilianNajdorfRepertoire';
+import { SICILIAN_TAIMANOV_DECK } from './sicilianTaimanovRepertoire';
 import { normalizeFen } from '../engine/openingGraph';
 import { getRemainingNewToday } from '../engine/profileStore';
 import { getDueNodes, getNewNodes } from '../engine/progressStore';
@@ -54,6 +57,9 @@ export const OPENINGS_REGISTRY: OpeningDeck[] = [
   QUEENS_GAMBIT_DECK,
   SICILIAN_ANTI_DECK,
   SICILIAN_NAJDORF_DECK,
+  SICILIAN_DRAGON_DECK,
+  SICILIAN_ACCELERATED_DRAGON_DECK,
+  SICILIAN_TAIMANOV_DECK,
 ];
 
 export function getOpeningById(id: OpeningId): OpeningDeck | undefined {
