@@ -158,6 +158,7 @@ export interface PlanQuizRecord {
   lastAnsweredAt: string;
   nextDueAt: string;
   streak: number;
+  lastQuestionIndex?: number;
 }
 
 export interface UserProfile {
@@ -196,6 +197,12 @@ export interface MiddlegameQuizOption {
   explanation: string;
 }
 
+export interface PlanQuiz {
+  question: string;
+  options: [MiddlegameQuizOption, MiddlegameQuizOption, MiddlegameQuizOption];
+  correctIndex: 0 | 1 | 2;
+}
+
 export interface MiddlegamePlan {
   branchId: string;
   structureName: string;
@@ -204,9 +211,6 @@ export interface MiddlegamePlan {
   blackCounterplay: string;
   planArrows: BoardArrow[];
   planHighlights: BoardHighlight[];
-  planQuiz: {
-    question: string;
-    options: MiddlegameQuizOption[];
-    correctIndex: number;
-  };
+  planQuiz: PlanQuiz;
+  planQuizzes: PlanQuiz[];
 }

@@ -1053,9 +1053,15 @@ export function App() {
   );
 
   const handleRecordPlanQuiz = useCallback(
-    (branchId: string, correct: boolean) => {
+    (branchId: string, correct: boolean, questionIndex?: number) => {
       updateProfileWithSync(
-        recordPlanQuizAnswer(profileRef.current, branchId, correct)
+        recordPlanQuizAnswer(
+          profileRef.current,
+          branchId,
+          correct,
+          new Date(),
+          questionIndex
+        )
       );
     },
     [updateProfileWithSync]

@@ -271,7 +271,8 @@ export function recordPlanQuizAnswer(
   profile: UserProfile,
   branchId: string,
   correct: boolean,
-  now: Date = new Date()
+  now: Date = new Date(),
+  questionIndex?: number
 ): UserProfile {
   const prev = profile.planQuizHistory?.[branchId];
   const nextStreak = correct ? (prev?.streak ?? 0) + 1 : 0;
@@ -288,6 +289,11 @@ export function recordPlanQuizAnswer(
     now.getTime() + cooldownDays * 86400000
   ).toISOString();
 
+  const resolvedQuestionIndex =
+    typeof questionIndex === 'number' && questionIndex >= 0
+      ? questionIndex
+      : prev?.lastQuestionIndex;
+
   const next: UserProfile = {
     ...profile,
     updatedAt: now.toISOString(),
@@ -297,6 +303,9 @@ export function recordPlanQuizAnswer(
         lastAnsweredAt: now.toISOString(),
         nextDueAt,
         streak: nextStreak,
+        ...(resolvedQuestionIndex !== undefined
+          ? { lastQuestionIndex: resolvedQuestionIndex }
+          : {}),
       },
     },
   };

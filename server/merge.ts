@@ -41,6 +41,7 @@ export interface PlanQuizRecord {
   lastAnsweredAt: string;
   nextDueAt: string;
   streak: number;
+  lastQuestionIndex?: number;
 }
 
 export interface UserProfile {
@@ -206,7 +207,9 @@ export function isValidUserProfile(val: unknown): val is UserProfile {
         typeof r.lastAnsweredAt !== 'string' ||
         typeof r.nextDueAt !== 'string' ||
         typeof r.streak !== 'number' ||
-        r.streak < 0
+        r.streak < 0 ||
+        (r.lastQuestionIndex !== undefined &&
+          (typeof r.lastQuestionIndex !== 'number' || r.lastQuestionIndex < 0))
       ) {
         return false;
       }

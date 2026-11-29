@@ -17,6 +17,11 @@ import {
   Target,
   X,
 } from 'lucide-react';
+import {
+  selectNextPlanQuizIndex,
+  shufflePlanQuiz,
+  type ShuffledPlanQuiz,
+} from '../engine/planQuizUtils';
 import { MnemonicNoteBox } from './MnemonicNoteBox';
 import type {
   DefenseGroup,
@@ -137,6 +142,9 @@ export function ConceptPanel({
   const [quizOpenBranchId, setQuizOpenBranchId] = useState<string | null>(null);
   const [quizAnswerByBranch, setQuizAnswerByBranch] = useState<
     Record<string, number>
+  >({});
+  const [quizSessionByBranch, setQuizSessionByBranch] = useState<
+    Record<string, { questionIndex: number; quiz: ShuffledPlanQuiz }>
   >({});
 
   const movePairs = groupMovesIntoPairs(activeBranch.canonicalMoves);
@@ -524,59 +532,116 @@ export function ConceptPanel({
             {!quizOpen ? (
               <button
                 type="button"
-                onClick={() => setQuizOpenBranchId(activeBranch.id)}
+                onClick={() => {
+                  const quizzes = middlegamePlan.planQuizzes?.length
+                    ? middlegamePlan.planQuizzes
+                    : [middlegamePlan.planQuiz];
+                  const prevIdx = quizSessionByBranch[activeBranch.id]?.questionIndex;
+                  const nextIdx = selectNextPlanQuizIndex(quizzes.length, prevIdx);
+                  const shuffled = shufflePlanQuiz(quizzes[nextIdx]);
+                  setQuizSessionByBranch((prev) => ({
+                    ...prev,
+                    [activeBranch.id]: { questionIndex: nextIdx, quiz: shuffled },
+                  }));
+                  setQuizAnswerByBranch((prev) => {
+                    const copy = { ...prev };
+                    delete copy[activeBranch.id];
+                    return copy;
+                  });
+                  setQuizOpenBranchId(activeBranch.id);
+                }}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--success-soft)] px-3.5 py-2 text-xs font-semibold text-[var(--success)] ring-1 ring-[var(--success-border)] transition hover:bg-[var(--success-soft)]"
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 Проверить понимание плана
               </button>
             ) : (
-              <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-3">
-                <p className="text-xs font-semibold text-[var(--text-primary)]">
-                  {middlegamePlan.planQuiz.question}
-                </p>
-                <div className="mt-2.5 space-y-1.5">
-                  {middlegamePlan.planQuiz.options.map((opt, idx) => {
-                    const isPicked = selectedQuizIdx === idx;
-                    const isCorrect = idx === middlegamePlan.planQuiz.correctIndex;
-                    const answered = selectedQuizIdx !== undefined;
+              (() => {
+                const quizzes = middlegamePlan.planQuizzes?.length
+                  ? middlegamePlan.planQuizzes
+                  : [middlegamePlan.planQuiz];
+                const activeQuizSession = quizSessionByBranch[activeBranch.id];
+                const displayQuiz = activeQuizSession?.quiz ?? middlegamePlan.planQuiz;
+                const displayIdx = activeQuizSession?.questionIndex ?? 0;
 
-                    return (
-                      <div key={idx}>
+                return (
+                  <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-xs font-semibold text-[var(--text-primary)]">
+                        {displayQuiz.question}
+                      </p>
+                      {quizzes.length > 1 && (
                         <button
                           type="button"
-                          onClick={() =>
-                            setQuizAnswerByBranch((prev) => ({
+                          onClick={() => {
+                            const nextIdx = selectNextPlanQuizIndex(
+                              quizzes.length,
+                              displayIdx
+                            );
+                            const shuffled = shufflePlanQuiz(quizzes[nextIdx]);
+                            setQuizSessionByBranch((prev) => ({
                               ...prev,
-                              [activeBranch.id]: idx,
-                            }))
-                          }
-                          className={`w-full rounded-lg border px-3 py-2 text-left text-xs transition ${
-                            !answered
-                              ? 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-border)]'
-                              : isCorrect
-                                ? 'border-[var(--success-border)] bg-[var(--success-bg)]/18 text-[var(--success-contrast)]'
-                                : isPicked
-                                  ? 'border-[var(--danger-border)] bg-[var(--danger-bg)]/18 text-[var(--danger-contrast)]'
-                                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 text-[var(--text-muted)]/60'
-                          }`}
+                              [activeBranch.id]: {
+                                questionIndex: nextIdx,
+                                quiz: shuffled,
+                              },
+                            }));
+                            setQuizAnswerByBranch((prev) => {
+                              const copy = { ...prev };
+                              delete copy[activeBranch.id];
+                              return copy;
+                            });
+                          }}
+                          className="shrink-0 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 text-[10px] font-medium text-[var(--text-muted)] transition hover:border-[var(--accent-border)] hover:text-[var(--text-primary)]"
                         >
-                          {opt.label}
+                          Другой вопрос ({displayIdx + 1}/{quizzes.length})
                         </button>
-                        {isPicked && (
-                          <p
-                            className={`mt-1 px-1 text-[11px] leading-relaxed ${
-                              isCorrect ? 'text-[var(--success)]' : 'text-[var(--danger)]'
-                            }`}
-                          >
-                            {opt.explanation}
-                          </p>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+                      )}
+                    </div>
+                    <div className="mt-2.5 space-y-1.5">
+                      {displayQuiz.options.map((opt, idx) => {
+                        const isPicked = selectedQuizIdx === idx;
+                        const isCorrect = idx === displayQuiz.correctIndex;
+                        const answered = selectedQuizIdx !== undefined;
+
+                        return (
+                          <div key={idx}>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setQuizAnswerByBranch((prev) => ({
+                                  ...prev,
+                                  [activeBranch.id]: idx,
+                                }))
+                              }
+                              className={`w-full rounded-lg border px-3 py-2 text-left text-xs transition ${
+                                !answered
+                                  ? 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-border)]'
+                                  : isCorrect
+                                    ? 'border-[var(--success-border)] bg-[var(--success-bg)]/18 text-[var(--success-contrast)]'
+                                    : isPicked
+                                      ? 'border-[var(--danger-border)] bg-[var(--danger-bg)]/18 text-[var(--danger-contrast)]'
+                                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 text-[var(--text-muted)]/60'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                            {isPicked && (
+                              <p
+                                className={`mt-1 px-1 text-[11px] leading-relaxed ${
+                                  isCorrect ? 'text-[var(--success)]' : 'text-[var(--danger)]'
+                                }`}
+                              >
+                                {opt.explanation}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()
             )}
           </div>
         </section>

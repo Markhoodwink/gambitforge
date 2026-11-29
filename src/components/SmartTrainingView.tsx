@@ -58,6 +58,11 @@ import {
 } from '../engine/moveDiagnostics';
 import { evaluateWhiteMove, getLegalDests } from '../engine/openingGraph';
 import {
+  selectNextPlanQuizIndex,
+  shufflePlanQuiz,
+  type ShuffledPlanQuiz,
+} from '../engine/planQuizUtils';
+import {
   computeStreakStats,
   getDateKey,
   getRemainingNewToday,
@@ -112,7 +117,11 @@ export interface SmartTrainingViewProps {
     correct?: number;
     newLearned?: number;
   }) => void;
-  onRecordPlanQuiz: (branchId: string, correct: boolean) => void;
+  onRecordPlanQuiz: (
+    branchId: string,
+    correct: boolean,
+    questionIndex?: number
+  ) => void;
   onSetDailyNewLimit: (limit: number) => void;
   onUnlockExtraNew: (amount: number) => void;
   onSwitchToSparring: () => void;
@@ -179,6 +188,24 @@ function formatMoveSequence(moves: string[]): string {
     parts.push(black ? `${moveNum}.${white} ${black}` : `${moveNum}.${white}`);
   }
   return parts.join(' ');
+}
+
+function buildShuffledPlanQuizForBranch(
+  branchId: string,
+  lastQuestionIndex?: number
+): { branchId: string; questionIndex: number; quiz: ShuffledPlanQuiz } | null {
+  const plan = MIDDLEGAME_PLANS[branchId];
+  if (!plan) return null;
+  const quizzes = plan.planQuizzes?.length ? plan.planQuizzes : [plan.planQuiz];
+  const questionIndex = selectNextPlanQuizIndex(
+    quizzes.length,
+    lastQuestionIndex
+  );
+  return {
+    branchId,
+    questionIndex,
+    quiz: shufflePlanQuiz(quizzes[questionIndex]),
+  };
 }
 
 const DEFENSE_GROUP_OPTIONS: Array<{ group: DefenseGroup; label: string }> = [
@@ -368,6 +395,19 @@ export function SmartTrainingView({
   const [mobileWhyOpen, setMobileWhyOpen] = useState<boolean>(false);
   const [scheduleModalOpen, setScheduleModalOpen] = useState<boolean>(false);
   const [isReplayingPath, setIsReplayingPath] = useState<boolean>(false);
+  const [activePlanQuizState, setActivePlanQuizState] = useState<{
+    branchId: string;
+    questionIndex: number;
+    quiz: ShuffledPlanQuiz;
+  } | null>(() =>
+    initialBoot.session.currentCard?.exerciseType === 'plan_check'
+      ? buildShuffledPlanQuizForBranch(
+          initialBoot.session.currentCard.branchId,
+          profile.planQuizHistory?.[initialBoot.session.currentCard.branchId]
+            ?.lastQuestionIndex
+        )
+      : null
+  );
 
   const timerStartRef = useRef<number>(0);
   const pauseStartedAtRef = useRef<number | null>(null);
@@ -436,13 +476,23 @@ export function SmartTrainingView({
       setMobileWhyOpen(false);
       setIsReplayingPath(false);
 
-      if (!card) return;
+      if (!card) {
+        setActivePlanQuizState(null);
+        return;
+      }
       if (card.exerciseType === 'plan_check') {
+        setActivePlanQuizState(
+          buildShuffledPlanQuizForBranch(
+            card.branchId,
+            profile.planQuizHistory?.[card.branchId]?.lastQuestionIndex
+          )
+        );
         setBoardFen(getBranchTerminalFen(card.branchId));
         setLastMove(undefined);
         setCardState({ kind: 'awaiting-move' });
         return;
       }
+      setActivePlanQuizState(null);
 
       const nodeId =
         card.exerciseType === 'chunk3' && card.chunkNodeIds
@@ -458,7 +508,7 @@ export function SmartTrainingView({
       ]);
       setCardState({ kind: 'animating-entry' });
     },
-    [clearTimers]
+    [clearTimers, profile.planQuizHistory]
   );
 
   const currentCard = session.currentCard;
@@ -2062,65 +2112,81 @@ export function SmartTrainingView({
             <div className="text-[11px] font-medium text-[var(--text-muted)]">
               {activePlan.structureName}
             </div>
-            <h2 className="font-serif-title mt-0.5 text-sm font-semibold text-[var(--text-primary)] lg:text-base">
-              {activePlan.planQuiz.question}
-            </h2>
+            {(() => {
+              const displayQuiz =
+                activePlanQuizState?.branchId === currentCard.branchId
+                  ? activePlanQuizState.quiz
+                  : activePlan.planQuiz;
+              return (
+                <>
+                  <h2 className="font-serif-title mt-0.5 text-sm font-semibold text-[var(--text-primary)] lg:text-base">
+                    {displayQuiz.question}
+                  </h2>
 
-            <div className="mt-2.5 space-y-1.5 lg:mt-4 lg:space-y-2">
-              {activePlan.planQuiz.options.map((opt, idx) => {
-                const isPicked = planCheckSelectedIdx === idx;
-                const isCorrect = idx === activePlan.planQuiz.correctIndex;
-                const answered = planCheckSelectedIdx !== null;
+                  <div className="mt-2.5 space-y-1.5 lg:mt-4 lg:space-y-2">
+                    {displayQuiz.options.map((opt, idx) => {
+                      const isPicked = planCheckSelectedIdx === idx;
+                      const isCorrect = idx === displayQuiz.correctIndex;
+                      const answered = planCheckSelectedIdx !== null;
 
-                return (
-                  <div key={idx}>
-                    <button
-                      type="button"
-                      disabled={answered}
-                      onClick={() => {
-                        setPlanCheckSelectedIdx(idx);
-                        onRecordPlanQuiz(currentCard.branchId, isCorrect);
-                        onRecordActivity({
-                          reviews: 1,
-                          correct: isCorrect ? 1 : 0,
-                        });
-                        playMoveSound(
-                          isCorrect ? 'success' : 'error',
-                          mutedRef.current
-                        );
-                        setCardState({
-                          kind: 'solved',
-                          isTeachStep: false,
-                          badgeText: isCorrect
-                            ? 'План распознан верно!'
-                            : 'Изучите стрелки главного прорыва на доске',
-                        });
-                      }}
-                      className={`w-full rounded-lg border px-3 py-2 text-left text-xs leading-snug transition lg:px-3.5 lg:py-2.5 ${
-                        !answered
-                          ? 'border-[var(--border-subtle)] bg-[var(--bg-deep)] text-[var(--text-primary)] hover:border-[var(--accent-border)] hover:bg-[var(--bg-surface-2)]'
-                          : isCorrect
-                            ? 'border-[var(--success-border)] bg-[var(--success-bg)]/18 text-[var(--success-contrast)]'
-                            : isPicked
-                              ? 'border-[var(--danger-border)] bg-[var(--danger-bg)]/18 text-[var(--danger-contrast)]'
-                              : 'border-[var(--border-subtle)] bg-[var(--bg-deep)]/70 text-[var(--text-muted)]/60'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                    {answered && (isPicked || isCorrect) && (
-                      <p
-                        className={`mt-1 px-1 text-[11px] leading-snug ${
-                          isCorrect ? 'text-[var(--success)]' : 'text-[var(--danger)]'
-                        }`}
-                      >
-                        {opt.explanation}
-                      </p>
-                    )}
+                      return (
+                        <div key={idx}>
+                          <button
+                            type="button"
+                            disabled={answered}
+                            onClick={() => {
+                              setPlanCheckSelectedIdx(idx);
+                              onRecordPlanQuiz(
+                                currentCard.branchId,
+                                isCorrect,
+                                activePlanQuizState?.questionIndex
+                              );
+                              onRecordActivity({
+                                reviews: 1,
+                                correct: isCorrect ? 1 : 0,
+                              });
+                              playMoveSound(
+                                isCorrect ? 'success' : 'error',
+                                mutedRef.current
+                              );
+                              setCardState({
+                                kind: 'solved',
+                                isTeachStep: false,
+                                badgeText: isCorrect
+                                  ? 'План распознан верно!'
+                                  : 'Изучите стрелки главного прорыва на доске',
+                              });
+                            }}
+                            className={`w-full rounded-lg border px-3 py-2 text-left text-xs leading-snug transition lg:px-3.5 lg:py-2.5 ${
+                              !answered
+                                ? 'border-[var(--border-subtle)] bg-[var(--bg-deep)] text-[var(--text-primary)] hover:border-[var(--accent-border)] hover:bg-[var(--bg-surface-2)]'
+                                : isCorrect
+                                  ? 'border-[var(--success-border)] bg-[var(--success-bg)]/18 text-[var(--success-contrast)]'
+                                  : isPicked
+                                    ? 'border-[var(--danger-border)] bg-[var(--danger-bg)]/18 text-[var(--danger-contrast)]'
+                                    : 'border-[var(--border-subtle)] bg-[var(--bg-deep)]/70 text-[var(--text-muted)]/60'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                          {answered && (isPicked || isCorrect) && (
+                            <p
+                              className={`mt-1 px-1 text-[11px] leading-snug ${
+                                isCorrect
+                                  ? 'text-[var(--success)]'
+                                  : 'text-[var(--danger)]'
+                              }`}
+                            >
+                              {opt.explanation}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
-                );
-              })}
-            </div>
+                </>
+              );
+            })()}
 
             {cardState.kind === 'solved' && (
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--success-border)] bg-[var(--success-soft)] p-2.5 lg:mt-4 lg:flex-col lg:items-start lg:p-3.5">
