@@ -249,34 +249,45 @@
   text-shadow: none;
 }
 
-.gambit-board .cg-wrap coords.ranks coord:nth-child(odd),
-.gambit-board .cg-wrap coords.files coord:nth-child(even) {
-  color: rgba(28, 26, 23, 0.74);
+.gambit-board {
+  --board-coord-light: rgba(242, 236, 225, 0.90);
+  --board-coord-dark: rgba(28, 26, 23, 0.78);
 }
 
-.gambit-board .cg-wrap coords.ranks coord:nth-child(even),
-.gambit-board .cg-wrap coords.files coord:nth-child(odd) {
-  color: rgba(242, 236, 225, 0.88);
+[data-board-theme="tournament"] .gambit-board {
+  --board-coord-light: #eae9d2;
+  --board-coord-dark: #283d25;
 }
 
-[data-board-theme="oxford"] .gambit-board .cg-wrap coords.ranks coord:nth-child(odd),
-[data-board-theme="oxford"] .gambit-board .cg-wrap coords.files coord:nth-child(even) {
-  color: #003262;
+[data-board-theme="obsidian"] .gambit-board {
+  --board-coord-light: #f2ece1;
+  --board-coord-dark: #201e1b;
 }
 
-[data-board-theme="oxford"] .gambit-board .cg-wrap coords.ranks coord:nth-child(even),
-[data-board-theme="oxford"] .gambit-board .cg-wrap coords.files coord:nth-child(odd) {
-  color: #e4ded3;
+[data-board-theme="oxford"] .gambit-board {
+  --board-coord-light: #e4ded3;
+  --board-coord-dark: #003262;
 }
 
-[data-board-theme="khaki"] .gambit-board .cg-wrap coords.ranks coord:nth-child(odd),
-[data-board-theme="khaki"] .gambit-board .cg-wrap coords.files coord:nth-child(even) {
-  color: #54442e;
+[data-board-theme="khaki"] .gambit-board {
+  --board-coord-light: #e4ded3;
+  --board-coord-dark: #54442e;
 }
 
-[data-board-theme="khaki"] .gambit-board .cg-wrap coords.ranks coord:nth-child(even),
-[data-board-theme="khaki"] .gambit-board .cg-wrap coords.files coord:nth-child(odd) {
-  color: #e4ded3;
+/* Coordinate text on DARK squares -> LIGHT color */
+.gambit-board .cg-wrap coords.ranks:not(.black) coord:nth-child(odd),
+.gambit-board .cg-wrap coords.files:not(.black) coord:nth-child(odd),
+.gambit-board .cg-wrap coords.ranks.black coord:nth-child(even),
+.gambit-board .cg-wrap coords.files.black coord:nth-child(even) {
+  color: var(--board-coord-light);
+}
+
+/* Coordinate text on LIGHT squares -> DARK color */
+.gambit-board .cg-wrap coords.ranks:not(.black) coord:nth-child(even),
+.gambit-board .cg-wrap coords.files:not(.black) coord:nth-child(even),
+.gambit-board .cg-wrap coords.ranks.black coord:nth-child(odd),
+.gambit-board .cg-wrap coords.files.black coord:nth-child(odd) {
+  color: var(--board-coord-dark);
 }
 
 /* Crisp Chess.com-style highlight rings (NEVER filled blobs) and sleek translucent arrows */

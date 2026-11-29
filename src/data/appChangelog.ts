@@ -1,5 +1,5 @@
-export const APP_VERSION = '0.14.0';
-export const APP_VERSION_SHORT = 'v0.14';
+export const APP_VERSION = '0.14.1';
+export const APP_VERSION_SHORT = 'v0.14.1';
 export const SEEN_VERSION_STORAGE_KEY = 'gambitforge_seen_version_v1';
 
 export interface ChangelogEntry {
@@ -11,6 +11,18 @@ export interface ChangelogEntry {
 }
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.14.1',
+    shortVersion: 'v0.14.1',
+    date: '29 ноября 2026',
+    title: 'Контраст координат доски, связки 4–5 ходов и ревинд истории',
+    highlights: [
+      'Исправлен контраст вертикальных координат (1–8) во всех 5 темах доски и обеих ориентациях (белые/чёрные).',
+      'Расширены связки: добавлены связки на 4 и 5 ходов, а в «Умный микс» теперь органично включаются 4-ходовые связки.',
+      'Универсальный ревинд истории (⏮ ◀ ▶ ⏭): возможность отмотать любую карточку к 1-му ходу, изучить возникновение позиции и вернуться обратно.',
+      'Пауза таймера при просмотре истории — изучение порядка ходов не снижает скоростной балл FSRS.',
+    ],
+  },
   {
     version: '0.14.0',
     shortVersion: 'v0.14',

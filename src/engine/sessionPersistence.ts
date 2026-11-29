@@ -29,7 +29,7 @@ export interface PersistedSessionSnapshot {
   latenciesMs: number[];
   mistakesByBranch: Record<string, number>;
   lastBranchId: string | null;
-  activeChunkStep: 0 | 1 | 2;
+  activeChunkStep: number;
   savedAt: string;
 }
 
@@ -69,7 +69,7 @@ export function createSnapshotFromSession({
   key: Required<SessionSnapshotKey>;
   session: SessionState;
   taughtNodeIds: string[];
-  activeChunkStep: 0 | 1 | 2;
+  activeChunkStep: number;
   now?: Date;
 }): PersistedSessionSnapshot {
   const queue = session.currentCard
@@ -110,7 +110,7 @@ export function createSnapshotFromSession({
 export function restoreSessionFromSnapshot(snapshot: PersistedSessionSnapshot): {
   session: SessionState;
   taughtNodeIds: string[];
-  activeChunkStep: 0 | 1 | 2;
+  activeChunkStep: number;
   sessionMode: TrainingSessionMode;
 } {
   const safeIndex = Math.max(
@@ -169,11 +169,15 @@ export function loadActiveSessionSnapshot(
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<PersistedSessionSnapshot>;
 
+    const normalizeFormat = (fmt?: string) =>
+      fmt === 'chunks' ? 'chunks_3' : fmt;
+
     if (
       parsed.accountKey !== expected.accountKey ||
       parsed.dateKey !== expected.dateKey ||
       parsed.scopeKey !== expected.scopeKey ||
-      parsed.formatMode !== expected.formatMode ||
+      normalizeFormat(parsed.formatMode) !==
+        normalizeFormat(expected.formatMode) ||
       (expected.sessionMode !== undefined &&
         parsed.sessionMode !== expected.sessionMode)
     ) {
@@ -197,7 +201,8 @@ export function loadActiveSessionSnapshot(
       accountKey: parsed.accountKey,
       dateKey: parsed.dateKey,
       scopeKey: parsed.scopeKey,
-      formatMode: parsed.formatMode,
+      formatMode: (normalizeFormat(parsed.formatMode) ??
+        'mixed') as TrainingFormat,
       sessionMode:
         parsed.sessionMode === 'cram_dry_run' ? 'cram_dry_run' : 'scientific',
       queue: parsed.queue,
@@ -234,7 +239,9 @@ export function loadActiveSessionSnapshot(
       lastBranchId:
         typeof parsed.lastBranchId === 'string' ? parsed.lastBranchId : null,
       activeChunkStep:
-        parsed.activeChunkStep === 1 || parsed.activeChunkStep === 2
+        typeof parsed.activeChunkStep === 'number' &&
+        parsed.activeChunkStep >= 0 &&
+        parsed.activeChunkStep <= 4
           ? parsed.activeChunkStep
           : 0,
       savedAt:

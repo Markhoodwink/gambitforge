@@ -321,8 +321,69 @@ describe('Zero-Echo sessionQueue scheduler', () => {
       trainingFormat: 'mixed',
       branchDecisionIds: QG_BRANCH_DECISION_IDS,
     });
-    expect(mixedQueue.some((c) => c.exerciseType === 'chunk3')).toBe(true);
+    expect(
+      mixedQueue.some(
+        (c) => c.exerciseType === 'chunk4' || c.exerciseType === 'chunk3'
+      )
+    ).toBe(true);
     expect(mixedQueue.some((c) => c.exerciseType === 'plan_check')).toBe(true);
+  });
+
+  it('builds 3-, 4-, and 5-move chunk drills and gracefully clamps if fewer moves remain', () => {
+    const past = new Date('2026-11-28T06:00:00.000Z');
+    const branchId = 'qgd-knight-nxd5';
+    const branchIds = QG_BRANCH_DECISION_IDS[branchId];
+    // branchIds has 6 decision nodes: [idx 0..5]
+    let progress: ProgressMap = {};
+    for (const id of branchIds) {
+      progress = gradeNodeWithFsrs(progress, id, Rating.Again, 3000, past).nextProgress;
+    }
+
+    // 4-move chunk
+    const chunk4 = buildChunkDrill({
+      anchorNodeId: branchIds[1],
+      branchId,
+      branchDecisionIds: QG_BRANCH_DECISION_IDS,
+      progress,
+      coldStartMap: QG_COLD_START_MAP,
+      targetLength: 4,
+    });
+    expect(chunk4).not.toBeNull();
+    expect(chunk4!.nodeIds).toHaveLength(4);
+
+    // 5-move chunk
+    const chunk5 = buildChunkDrill({
+      anchorNodeId: branchIds[1],
+      branchId,
+      branchDecisionIds: QG_BRANCH_DECISION_IDS,
+      progress,
+      coldStartMap: QG_COLD_START_MAP,
+      targetLength: 5,
+    });
+    expect(chunk5).not.toBeNull();
+    expect(chunk5!.nodeIds).toHaveLength(5);
+
+    // Clamping: when only 3 moves are learned/seen, targetLength: 5 clamps to 3
+    let partialProgress: ProgressMap = {};
+    for (let i = 0; i < 3; i++) {
+      partialProgress = gradeNodeWithFsrs(
+        partialProgress,
+        branchIds[i],
+        Rating.Again,
+        3000,
+        past
+      ).nextProgress;
+    }
+    const clampedChunk = buildChunkDrill({
+      anchorNodeId: branchIds[1],
+      branchId,
+      branchDecisionIds: QG_BRANCH_DECISION_IDS,
+      progress: partialProgress,
+      coldStartMap: QG_COLD_START_MAP,
+      targetLength: 5,
+    });
+    expect(clampedChunk).not.toBeNull();
+    expect(clampedChunk!.nodeIds).toHaveLength(3);
   });
 
   it('transitions a taught card out of new immediately and respects planQuizHistory cooldowns', () => {

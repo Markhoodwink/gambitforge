@@ -196,4 +196,31 @@ describe('sessionPersistence across tab switches and restarts', () => {
       })
     ).toBeNull();
   });
+
+  it('maps legacy chunks format to chunks_3 and preserves activeChunkStep up to 4', () => {
+    const state = createSessionState(makeSampleCards());
+    const snapshot = createSnapshotFromSession({
+      key: {
+        accountKey: 'user-chunks',
+        dateKey: '2026-11-29',
+        scopeKey: 'all',
+        formatMode: 'chunks',
+        sessionMode: 'scientific',
+      },
+      session: state,
+      taughtNodeIds: [],
+      activeChunkStep: 3,
+    });
+    saveActiveSessionSnapshot(snapshot);
+
+    const loaded = loadActiveSessionSnapshot({
+      accountKey: 'user-chunks',
+      dateKey: '2026-11-29',
+      scopeKey: 'all',
+      formatMode: 'chunks_3',
+    });
+    expect(loaded).not.toBeNull();
+    expect(loaded!.formatMode).toBe('chunks_3');
+    expect(loaded!.activeChunkStep).toBe(3);
+  });
 });

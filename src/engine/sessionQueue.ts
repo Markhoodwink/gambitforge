@@ -12,7 +12,12 @@ import { getDueNodes, getNewNodes } from './progressStore';
 
 export type SessionCardKind = 'due' | 'new' | 'practice';
 export type SessionCardPhase = 'teach' | 'test' | 'echo';
-export type ExerciseType = 'single' | 'chunk3' | 'plan_check';
+export type ExerciseType =
+  | 'single'
+  | 'chunk3'
+  | 'chunk4'
+  | 'chunk5'
+  | 'plan_check';
 
 export interface SessionCard {
   nodeId: string;
@@ -23,7 +28,7 @@ export interface SessionCard {
   fromEchoBuffer: boolean;
   exerciseType?: ExerciseType;
   isContextCheck?: boolean;
-  chunkNodeIds?: [string, string, string];
+  chunkNodeIds?: string[];
 }
 
 export interface PendingEchoItem {
@@ -64,8 +69,8 @@ export interface BuildSessionParams {
 export interface ChunkDrillSpec {
   anchorNodeId: string;
   branchId: string;
-  nodeIds: [string, string, string];
-  moveNumbers: [number, number, number];
+  nodeIds: string[];
+  moveNumbers: number[];
 }
 
 export function resolveScopeNodeIds({
@@ -126,6 +131,7 @@ export function buildChunkDrill({
   progress,
   coldStartMap,
   requireAllSeen = true,
+  targetLength = 3,
 }: {
   anchorNodeId: string;
   branchId: string;
@@ -133,37 +139,39 @@ export function buildChunkDrill({
   progress: ProgressMap;
   coldStartMap: Record<string, ColdStartContext>;
   requireAllSeen?: boolean;
+  targetLength?: 3 | 4 | 5;
 }): ChunkDrillSpec | null {
   const seq = branchDecisionIds[branchId] ?? [];
   const idx = seq.indexOf(anchorNodeId);
   if (idx === -1 || seq.length < 3) return null;
 
-  const candidateStarts = [idx, idx - 1, idx - 2];
-  for (const start of candidateStarts) {
-    if (start < 0 || start + 2 >= seq.length) continue;
-    const n0 = seq[start];
-    const n1 = seq[start + 1];
-    const n2 = seq[start + 2];
-    const c0 = coldStartMap[n0];
-    const c1 = coldStartMap[n1];
-    const c2 = coldStartMap[n2];
-    if (!c0 || !c1 || !c2) continue;
-
-    if (
-      requireAllSeen &&
-      ((progress[n0]?.attempts ?? 0) === 0 ||
-        (progress[n1]?.attempts ?? 0) === 0 ||
-        (progress[n2]?.attempts ?? 0) === 0)
-    ) {
-      continue;
+  const minLen = 3;
+  for (let len = targetLength; len >= minLen; len -= 1) {
+    if (seq.length < len) continue;
+    const candidateStarts: number[] = [];
+    for (let offset = 0; offset < len; offset += 1) {
+      candidateStarts.push(idx - offset);
     }
+    for (const start of candidateStarts) {
+      if (start < 0 || start + len > seq.length) continue;
+      const candidateIds = seq.slice(start, start + len);
+      const contexts = candidateIds.map((nid) => coldStartMap[nid]);
+      if (contexts.some((ctx) => !ctx)) continue;
 
-    return {
-      anchorNodeId,
-      branchId,
-      nodeIds: [n0, n1, n2],
-      moveNumbers: [c0.moveNumber, c1.moveNumber, c2.moveNumber],
-    };
+      if (
+        requireAllSeen &&
+        candidateIds.some((nid) => (progress[nid]?.attempts ?? 0) === 0)
+      ) {
+        continue;
+      }
+
+      return {
+        anchorNodeId,
+        branchId,
+        nodeIds: candidateIds,
+        moveNumbers: contexts.map((ctx) => ctx.moveNumber),
+      };
+    }
   }
 
   return null;
@@ -227,17 +235,39 @@ function applyTrainingFormatAndPlans({
     }
   });
 
-  // In mixed mode ~28% (at least 1 when >=2 eligible reviews) become 3-move chunks; in chunks mode 100% of eligible reviews.
+  const isChunkMode =
+    trainingFormat === 'chunks' ||
+    trainingFormat === 'chunks_3' ||
+    trainingFormat === 'chunks_4' ||
+    trainingFormat === 'chunks_5';
+
+  const defaultChunkTargetLength: 3 | 4 | 5 =
+    trainingFormat === 'chunks_5'
+      ? 5
+      : trainingFormat === 'chunks_4'
+        ? 4
+        : trainingFormat === 'mixed'
+          ? 4
+          : 3;
+
+  // In mixed mode ~28% (at least 1 when >=2 eligible reviews) become 3- or 4-move chunks; in chunks mode 100% of eligible reviews.
   const wantChunks = new Set<number>();
-  if (trainingFormat === 'chunks') {
+  if (isChunkMode) {
     for (const idx of eligibleReviewIndices) wantChunks.add(idx);
   } else if (trainingFormat === 'mixed' && eligibleReviewIndices.length >= 2) {
     const targetCount = Math.max(
       1,
       Math.round(eligibleReviewIndices.length * 0.28)
     );
-    const step = Math.max(1, Math.floor(eligibleReviewIndices.length / targetCount));
-    for (let i = 0; i < eligibleReviewIndices.length && wantChunks.size < targetCount; i += step) {
+    const step = Math.max(
+      1,
+      Math.floor(eligibleReviewIndices.length / targetCount)
+    );
+    for (
+      let i = 0;
+      i < eligibleReviewIndices.length && wantChunks.size < targetCount;
+      i += step
+    ) {
       wantChunks.add(eligibleReviewIndices[i]);
     }
   }
@@ -262,17 +292,24 @@ function applyTrainingFormatAndPlans({
           progress,
           coldStartMap,
           requireAllSeen: !isDryRun || (progress[card.nodeId]?.attempts ?? 0) > 0,
+          targetLength: defaultChunkTargetLength,
         });
         if (chunk) break;
       }
 
       if (chunk) {
         chunk.nodeIds.forEach((nid) => coveredInChunk.add(nid));
+        const exerciseType: ExerciseType =
+          chunk.nodeIds.length === 5
+            ? 'chunk5'
+            : chunk.nodeIds.length === 4
+              ? 'chunk4'
+              : 'chunk3';
         transformed.push({
           ...card,
           nodeId: chunk.nodeIds[0],
           branchId: chunk.branchId,
-          exerciseType: 'chunk3',
+          exerciseType,
           chunkNodeIds: chunk.nodeIds,
         });
         continue;
@@ -283,7 +320,7 @@ function applyTrainingFormatAndPlans({
   }
 
   // Insert Plan Check ("Скан плана") respecting per-branch SRS cooldowns, max 1 per 6-card batch
-  if (trainingFormat === 'mixed' && transformed.length >= 4) {
+  if (trainingFormat === 'mixed' && cards.length >= 4 && transformed.length >= 2) {
     const nowMs = now.getTime();
     const candidateBranches =
       scopeBranchIds && scopeBranchIds.length > 0
@@ -337,7 +374,7 @@ function applyTrainingFormatAndPlans({
           });
         }
       }
-      if (planPickIdx === 0 && transformed.length >= 4) {
+      if (planPickIdx === 0) {
         const branchId = eligibleBranches[0];
         withPlans.push({
           nodeId: `plan:${branchId}`,

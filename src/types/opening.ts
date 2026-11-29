@@ -63,7 +63,13 @@ export interface OpeningNode {
 export type TrainingStrictness = 'strict' | 'flexible';
 export type DefenseGroup = 'e6' | 'c6' | 'dxc4' | 'other' | string;
 export type RepertoireTier = 1 | 2 | 3;
-export type TrainingFormat = 'mixed' | 'single' | 'chunks';
+export type TrainingFormat =
+  | 'mixed'
+  | 'single'
+  | 'chunks'
+  | 'chunks_3'
+  | 'chunks_4'
+  | 'chunks_5';
 
 export type TrainingScope =
   | { kind: 'all' }

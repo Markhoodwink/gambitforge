@@ -65,7 +65,15 @@ export function loadTrainingFormat(): TrainingFormat {
     const raw = storage.getItem(TRAINING_PREFS_KEY);
     if (!raw) return 'mixed';
     const parsed = JSON.parse(raw) as StoredTrainingPrefs;
-    if (parsed.format === 'single' || parsed.format === 'chunks') {
+    if (parsed.format === 'chunks') {
+      return 'chunks_3';
+    }
+    if (
+      parsed.format === 'single' ||
+      parsed.format === 'chunks_3' ||
+      parsed.format === 'chunks_4' ||
+      parsed.format === 'chunks_5'
+    ) {
       return parsed.format;
     }
     return 'mixed';

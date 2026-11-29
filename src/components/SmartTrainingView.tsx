@@ -64,7 +64,11 @@ import {
   PLAYABLE_THRESHOLD_CP,
   STRONG_EQUIVALENT_CP,
 } from '../engine/moveDiagnostics';
-import { evaluatePlayerMove, getLegalDests } from '../engine/openingGraph';
+import {
+  evaluatePlayerMove,
+  getLegalDests,
+} from '../engine/openingGraph';
+import { buildPositionHistory } from '../engine/moveHistory';
 import {
   selectNextPlanQuizIndex,
   shufflePlanQuiz,
@@ -227,8 +231,10 @@ const DEFENSE_GROUP_OPTIONS: Array<{ group: DefenseGroup; label: string }> = [
 
 const FORMAT_OPTIONS: Array<{ value: TrainingFormat; label: string }> = [
   { value: 'mixed', label: 'Умный микс' },
-  { value: 'single', label: 'Только 1 ход' },
-  { value: 'chunks', label: 'Связки 3 ходов' },
+  { value: 'single', label: '1 ход' },
+  { value: 'chunks_3', label: '3 хода' },
+  { value: 'chunks_4', label: '4 хода' },
+  { value: 'chunks_5', label: '5 ходов' },
 ];
 
 function getScopeLabel(scope: TrainingScope): string {
@@ -328,7 +334,7 @@ export function SmartTrainingView({
   const [initialBoot] = useState<{
     session: SessionState;
     taughtNodeIds: string[];
-    activeChunkStep: 0 | 1 | 2;
+    activeChunkStep: number;
     sessionMode: 'scientific' | 'cram_dry_run';
   }>(() => {
     const hasTargeted = Boolean(targetedWeakIds && targetedWeakIds.length > 0);
@@ -392,8 +398,8 @@ export function SmartTrainingView({
   );
 
   const firstActiveNodeId =
-    session.currentCard?.exerciseType === 'chunk3' &&
-    session.currentCard.chunkNodeIds
+    Boolean(session.currentCard?.exerciseType?.startsWith('chunk')) &&
+    session.currentCard?.chunkNodeIds
       ? session.currentCard.chunkNodeIds[initialBoot.activeChunkStep]
       : session.currentCard?.exerciseType === 'plan_check'
         ? undefined
@@ -423,7 +429,7 @@ export function SmartTrainingView({
   const [elapsedMs, setElapsedMs] = useState<number>(0);
   const [refutationArrow, setRefutationArrow] = useState<DrawShape | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
-  const [chunkStepIndex, setChunkStepIndex] = useState<0 | 1 | 2>(
+  const [chunkStepIndex, setChunkStepIndex] = useState<number>(
     initialBoot.activeChunkStep
   );
   const [chunkResults, setChunkResults] = useState<
@@ -536,7 +542,7 @@ export function SmartTrainingView({
       setActivePlanQuizState(null);
 
       const nodeId =
-        card.exerciseType === 'chunk3' && card.chunkNodeIds
+        Boolean(card.exerciseType?.startsWith('chunk')) && card.chunkNodeIds
           ? card.chunkNodeIds[0]
           : card.nodeId;
       const ctx = getColdStartEntry(nodeId);
@@ -555,8 +561,8 @@ export function SmartTrainingView({
   const currentCard = session.currentCard;
   const isPlanCheckCard = currentCard?.exerciseType === 'plan_check';
   const isChunkCard =
-    currentCard?.exerciseType === 'chunk3' &&
-    Boolean(currentCard.chunkNodeIds);
+    Boolean(currentCard?.exerciseType?.startsWith('chunk')) &&
+    Boolean(currentCard?.chunkNodeIds && currentCard.chunkNodeIds.length > 0);
   const activeNodeId = isPlanCheckCard
     ? undefined
     : isChunkCard
@@ -638,7 +644,8 @@ export function SmartTrainingView({
   useEffect(() => {
     if (!currentCard || currentCard.exerciseType === 'plan_check') return;
     const targetId =
-      currentCard.exerciseType === 'chunk3' && currentCard.chunkNodeIds
+      Boolean(currentCard.exerciseType?.startsWith('chunk')) &&
+      currentCard.chunkNodeIds
         ? currentCard.chunkNodeIds[chunkStepIndex]
         : currentCard.nodeId;
     const ctx = getColdStartEntry(targetId);
@@ -945,8 +952,12 @@ export function SmartTrainingView({
           ]
         : chunkResults;
 
-      if (isChunkCard && currentCard.chunkNodeIds && chunkStepIndex < 2) {
-        const nextIdx = (chunkStepIndex + 1) as 0 | 1 | 2;
+      if (
+        isChunkCard &&
+        currentCard.chunkNodeIds &&
+        chunkStepIndex < currentCard.chunkNodeIds.length - 1
+      ) {
+        const nextIdx = chunkStepIndex + 1;
         const nextNodeId = currentCard.chunkNodeIds[nextIdx];
         const nextCtx = getColdStartEntry(nextNodeId);
         setChunkResults(nextChunkResults);
@@ -1412,6 +1423,131 @@ export function SmartTrainingView({
       ? activeAllDecisionIds
       : scopeInfo.focusedNodeIds;
 
+  const activeBranch = currentCard
+    ? getBranchById(currentCard.branchId)
+    : undefined;
+
+  const targetPly = useMemo(() => {
+    if (!currentCard) return 0;
+    if (isPlanCheckCard) {
+      return activePlanBranch ? activePlanBranch.canonicalMoves.length : 0;
+    }
+    if (cardState.kind === 'solved') {
+      return Math.min(
+        (currentColdCtx?.plyIndex ?? 0) + 1,
+        activeBranch?.canonicalMoves.length ?? 0
+      );
+    }
+    return currentColdCtx?.plyIndex ?? 0;
+  }, [
+    currentCard,
+    isPlanCheckCard,
+    activePlanBranch,
+    cardState.kind,
+    currentColdCtx?.plyIndex,
+    activeBranch?.canonicalMoves.length,
+  ]);
+
+  const historyFrames = useMemo(
+    () => buildPositionHistory(activeBranch?.canonicalMoves ?? [], targetPly),
+    [activeBranch?.canonicalMoves, targetPly]
+  );
+
+  const [inspectState, setInspectState] = useState<{
+    cardKey: string;
+    step: number;
+    ply: number;
+  } | null>(null);
+
+  const inspectPly =
+    inspectState &&
+    inspectState.cardKey === activeCardKey &&
+    inspectState.step === chunkStepIndex
+      ? inspectState.ply
+      : null;
+
+  const isInspectingHistory = inspectPly !== null && inspectPly < targetPly;
+
+  const handleStepHistory = useCallback(
+    (newPly: number | null) => {
+      if (newPly === null || newPly >= targetPly) {
+        setInspectState(null);
+        resumeTimer();
+      } else {
+        const clamped = Math.max(0, Math.min(targetPly - 1, newPly));
+        if (inspectPly === null) {
+          pauseTimer();
+        }
+        setInspectState({
+          cardKey: activeCardKey,
+          step: chunkStepIndex,
+          ply: clamped,
+        });
+      }
+    },
+    [
+      targetPly,
+      inspectPly,
+      activeCardKey,
+      chunkStepIndex,
+      pauseTimer,
+      resumeTimer,
+    ]
+  );
+
+  useEffect(() => {
+    if (!currentCard) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        (e.target as HTMLElement)?.isContentEditable
+      ) {
+        return;
+      }
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        const cur = inspectPly ?? targetPly;
+        if (cur > 0) {
+          handleStepHistory(cur - 1);
+        }
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        const cur = inspectPly ?? targetPly;
+        if (cur < targetPly) {
+          const next = cur + 1;
+          handleStepHistory(next >= targetPly ? null : next);
+        }
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        handleStepHistory(0);
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        handleStepHistory(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [currentCard, inspectPly, targetPly, handleStepHistory]);
+
+  const displayFen = isInspectingHistory
+    ? historyFrames[inspectPly]?.fen ??
+      (boardFen || currentColdCtx?.targetFen || '')
+    : boardFen || currentColdCtx?.targetFen || '';
+
+  const displayLastMove = isInspectingHistory
+    ? historyFrames[inspectPly]?.lastMove
+    : lastMove;
+
+  const displayDests = isInspectingHistory ? new Map() : dests;
+  const displayMovable = isInspectingHistory
+    ? undefined
+    : dests.size > 0
+      ? activePlayerColor
+      : undefined;
+  const displayShapes = isInspectingHistory ? [] : autoShapes;
+
   const teachBranch =
     currentCard && !isChunkCard && !isPlanCheckCard
       ? getBranchById(currentCard.branchId)
@@ -1428,7 +1564,9 @@ export function SmartTrainingView({
 
   const cardReasonBadge = useMemo(() => {
     if (!currentCard || isPlanCheckCard) return null;
-    if (isChunkCard) return 'Связка 3 ходов';
+    if (isChunkCard && currentCard.chunkNodeIds) {
+      return `Связка ${currentCard.chunkNodeIds.length} ходов`;
+    }
     if (currentCard.phase === 'teach') {
       return `Новая ветка · Ступень ${currentColdCtx?.tier ?? 1}/3`;
     }
@@ -1461,7 +1599,7 @@ export function SmartTrainingView({
   const handleReplayFromStart = useCallback(() => {
     if (
       !currentColdCtx ||
-      teachContextMoves.length === 0 ||
+      historyFrames.length === 0 ||
       cardState.kind === 'solved'
     ) {
       return;
@@ -1469,19 +1607,17 @@ export function SmartTrainingView({
     clearTimers();
     pauseTimer();
     setIsReplayingPath(true);
+    setInspectState(null);
 
-    const chess = new Chess();
-    setBoardFen(chess.fen());
-    setLastMove(undefined);
-
-    teachContextMoves.forEach((san, idx) => {
+    historyFrames.forEach((frame, idx) => {
       schedule(() => {
-        const mv = chess.move(san);
-        setBoardFen(chess.fen());
-        setLastMove([mv.from as cg.Key, mv.to as cg.Key]);
-        playMoveSound(mv.captured ? 'capture' : 'move', mutedRef.current);
+        setBoardFen(frame.fen);
+        setLastMove(frame.lastMove);
+        if (frame.san) {
+          playMoveSound('move', mutedRef.current);
+        }
 
-        if (idx === teachContextMoves.length - 1) {
+        if (idx === historyFrames.length - 1) {
           setIsReplayingPath(false);
           setBoardFen(currentColdCtx.targetFen);
           setLastMove([
@@ -1494,7 +1630,7 @@ export function SmartTrainingView({
     });
   }, [
     currentColdCtx,
-    teachContextMoves,
+    historyFrames,
     cardState.kind,
     clearTimers,
     pauseTimer,
@@ -2246,15 +2382,83 @@ export function SmartTrainingView({
           <div className="mx-auto w-[min(100%,calc(100dvh-355px))] min-w-[236px] lg:w-full lg:max-w-[520px]">
             <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 sm:p-2 lg:p-2.5">
               <ChessBoard
-                fen={boardFen}
+                fen={displayFen}
                 orientation={activePlayerColor}
                 turnColor={activePlayerColor === 'white' ? 'black' : 'white'}
-                dests={dests}
-                autoShapes={autoShapes}
+                lastMove={displayLastMove}
+                dests={new Map()}
+                autoShapes={isInspectingHistory ? [] : autoShapes}
                 onMove={() => {}}
               />
-              <div className="mt-1.5 hidden items-center justify-between px-1 text-xs text-[var(--text-muted)] lg:flex">
-                <span>Позиция на 10-м ходу · {activePlanBranch.eco}</span>
+              <div className="mt-1.5 flex items-center justify-between px-1 text-xs text-[var(--text-muted)]">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  {isInspectingHistory ? (
+                    <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[var(--accent)]">
+                      <span>
+                        История:{' '}
+                        {historyFrames[inspectPly]?.moveNumber
+                          ? `ход ${historyFrames[inspectPly].moveNumber}`
+                          : 'старт'}{' '}
+                        ({inspectPly}/{targetPly})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleStepHistory(null)}
+                        className="rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] text-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)]"
+                      >
+                        К позиции
+                      </button>
+                    </span>
+                  ) : (
+                    <span>Позиция на 10-м ходу · {activePlanBranch.eco}</span>
+                  )}
+                </div>
+
+                {/* Ревинд-кластер */}
+                <div className="inline-flex items-center rounded border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-0.5">
+                  <button
+                    type="button"
+                    title="К 1-му ходу (Home)"
+                    disabled={(inspectPly ?? targetPly) === 0}
+                    onClick={() => handleStepHistory(0)}
+                    className="rounded px-1.5 py-0.5 text-[10px] font-bold text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30"
+                  >
+                    ⏮
+                  </button>
+                  <button
+                    type="button"
+                    title="Ход назад (←)"
+                    disabled={(inspectPly ?? targetPly) === 0}
+                    onClick={() =>
+                      handleStepHistory((inspectPly ?? targetPly) - 1)
+                    }
+                    className="rounded px-1.5 py-0.5 text-[10px] font-bold text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30"
+                  >
+                    ◀
+                  </button>
+                  <button
+                    type="button"
+                    title="Ход вперёд (→)"
+                    disabled={(inspectPly ?? targetPly) >= targetPly}
+                    onClick={() => {
+                      const cur = inspectPly ?? targetPly;
+                      handleStepHistory(cur + 1 >= targetPly ? null : cur + 1);
+                    }}
+                    className="rounded px-1.5 py-0.5 text-[10px] font-bold text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30"
+                  >
+                    ▶
+                  </button>
+                  <button
+                    type="button"
+                    title="К позиции (End)"
+                    disabled={(inspectPly ?? targetPly) >= targetPly}
+                    onClick={() => handleStepHistory(null)}
+                    className="rounded px-1.5 py-0.5 text-[10px] font-bold text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30"
+                  >
+                    ⏭
+                  </button>
+                </div>
+
                 <span className="font-mono text-[11px] text-[var(--success)]">
                   Скан плана
                 </span>
@@ -2377,9 +2581,11 @@ export function SmartTrainingView({
             <div className="flex min-w-0 items-center gap-1.5">
               {isChunkCard && currentCard.chunkNodeIds ? (
                 <span className="inline-flex items-center gap-1.5 rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent)]">
-                  <span>Связка {chunkStepIndex + 1}/3</span>
+                  <span>
+                    Связка {chunkStepIndex + 1}/{currentCard.chunkNodeIds.length}
+                  </span>
                   <span className="inline-flex items-center gap-1">
-                    {[0, 1, 2].map((dotIdx) => (
+                    {currentCard.chunkNodeIds.map((_, dotIdx) => (
                       <span
                         key={dotIdx}
                         className={`h-1.5 w-1.5 rounded-full ${
@@ -2486,26 +2692,93 @@ export function SmartTrainingView({
             )}
             <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 sm:p-2 lg:p-2.5">
               <ChessBoard
-                fen={boardFen || currentColdCtx!.targetFen}
+                fen={displayFen}
                 orientation={activePlayerColor}
                 turnColor={turnColor}
-                movableColor={dests.size > 0 ? activePlayerColor : undefined}
-                dests={dests}
-                lastMove={lastMove}
+                movableColor={displayMovable}
+                dests={displayDests}
+                lastMove={displayLastMove}
                 check={checkColor}
-                autoShapes={autoShapes}
+                autoShapes={displayShapes}
                 onMove={handleMove}
               />
 
-              <div className="mt-2 hidden items-center justify-between px-1 text-xs text-[var(--text-muted)] lg:flex">
-                <span>
-                  Ход {currentColdCtx!.moveNumber} ·{' '}
-                  <strong className="text-[var(--text-primary)]">
-                    {activePlayerColor === 'white'
-                      ? '♔ Ход белых'
-                      : '♚ Ход чёрных'}
-                  </strong>
-                </span>
+              <div className="mt-2 flex items-center justify-between px-1 text-xs text-[var(--text-muted)]">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  {isInspectingHistory ? (
+                    <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[var(--accent)]">
+                      <span>
+                        История:{' '}
+                        {historyFrames[inspectPly]?.moveNumber
+                          ? `ход ${historyFrames[inspectPly].moveNumber}`
+                          : 'старт'}{' '}
+                        ({inspectPly}/{targetPly})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleStepHistory(null)}
+                        className="rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] text-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)]"
+                      >
+                        К позиции
+                      </button>
+                    </span>
+                  ) : (
+                    <span>
+                      Ход {currentColdCtx!.moveNumber} ·{' '}
+                      <strong className="text-[var(--text-primary)]">
+                        {activePlayerColor === 'white'
+                          ? '♔ Ход белых'
+                          : '♚ Ход чёрных'}
+                      </strong>
+                    </span>
+                  )}
+                </div>
+
+                {/* Ревинд-кластер */}
+                <div className="inline-flex items-center rounded border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-0.5">
+                  <button
+                    type="button"
+                    title="К 1-му ходу (Home)"
+                    disabled={(inspectPly ?? targetPly) === 0}
+                    onClick={() => handleStepHistory(0)}
+                    className="rounded px-1.5 py-0.5 text-[10px] font-bold text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30"
+                  >
+                    ⏮
+                  </button>
+                  <button
+                    type="button"
+                    title="Ход назад (←)"
+                    disabled={(inspectPly ?? targetPly) === 0}
+                    onClick={() =>
+                      handleStepHistory((inspectPly ?? targetPly) - 1)
+                    }
+                    className="rounded px-1.5 py-0.5 text-[10px] font-bold text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30"
+                  >
+                    ◀
+                  </button>
+                  <button
+                    type="button"
+                    title="Ход вперёд (→)"
+                    disabled={(inspectPly ?? targetPly) >= targetPly}
+                    onClick={() => {
+                      const cur = inspectPly ?? targetPly;
+                      handleStepHistory(cur + 1 >= targetPly ? null : cur + 1);
+                    }}
+                    className="rounded px-1.5 py-0.5 text-[10px] font-bold text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30"
+                  >
+                    ▶
+                  </button>
+                  <button
+                    type="button"
+                    title="К активной позиции (End)"
+                    disabled={(inspectPly ?? targetPly) >= targetPly}
+                    onClick={() => handleStepHistory(null)}
+                    className="rounded px-1.5 py-0.5 text-[10px] font-bold text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30"
+                  >
+                    ⏭
+                  </button>
+                </div>
+
                 <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[var(--text-muted)]">
                   <Clock className="h-3 w-3 opacity-70" />
                   {formatLatencySeconds(elapsedMs)}
@@ -2522,12 +2795,16 @@ export function SmartTrainingView({
                   {isChunkCard && currentCard.chunkNodeIds ? (
                     <span className="inline-flex items-center gap-2 rounded-md bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--accent)] ring-1 ring-[var(--accent-border)]">
                       <span>
-                        Связка 3 ходов · Ходы{' '}
+                        Связка {currentCard.chunkNodeIds.length} ходов · Ходы{' '}
                         {getColdStartEntry(currentCard.chunkNodeIds[0])?.moveNumber}–
-                        {getColdStartEntry(currentCard.chunkNodeIds[2])?.moveNumber}
+                        {getColdStartEntry(
+                          currentCard.chunkNodeIds[
+                            currentCard.chunkNodeIds.length - 1
+                          ]
+                        )?.moveNumber}
                       </span>
                       <span className="inline-flex items-center gap-1">
-                        {[0, 1, 2].map((dotIdx) => (
+                        {currentCard.chunkNodeIds.map((_, dotIdx) => (
                           <span
                             key={dotIdx}
                             className={`h-2 w-2 rounded-full ${
@@ -2937,15 +3214,15 @@ export function SmartTrainingView({
                 <div className="mb-1.5 font-semibold text-[var(--text-muted)]">
                   Формат карточек
                 </div>
-                <div className="grid grid-cols-3 gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-1">
+                <div className="flex flex-wrap gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-1">
                   {FORMAT_OPTIONS.map((opt) => (
                     <button
                       key={opt.value}
                       type="button"
                       onClick={() => handleSelectFormat(opt.value)}
-                      className={`rounded-md py-2 text-[11px] font-semibold transition ${
+                      className={`flex-1 min-w-[58px] rounded-md py-1.5 text-center text-[11px] font-semibold transition ${
                         trainingFormat === opt.value
-                          ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                          ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
                           : 'text-[var(--text-muted)]'
                       }`}
                     >
