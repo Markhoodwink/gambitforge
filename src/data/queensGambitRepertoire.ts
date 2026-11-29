@@ -6,8 +6,10 @@ import type {
   BookAlternative,
   ColdStartContext,
   CommonMistake,
+  DefenseGroup,
   OpeningBranch,
   OpeningGraph,
+  RepertoireTier,
 } from '../types/opening';
 import lichessStats from './lichessStats.json';
 
@@ -25,6 +27,8 @@ interface BranchSpec {
   shortName: string;
   eco: string;
   replyGroup: OpeningBranch['replyGroup'];
+  defenseGroup: DefenseGroup;
+  tier: RepertoireTier;
   defaultShare: number;
   description: string;
   rootReplySan: string;
@@ -45,6 +49,8 @@ const BRANCH_SPECS: BranchSpec[] = [
     shortName: 'Разменный вариант (3... Nf6)',
     eco: 'D35',
     replyGroup: '2... e6',
+    defenseGroup: 'e6',
+    tier: 1,
     defaultShare: 26,
     description:
       'Фиксируем карлсбадскую структуру ходом cxd5, связываем коня f6 слоном на g5 и готовим гармоничное развитие Nge2 и O-O.',
@@ -170,6 +176,8 @@ const BRANCH_SPECS: BranchSpec[] = [
     shortName: 'Разменный вариант (3... Be7)',
     eco: 'D35',
     replyGroup: '2... e6',
+    defenseGroup: 'e6',
+    tier: 1,
     defaultShare: 10,
     description:
       'Если чёрные откладывают ...Nf6, перестраиваемся на 5. Bf4 вместо зевка 5. Bg5?? и захватываем пространство ходом g4.',
@@ -283,11 +291,136 @@ const BRANCH_SPECS: BranchSpec[] = [
     },
   },
   {
+    id: 'qgd-knight-nxd5',
+    name: 'Отказанный ферзевый гамбит — Взятие конём (4... Nxd5)',
+    shortName: 'Взятие конём (4... Nxd5)',
+    eco: 'D35',
+    replyGroup: '2... e6',
+    defenseGroup: 'e6',
+    tier: 1,
+    defaultShare: 8,
+    description:
+      'Если чёрные бьют на d5 конём вместо пешки e6, мгновенно захватываем центр ходом 5. e4 с темпом и закрепляем мощную пешечную цепь c3–d4–e4.',
+    rootReplySan: 'e6',
+    canonicalMoves: [
+      'd4', 'd5', 'c4', 'e6', 'Nc3', 'Nf6', 'cxd5', 'Nxd5', 'e4', 'Nxc3',
+      'bxc3', 'c5', 'Nf3', 'cxd4', 'cxd4', 'Bb4+', 'Bd2', 'Bxd2+', 'Qxd2',
+    ],
+    whiteAnnotations: {
+      4: {
+        conceptTitle: 'Давление на пункт d5',
+        explanation:
+          'Выводим коня на c3, усиливая нажим на центр и готовя cxd5.',
+        arrows: [
+          { orig: 'b1', dest: 'c3', brush: 'green' },
+          { orig: 'c3', dest: 'd5', brush: 'yellow' },
+        ],
+        highlights: [{ square: 'd5', brush: 'yellow' }],
+      },
+      6: {
+        conceptTitle: 'Фиксируем структуру взятием cxd5',
+        explanation:
+          'Забираем на d5: если чёрные рискнут побить конём вместо ...exd5, мы захватим весь центр.',
+        arrows: [{ orig: 'c4', dest: 'd5', brush: 'green' }],
+        highlights: [{ square: 'd5', brush: 'yellow' }],
+      },
+      8: {
+        conceptTitle: 'Мощный захват центра с темпом!',
+        explanation:
+          'Сразу двигаем e4, отгоняя коня d5! Размен 5. Nxd5 лишь помогает чёрным развить фланг после 5... exd5.',
+        arrows: [
+          { orig: 'e2', dest: 'e4', brush: 'green' },
+          { orig: 'e4', dest: 'd5', brush: 'red' },
+        ],
+        highlights: [
+          { square: 'e4', brush: 'green' },
+          { square: 'd5', brush: 'yellow' },
+        ],
+        commonMistakes: [
+          {
+            moveSan: 'Nxd5',
+            refutationSan: 'exd5',
+            reason:
+              'Размен на d5 упрощает позицию чёрным — захватывайте центр с темпом ходом 5. e4!',
+          },
+        ],
+      },
+      10: {
+        conceptTitle: 'Усиление пешечного кулака в центре',
+        explanation:
+          'Бьём пешкой bxc3, строя мощный центр d4–e4 и открывая диагональ для слона и вертикаль «b» для ладьи.',
+        arrows: [
+          { orig: 'b2', dest: 'c3', brush: 'green' },
+          { orig: 'd4', dest: 'e4', brush: 'blue' },
+        ],
+        highlights: [{ square: 'c3', brush: 'green' }],
+      },
+      12: {
+        conceptTitle: 'Защита центра перед вскрытием линий',
+        explanation:
+          'Развиваем коня на f3, беря под контроль поле d4 и подготавливая короткую рокировку.',
+        arrows: [
+          { orig: 'g1', dest: 'f3', brush: 'green' },
+          { orig: 'f3', dest: 'd4', brush: 'blue' },
+        ],
+        highlights: [{ square: 'd4', brush: 'yellow' }],
+      },
+      14: {
+        conceptTitle: 'Идеальный пешечный центр d4 + e4',
+        explanation:
+          'Бьём в ответ пешкой cxd4 — у белых прочный классический центр и явный пространственный перевес.',
+        arrows: [
+          { orig: 'c3', dest: 'd4', brush: 'green' },
+          { orig: 'e4', dest: 'e5', brush: 'blue' },
+        ],
+        highlights: [
+          { square: 'd4', brush: 'green' },
+          { square: 'e4', brush: 'green' },
+        ],
+      },
+      16: {
+        conceptTitle: 'Нейтрализация шаха без ослабления пешек',
+        explanation:
+          'Закрываемся слоном Bd2 — этот размен выгоден белым, так как снимает давление с поля d4.',
+        arrows: [
+          { orig: 'c1', dest: 'd2', brush: 'green' },
+          { orig: 'b4', dest: 'd2', brush: 'yellow' },
+        ],
+        highlights: [{ square: 'd2', brush: 'green' }],
+      },
+      18: {
+        conceptTitle: 'Соединение ладей и защита центра',
+        explanation:
+          'Бьём на d2 ферзём (не конём, оставляя коня на страже d4 и e5) и готовим быструю рокировку.',
+        arrows: [
+          { orig: 'd1', dest: 'd2', brush: 'green' },
+          { orig: 'f1', dest: 'c4', brush: 'blue' },
+        ],
+        highlights: [{ square: 'd2', brush: 'green' }],
+      },
+    },
+    terminalAnnotation: {
+      conceptTitle: 'Перевес пространства и центральная пара d4+e4',
+      explanation:
+        'У белых прочный классический центр, открытая вертикаль «c» и гармоничное развитие Bc4/Bb5 + O-O.',
+      arrows: [
+        { orig: 'f1', dest: 'b5', brush: 'blue' },
+        { orig: 'e1', dest: 'g1', brush: 'blue' },
+      ],
+      highlights: [
+        { square: 'd4', brush: 'green' },
+        { square: 'e4', brush: 'green' },
+      ],
+    },
+  },
+  {
     id: 'slav-mainline',
     name: 'Славянская защита — Основная линия (4... dxc4)',
     shortName: 'Славянская защита (4... dxc4)',
     eco: 'D17',
     replyGroup: '2... c6',
+    defenseGroup: 'c6',
+    tier: 1,
     defaultShare: 18,
     description:
       'Пресекаем ...b5 ходом 5. a4, спокойно отыгрываем пешку на c4 и захватываем центр через Qe2 и e4.',
@@ -406,6 +539,8 @@ const BRANCH_SPECS: BranchSpec[] = [
     shortName: 'Полуславянская защита (4... e6)',
     eco: 'D46',
     replyGroup: '2... c6',
+    defenseGroup: 'c6',
+    tier: 2,
     defaultShare: 11,
     description:
       'Строим прочную пирамиду e3–Bd3, вовремя отводим слона на d3 после ...b5 и наносим контрудар e4.',
@@ -516,11 +651,248 @@ const BRANCH_SPECS: BranchSpec[] = [
     },
   },
   {
+    id: 'slav-early-bf5',
+    name: 'Славянская защита — Раннее 4... Bf5 (наказание за b7)',
+    shortName: 'Славянская с 4... Bf5',
+    eco: 'D15',
+    replyGroup: '2... c6',
+    defenseGroup: 'c6',
+    tier: 2,
+    defaultShare: 6,
+    description:
+      'Ранняя вылазка слоном 4... Bf5 ослабляет ферзевый фланг! После 5. cxd5 cxd5 выпад 6. Qb3 заставляет чёрных защищать b7 и выигрывает центр.',
+    rootReplySan: 'c6',
+    canonicalMoves: [
+      'd4', 'd5', 'c4', 'c6', 'Nf3', 'Nf6', 'Nc3', 'Bf5', 'cxd5', 'cxd5',
+      'Qb3', 'Qb6', 'Nxd5', 'Nxd5', 'Qxd5', 'e6', 'Qb3', 'Bb4+', 'Bd2',
+    ],
+    whiteAnnotations: {
+      4: {
+        conceptTitle: 'Отсекаем гамбит Винавера',
+        explanation:
+          'Развиваем 3. Nf3, не давая чёрным сыграть ...e5 и готовя давление на центр.',
+        arrows: [
+          { orig: 'g1', dest: 'f3', brush: 'green' },
+          { orig: 'f3', dest: 'e5', brush: 'yellow' },
+        ],
+        highlights: [{ square: 'e5', brush: 'yellow' }],
+      },
+      6: {
+        conceptTitle: 'Наращиваем давление на d5',
+        explanation:
+          'Выводим коня на c3; если чёрные сейчас поспешат с ...Bf5, пешка b7 останется без защиты.',
+        arrows: [
+          { orig: 'b1', dest: 'c3', brush: 'green' },
+          { orig: 'c3', dest: 'd5', brush: 'yellow' },
+        ],
+        highlights: [{ square: 'd5', brush: 'yellow' }],
+      },
+      8: {
+        conceptTitle: 'Фиксируем слабость на b7!',
+        explanation:
+          'Меняемся на d5, убирая опору с поля c6, чтобы освободить диагональ ферзю на b3.',
+        arrows: [
+          { orig: 'c4', dest: 'd5', brush: 'green' },
+          { orig: 'd1', dest: 'b3', brush: 'blue' },
+        ],
+        highlights: [{ square: 'b7', brush: 'yellow' }],
+      },
+      10: {
+        conceptTitle: 'Двойная атака на b7 и d5',
+        explanation:
+          'Классический ресурс славянской! Ферзь на b3 бьёт по брошенной пешке b7 и пешке d5 одновременно.',
+        arrows: [
+          { orig: 'd1', dest: 'b3', brush: 'green' },
+          { orig: 'b3', dest: 'b7', brush: 'red' },
+          { orig: 'b3', dest: 'd5', brush: 'yellow' },
+        ],
+        highlights: [
+          { square: 'b7', brush: 'red' },
+          { square: 'd5', brush: 'yellow' },
+        ],
+      },
+      12: {
+        conceptTitle: 'Забираем бесплатную пешку d5!',
+        explanation:
+          'Считайте тактику: на 6... Qb6 нельзя меняться на b6 — нужно забрать пешку d5 конём с перегрузом защиты!',
+        arrows: [
+          { orig: 'c3', dest: 'd5', brush: 'green' },
+          { orig: 'b3', dest: 'd5', brush: 'yellow' },
+        ],
+        highlights: [{ square: 'd5', brush: 'green' }],
+        commonMistakes: [
+          {
+            moveSan: 'Qxb6',
+            refutationSan: 'axb6',
+            reason:
+              'Размен ферзей вскрывает чёрным линию a и упускает бесплатную пешку d5! Бейте 7. Nxd5!',
+          },
+        ],
+      },
+      14: {
+        conceptTitle: 'Отвоёвываем центр ферзём с нападением',
+        explanation:
+          'Бьём ферзём на d5, оставаясь с чистой лишней пешкой и атакой на слона f5.',
+        arrows: [
+          { orig: 'b3', dest: 'd5', brush: 'green' },
+          { orig: 'd5', dest: 'f5', brush: 'red' },
+        ],
+        highlights: [{ square: 'd5', brush: 'green' }],
+      },
+      16: {
+        conceptTitle: 'Сохраняем ферзя и давим на b7',
+        explanation:
+          'Спокойно отступаем на b3, не пуская ферзя и слона чёрных в игру и удерживая лишнюю пешку.',
+        arrows: [
+          { orig: 'd5', dest: 'b3', brush: 'green' },
+          { orig: 'b3', dest: 'b7', brush: 'blue' },
+        ],
+        highlights: [{ square: 'b3', brush: 'green' }],
+      },
+      18: {
+        conceptTitle: 'Нейтрализация шаха без потери темпа',
+        explanation:
+          'Прикрываемся слоном Bd2 — если чёрные разменяются, на ферзевом фланге у нас лишняя пешка и пара слонов.',
+        arrows: [{ orig: 'c1', dest: 'd2', brush: 'green' }],
+        highlights: [{ square: 'd2', brush: 'green' }],
+      },
+    },
+    terminalAnnotation: {
+      conceptTitle: 'Раннее ...Bf5 наказано: чистая лишняя пешка',
+      explanation:
+        'Белые выиграли здоровую центральную пешку, готовы выстроить e3–Bd3–O-O и развить ладьи по линии «c».',
+      arrows: [
+        { orig: 'e2', dest: 'e3', brush: 'blue' },
+        { orig: 'f1', dest: 'd3', brush: 'blue' },
+      ],
+      highlights: [{ square: 'd2', brush: 'green' }],
+    },
+  },
+  {
+    id: 'tarrasch-defense',
+    name: 'Защита Тарраша — Фианкетто против изолятора (3... c5)',
+    shortName: 'Защита Тарраша (3... c5)',
+    eco: 'D32',
+    replyGroup: '2... e6',
+    defenseGroup: 'e6',
+    tier: 2,
+    defaultShare: 5,
+    description:
+      'Встречаем активный подрыв 3... c5 системой Рубинштейна с g3 и Bg2: фиксируем изолятор на d5 и готовим методичную осаду.',
+    rootReplySan: 'e6',
+    canonicalMoves: [
+      'd4', 'd5', 'c4', 'e6', 'Nc3', 'c5', 'cxd5', 'exd5', 'Nf3', 'Nc6',
+      'g3', 'Nf6', 'Bg2', 'Be7', 'O-O', 'O-O', 'Bg5', 'cxd4', 'Nxd4',
+    ],
+    whiteAnnotations: {
+      4: {
+        conceptTitle: 'Давление на пункт d5',
+        explanation:
+          'Выводим коня на c3, усиливая нажим на центр.',
+        arrows: [
+          { orig: 'b1', dest: 'c3', brush: 'green' },
+          { orig: 'c3', dest: 'd5', brush: 'yellow' },
+        ],
+        highlights: [{ square: 'd5', brush: 'yellow' }],
+      },
+      6: {
+        conceptTitle: 'Фиксируем изолированную пешку d5',
+        explanation:
+          'Бьём на d5 до того, как чёрные сами разменяются на c4 или d4: пусть решают проблему изолятора на d5.',
+        arrows: [
+          { orig: 'c4', dest: 'd5', brush: 'green' },
+          { orig: 'e6', dest: 'd5', brush: 'yellow' },
+        ],
+        highlights: [{ square: 'd5', brush: 'yellow' }],
+      },
+      8: {
+        conceptTitle: 'Контроль блокадного поля d4',
+        explanation:
+          'Развиваем 5. Nf3! Брать на d5 нельзя: чёрный ферзь с комфортом выходит на d5.',
+        arrows: [
+          { orig: 'g1', dest: 'f3', brush: 'green' },
+          { orig: 'f3', dest: 'd4', brush: 'blue' },
+        ],
+        highlights: [{ square: 'd4', brush: 'yellow' }],
+        commonMistakes: [
+          {
+            moveSan: 'Nxd5',
+            refutationSan: 'Qxd5',
+            reason:
+              'Ферзь чёрных защищает d5! Развивайте 5. Nf3 и готовьте фианкетто g3–Bg2 для блокады изолятора.',
+          },
+        ],
+      },
+      10: {
+        conceptTitle: 'Фианкетто Рубинштейна против d5',
+        explanation:
+          'Начинаем фианкетто слона на g2 — он станет главным осадным орудием против пешки d5.',
+        arrows: [
+          { orig: 'g2', dest: 'g3', brush: 'green' },
+          { orig: 'f1', dest: 'g2', brush: 'blue' },
+        ],
+        highlights: [{ square: 'g2', brush: 'green' }],
+      },
+      12: {
+        conceptTitle: 'Прицел слона прямо в пункт d5',
+        explanation:
+          'Слон на g2 простреливает всю диагональ h1–a8, давя на d5 и сковывая коня c6.',
+        arrows: [
+          { orig: 'f1', dest: 'g2', brush: 'green' },
+          { orig: 'g2', dest: 'd5', brush: 'yellow' },
+        ],
+        highlights: [{ square: 'd5', brush: 'red' }],
+      },
+      14: {
+        conceptTitle: 'Быстрая безопасность короля',
+        explanation:
+          'Рокируемся, подключая ладью к будущему давлению по линиям «c» и «e».',
+        arrows: [{ orig: 'e1', dest: 'g1', brush: 'green' }],
+        highlights: [{ square: 'g1', brush: 'green' }],
+      },
+      16: {
+        conceptTitle: 'Связка защитника изолятора',
+        explanation:
+          'Ходом Bg5 атакуем коня f6 — одного из ключевых защитников пешки d5.',
+        arrows: [
+          { orig: 'c1', dest: 'g5', brush: 'green' },
+          { orig: 'g5', dest: 'f6', brush: 'red' },
+        ],
+        highlights: [{ square: 'f6', brush: 'yellow' }],
+      },
+      18: {
+        conceptTitle: 'Блокада на d4 и идеальная координация',
+        explanation:
+          'Бьём на d4 конём: белые захватили вечный форпост перед изолированной пешкой d5!',
+        arrows: [
+          { orig: 'f3', dest: 'd4', brush: 'green' },
+          { orig: 'd4', dest: 'c6', brush: 'blue' },
+        ],
+        highlights: [
+          { square: 'd4', brush: 'green' },
+          { square: 'd5', brush: 'red' },
+        ],
+      },
+    },
+    terminalAnnotation: {
+      conceptTitle: 'Классическая блокада Тарраша установлена',
+      explanation:
+        'У чёрных хронически слабая изолированная пешка d5 под прицелом Bg2, Nc3 и Bg5. Белые готовы давить с нулевым риском.',
+      arrows: [
+        { orig: 'g2', dest: 'd5', brush: 'blue' },
+        { orig: 'd1', dest: 'a4', brush: 'blue' },
+      ],
+      highlights: [{ square: 'd5', brush: 'red' }],
+    },
+  },
+  {
     id: 'qga-classical',
     name: 'Принятый ферзевый гамбит — Классическая линия (3... Nf6)',
     shortName: 'Принятый гамбит (3... Nf6)',
     eco: 'D27',
     replyGroup: '2... dxc4',
+    defenseGroup: 'dxc4',
+    tier: 1,
     defaultShare: 14,
     description:
       'Быстро отыгрываем c4, рокируем до вскрытия линии «d» и занимаем центральные магистрали ходами Qe2 и Rd1.',
@@ -636,6 +1008,8 @@ const BRANCH_SPECS: BranchSpec[] = [
     shortName: 'Принятый гамбит (3... b5?)',
     eco: 'D20',
     replyGroup: '2... dxc4',
+    defenseGroup: 'dxc4',
+    tier: 2,
     defaultShare: 7,
     description:
       'Мгновенно подрываем жадное 3... b5? ходом 4. a4, вскрываем ферзевый фланг и ловим ладью a8 двойным ударом Qf3.',
@@ -746,6 +1120,8 @@ const BRANCH_SPECS: BranchSpec[] = [
     shortName: 'Защита Маршалла (2... Nf6)',
     eco: 'D06',
     replyGroup: '2... Nf6',
+    defenseGroup: 'other',
+    tier: 2,
     defaultShare: 9,
     description:
       'Отвлекаем коня взятием cxd5, захватываем центр ходом e4 и цементируем перевес через f3 и Be3.',
@@ -859,11 +1235,355 @@ const BRANCH_SPECS: BranchSpec[] = [
     },
   },
   {
+    id: 'chigorin-defense',
+    name: 'Защита Чигорина — Два слона и мощный центр (2... Nc6)',
+    shortName: 'Защита Чигорина (2... Nc6)',
+    eco: 'D07',
+    replyGroup: '2... Nc6',
+    defenseGroup: 'other',
+    tier: 3,
+    defaultShare: 4,
+    description:
+      'Против нестандартного 2... Nc6 развиваем 3. Nf3, забираем центр ходом cxd5 и остаёмся с парой сильных слонов и пешечным клином c4–d4.',
+    rootReplySan: 'Nc6',
+    canonicalMoves: [
+      'd4', 'd5', 'c4', 'Nc6', 'Nf3', 'Bg4', 'cxd5', 'Bxf3', 'gxf3', 'Qxd5',
+      'e3', 'e5', 'Nc3', 'Bb4', 'Bd2', 'Bxc3', 'bxc3', 'Nf6', 'c4',
+    ],
+    whiteAnnotations: {
+      4: {
+        conceptTitle: 'Крепкое развитие перед реакцией в центре',
+        explanation:
+          'Выводим коня 3. Nf3, не давая чёрным перехватить инициативу ходом ...e5.',
+        arrows: [
+          { orig: 'g1', dest: 'f3', brush: 'green' },
+          { orig: 'f3', dest: 'e5', brush: 'yellow' },
+        ],
+        highlights: [{ square: 'e5', brush: 'yellow' }],
+      },
+      6: {
+        conceptTitle: 'Вызываем упрощения к выгоде двух слонов',
+        explanation:
+          'Бьём на d5! Если чёрные отдадут слона на f3, белые получат преимущество двух слонов и мощный центр.',
+        arrows: [
+          { orig: 'c4', dest: 'd5', brush: 'green' },
+          { orig: 'g4', dest: 'f3', brush: 'yellow' },
+        ],
+        highlights: [{ square: 'd5', brush: 'yellow' }],
+      },
+      8: {
+        conceptTitle: 'Укрепление центра пешкой g',
+        explanation:
+          'Забираем пешкой gxf3: впереди мощный центр e3–Nc3–f4, а открытая линия «g» пригодится для ладьи.',
+        arrows: [
+          { orig: 'g2', dest: 'f3', brush: 'green' },
+          { orig: 'e2', dest: 'e3', brush: 'blue' },
+        ],
+        highlights: [{ square: 'f3', brush: 'green' }],
+      },
+      10: {
+        conceptTitle: 'Прочный щит e3 для пешки d4',
+        explanation:
+          'Защищаем d4 ходом e3 и открываем слона f1. После 6... e5 важно не торопиться с разменом dxe5.',
+        arrows: [
+          { orig: 'e2', dest: 'e3', brush: 'green' },
+          { orig: 'e3', dest: 'd4', brush: 'blue' },
+        ],
+        highlights: [{ square: 'd4', brush: 'yellow' }],
+      },
+      12: {
+        conceptTitle: 'Темповая атака на ферзя d5',
+        explanation:
+          'Развиваем коня 7. Nc3 с нападением на ферзя! Размен 7. dxe5?? вскрывает линию d под размен ферзей без рокировки.',
+        arrows: [
+          { orig: 'b1', dest: 'c3', brush: 'green' },
+          { orig: 'c3', dest: 'd5', brush: 'red' },
+        ],
+        highlights: [{ square: 'd5', brush: 'red' }],
+        commonMistakes: [
+          {
+            moveSan: 'dxe5',
+            refutationSan: 'Qxd1+',
+            reason:
+              'Размен на e5 вскрывает линию d и лишает белых рокировки. Развивайте коня 7. Nc3 с нападением на ферзя!',
+          },
+        ],
+      },
+      14: {
+        conceptTitle: 'Снятие связки со слоном на выбор',
+        explanation:
+          'Закрываемся слоном Bd2 — если чёрные побьют на c3, наш центр станет ещё крепче, а пара слонов — сильнее.',
+        arrows: [{ orig: 'c1', dest: 'd2', brush: 'green' }],
+        highlights: [{ square: 'd2', brush: 'green' }],
+      },
+      16: {
+        conceptTitle: 'Консолидация мощного центра',
+        explanation:
+          'Забираем пешкой bxc3, укрепляя пункт d4 и освобождая путь для продвижения пешки c4.',
+        arrows: [
+          { orig: 'b2', dest: 'c3', brush: 'green' },
+          { orig: 'c3', dest: 'c4', brush: 'blue' },
+        ],
+        highlights: [{ square: 'c3', brush: 'green' }],
+      },
+      18: {
+        conceptTitle: 'Захват пространства и изгнание ферзя',
+        explanation:
+          'Толкаем 10. c4! Ферзь d5 вынужден отступать, а белые захватывают огромный перевес в центре.',
+        arrows: [
+          { orig: 'c3', dest: 'c4', brush: 'green' },
+          { orig: 'c4', dest: 'd5', brush: 'red' },
+        ],
+        highlights: [
+          { square: 'c4', brush: 'green' },
+          { square: 'd5', brush: 'red' },
+        ],
+      },
+    },
+    terminalAnnotation: {
+      conceptTitle: 'Два слона и пешечная лавина в защите Чигорина',
+      explanation:
+        'Белые оттеснили ферзя, укрепили центр и готовы задвинуть d5 с сокрушительным перевесом двух слонов.',
+      arrows: [
+        { orig: 'd4', dest: 'd5', brush: 'blue' },
+        { orig: 'f1', dest: 'd3', brush: 'blue' },
+      ],
+      highlights: [{ square: 'c4', brush: 'green' }],
+    },
+  },
+  {
+    id: 'baltic-defense',
+    name: 'Балтийская защита — Промежуточный шах 4. Qa4+ (2... Bf5)',
+    shortName: 'Балтийская защита (2... Bf5)',
+    eco: 'D06',
+    replyGroup: '2... Bf5',
+    defenseGroup: 'other',
+    tier: 3,
+    defaultShare: 3,
+    description:
+      'Рано выведенный слон чёрных оставляет фланг без защиты. Размениваем его, даём промежуточный шах 4. Qa4+ и громим структуру ферзевого фланга.',
+    rootReplySan: 'Bf5',
+    canonicalMoves: [
+      'd4', 'd5', 'c4', 'Bf5', 'cxd5', 'Bxb1', 'Qa4+', 'c6', 'dxc6', 'Nxc6',
+      'Rxb1', 'e6', 'e3', 'Nf6', 'Nf3', 'Bd6', 'Bd3', 'O-O', 'O-O',
+    ],
+    whiteAnnotations: {
+      4: {
+        conceptTitle: 'Вскрытие центра на ранний выпад слона',
+        explanation:
+          'Забираем на d5: чёрным придётся либо бить ферзём, либо отдавать слона на b1 и попадать под темповый шах.',
+        arrows: [
+          { orig: 'c4', dest: 'd5', brush: 'green' },
+          { orig: 'd1', dest: 'a4', brush: 'blue' },
+        ],
+        highlights: [{ square: 'd5', brush: 'yellow' }],
+      },
+      6: {
+        conceptTitle: 'Промежуточный шах перед взятием на b1!',
+        explanation:
+          'Сначала играем 4. Qa4+! Это вынуждает чёрных ослабиться, после чего мы спокойно забираем лишнее на c6 и b1.',
+        arrows: [
+          { orig: 'd1', dest: 'a4', brush: 'green' },
+          { orig: 'a4', dest: 'e8', brush: 'red' },
+        ],
+        highlights: [{ square: 'e8', brush: 'red' }],
+        commonMistakes: [
+          {
+            moveSan: 'e4',
+            refutationSan: 'Bxe4',
+            reason:
+              'Не отдавайте пешку e4! Сначала промежуточный шах 4. Qa4+, чтобы разбить ферзевый фланг чёрных.',
+          },
+        ],
+      },
+      8: {
+        conceptTitle: 'Выигрываем пешку на ферзевом фланге',
+        explanation:
+          'Бьём dxc6 до возврата слона b1 — белые остаются со здоровой лишней пешкой или разбитой структурой соперника.',
+        arrows: [{ orig: 'd5', dest: 'c6', brush: 'green' }],
+        highlights: [{ square: 'c6', brush: 'green' }],
+      },
+      10: {
+        conceptTitle: 'Возвращаем фигуру с перевесом',
+        explanation:
+          'Забираем слона на b1 ладьёй — у белых два слона, перевес в центре (e3, d4) и открытая линия b/c.',
+        arrows: [{ orig: 'a1', dest: 'b1', brush: 'green' }],
+        highlights: [{ square: 'b1', brush: 'green' }],
+      },
+      12: {
+        conceptTitle: 'Закрепляем центр и открываем слона',
+        explanation:
+          'Ход e3 надёжно защищает d4 и выпускает слона f1 на ударную диагональ.',
+        arrows: [
+          { orig: 'e2', dest: 'e3', brush: 'green' },
+          { orig: 'f1', dest: 'd3', brush: 'blue' },
+        ],
+        highlights: [{ square: 'd4', brush: 'yellow' }],
+      },
+      14: {
+        conceptTitle: 'Гармоничное развитие коня',
+        explanation:
+          'Ставим коня на f3, контролируя важные центральные поля e5 и d4.',
+        arrows: [
+          { orig: 'g1', dest: 'f3', brush: 'green' },
+          { orig: 'f3', dest: 'e5', brush: 'yellow' },
+        ],
+        highlights: [{ square: 'e5', brush: 'yellow' }],
+      },
+      16: {
+        conceptTitle: 'Развитие слона к королевскому флангу',
+        explanation:
+          'Слон занимает идеальную диагональ b1–h7, оставляя короля готовым к рокировке.',
+        arrows: [
+          { orig: 'f1', dest: 'd3', brush: 'green' },
+          { orig: 'd3', dest: 'h7', brush: 'yellow' },
+        ],
+        highlights: [{ square: 'h7', brush: 'yellow' }],
+      },
+      18: {
+        conceptTitle: 'Безопасность короля и перевес двух слонов',
+        explanation:
+          'Рокируемся! У белых мощный пешечный центр, пара слонов и полуоткрытые линии на ферзевом фланге.',
+        arrows: [
+          { orig: 'e1', dest: 'g1', brush: 'green' },
+          { orig: 'b2', dest: 'b4', brush: 'blue' },
+        ],
+        highlights: [{ square: 'g1', brush: 'green' }],
+      },
+    },
+    terminalAnnotation: {
+      conceptTitle: 'Балтийская защита опровергнута стратегически',
+      explanation:
+        'Белые сохраняют пару слонов, крепкий центр и инициативу b4–b5 на ферзевом фланге.',
+      arrows: [
+        { orig: 'b2', dest: 'b4', brush: 'blue' },
+        { orig: 'c1', dest: 'd2', brush: 'blue' },
+      ],
+      highlights: [{ square: 'g1', brush: 'green' }],
+    },
+  },
+  {
+    id: 'austrian-defense',
+    name: 'Австрийская / симметричная защита — Игра против ферзя (2... c5)',
+    shortName: 'Австрийская защита (2... c5)',
+    eco: 'D06',
+    replyGroup: '2... c5',
+    defenseGroup: 'other',
+    tier: 3,
+    defaultShare: 3,
+    description:
+      'Рано подрывая центр ходом 2... c5, чёрные выводят ферзя под удары фигур. Наращиваем темпы (Nc3, Nb3, e4) и захватываем пространство.',
+    rootReplySan: 'c5',
+    canonicalMoves: [
+      'd4', 'd5', 'c4', 'c5', 'cxd5', 'Qxd5', 'Nf3', 'cxd4', 'Nc3', 'Qa5',
+      'Nxd4', 'Nf6', 'Nb3', 'Qc7', 'e4', 'e6', 'Be3', 'Nc6', 'Be2',
+    ],
+    whiteAnnotations: {
+      4: {
+        conceptTitle: 'Вскрытие центра против раннего ...c5',
+        explanation:
+          'Бьём на d5, вызывая ферзя чёрных в центр доски под темпы наших лёгких фигур.',
+        arrows: [
+          { orig: 'c4', dest: 'd5', brush: 'green' },
+          { orig: 'b1', dest: 'c3', brush: 'blue' },
+        ],
+        highlights: [{ square: 'd5', brush: 'yellow' }],
+      },
+      6: {
+        conceptTitle: 'Развитие коня и ловушка размена на c5',
+        explanation:
+          'Развиваем 4. Nf3, готовя 5. Nc3 с нападением на ферзя! Взятие 4. dxc5 теряет рокировку после ...Qxd1+.',
+        arrows: [
+          { orig: 'g1', dest: 'f3', brush: 'green' },
+          { orig: 'b1', dest: 'c3', brush: 'blue' },
+        ],
+        highlights: [{ square: 'd5', brush: 'yellow' }],
+        commonMistakes: [
+          {
+            moveSan: 'dxc5',
+            refutationSan: 'Qxd1+',
+            reason:
+              'Взятие на c5 отдаёт рокировку после размена ферзей. Развивайтесь с 4. Nf3, готовя 5. Nc3 с темпом!',
+          },
+        ],
+      },
+      8: {
+        conceptTitle: 'Нападение на ферзя с выигрышем темпа',
+        explanation:
+          'Выводим коня на c3! Ферзь d5 снова вынужден бежать с потерей времени.',
+        arrows: [
+          { orig: 'b1', dest: 'c3', brush: 'green' },
+          { orig: 'c3', dest: 'd5', brush: 'red' },
+        ],
+        highlights: [{ square: 'd5', brush: 'red' }],
+      },
+      10: {
+        conceptTitle: 'Отыгрыш пешки с сильным конём в центре',
+        explanation:
+          'Забираем на d4 конём — белые полностью уравняли материал и намного опережают чёрных в развитии.',
+        arrows: [{ orig: 'f3', dest: 'd4', brush: 'green' }],
+        highlights: [{ square: 'd4', brush: 'green' }],
+      },
+      12: {
+        conceptTitle: 'Ещё один темп на чёрного ферзя!',
+        explanation:
+          'Отводим коня на b3 с атакой на ферзя a5, освобождая дорогу пешке e и слонам.',
+        arrows: [
+          { orig: 'd4', dest: 'b3', brush: 'green' },
+          { orig: 'b3', dest: 'a5', brush: 'red' },
+        ],
+        highlights: [{ square: 'a5', brush: 'red' }],
+      },
+      14: {
+        conceptTitle: 'Захват центра пешкой e4',
+        explanation:
+          'Пользуемся опережением в развитии: ставим пешку на e4, запирая слонов чёрных и контролируя центр.',
+        arrows: [
+          { orig: 'e2', dest: 'e4', brush: 'green' },
+          { orig: 'e4', dest: 'e5', brush: 'blue' },
+        ],
+        highlights: [{ square: 'e4', brush: 'green' }],
+      },
+      16: {
+        conceptTitle: 'Активное развитие слона c1',
+        explanation:
+          'Ставим слона на удобную стоянку e3: он защищает d4 и смотрит на ферзевый фланг чёрных.',
+        arrows: [
+          { orig: 'c1', dest: 'e3', brush: 'green' },
+          { orig: 'e3', dest: 'c5', brush: 'yellow' },
+        ],
+        highlights: [{ square: 'e3', brush: 'green' }],
+      },
+      18: {
+        conceptTitle: 'Гибкое завершение развития и рокировка',
+        explanation:
+          'Выводим слона на e2, избегая связки ...Bb4 и подготавливая O-O с планом f4 или Rc1.',
+        arrows: [
+          { orig: 'f1', dest: 'e2', brush: 'green' },
+          { orig: 'e1', dest: 'g1', brush: 'blue' },
+        ],
+        highlights: [{ square: 'e2', brush: 'green' }],
+      },
+    },
+    terminalAnnotation: {
+      conceptTitle: 'Огромный перевес в развитии и пространстве',
+      explanation:
+        'Чёрные потеряли уйму темпов ферзём, а белые с O-O, Rc1 и f4 готовы к атаке на обоих флангах.',
+      arrows: [
+        { orig: 'e1', dest: 'g1', brush: 'blue' },
+        { orig: 'a1', dest: 'c1', brush: 'blue' },
+      ],
+      highlights: [{ square: 'e4', brush: 'green' }],
+    },
+  },
+  {
     id: 'albin-fianchetto',
     name: 'Контргамбит Альбина — Солидное фианкетто (2... e5)',
     shortName: 'Контргамбит Альбина (2... e5)',
     eco: 'D08',
     replyGroup: '2... e5',
+    defenseGroup: 'other',
+    tier: 3,
     defaultShare: 5,
     description:
       'Принимаем жертву на e5, обходим ловушку Ласкера ходом 4. Nf3, фианкеттируем слона на g2 и атакуем d4 конём b3.',
@@ -1055,6 +1775,27 @@ const CURATED_BOOK_ALTERNATIVES: Record<string, BookAlternative[]> = {
       note: '3. Nc3 — спокойный развивающий ход, не ошибка. Но 3. cxd5 Nxd5 4. e4 гораздо острее: мы с темпом захватываем весь центр!',
     },
   ],
+  // Slav Early 4... Bf5 move 5 (after 4. Nc3 Bf5)
+  [nodeIdAfter(['d4', 'd5', 'c4', 'c6', 'Nf3', 'Nf6', 'Nc3', 'Bf5'])]: [
+    {
+      san: 'e3',
+      note: '5. e3 — спокойная альтернатива, но 5. cxd5 cxd5 6. Qb3 сразу наказывает чёрных за ослабление b7.',
+    },
+  ],
+  // Tarrasch Defense move 5 (after 4. cxd5 exd5)
+  [nodeIdAfter(['d4', 'd5', 'c4', 'e6', 'Nc3', 'c5', 'cxd5', 'exd5'])]: [
+    {
+      san: 'g3',
+      note: '5. g3 — корректная перестановка в ту же систему Рубинштейна перед 6. Nf3.',
+    },
+  ],
+  // Chigorin Defense move 3 (after 1. d4 d5 2. c4 Nc6)
+  [nodeIdAfter(['d4', 'd5', 'c4', 'Nc6'])]: [
+    {
+      san: 'Nc3',
+      note: '3. Nc3 — также возможный книжный ход, но 3. Nf3 лучше контролирует e5 и препятствует контригре чёрных.',
+    },
+  ],
 };
 
 const CURATED_WHY_NOT_ALTERNATIVE: Record<string, string> = {
@@ -1100,6 +1841,24 @@ const CURATED_WHY_NOT_ALTERNATIVE: Record<string, string> = {
   // Albin move 4
   [nodeIdAfter(['d4', 'd5', 'c4', 'e5', 'dxe5', 'd4'])]:
     'Почему не 4. e3? Это сразу попадает под связку 4... Bb4+ и знаменитую ловушку Ласкера с ...dxe3.',
+  // QGD Knight Recapture 4... Nxd5 move 5
+  [nodeIdAfter(['d4', 'd5', 'c4', 'e6', 'Nc3', 'Nf6', 'cxd5', 'Nxd5'])]:
+    'Почему не 5. Nxd5? Размен на d5 отпускает чёрных к лёгкому развитию — 5. e4 забирает центр с темпом!',
+  // Slav 4... Bf5 move 5
+  [nodeIdAfter(['d4', 'd5', 'c4', 'c6', 'Nf3', 'Nf6', 'Nc3', 'Bf5'])]:
+    'Почему не 5. e3? Ход 5. cxd5 вскрывает диагональ a2–b7 для выпада 6. Qb3 до того, как чёрные успеют укрепиться.',
+  // Tarrasch Defense move 5
+  [nodeIdAfter(['d4', 'd5', 'c4', 'e6', 'Nc3', 'c5', 'cxd5', 'exd5'])]:
+    'Почему не 5. Nxd5? Ферзь чёрных спокойно отыгрывает пешку с хорошим развитием — развиваем 5. Nf3 и переходим к фианкетто.',
+  // Chigorin move 3
+  [nodeIdAfter(['d4', 'd5', 'c4', 'Nc6'])]:
+    'Почему не 3. cxd5? Ход 3. Nf3 отнимает e5 и не даёт ферзю чёрных выйти в центр с комфортом без темпов.',
+  // Baltic move 4
+  [nodeIdAfter(['d4', 'd5', 'c4', 'Bf5', 'cxd5', 'Bxb1'])]:
+    'Почему не 4. Rxb1? Промежуточный шах 4. Qa4+ портит структуру чёрных до отыгрыша слона.',
+  // Austrian move 4
+  [nodeIdAfter(['d4', 'd5', 'c4', 'c5', 'cxd5', 'Qxd5'])]:
+    'Почему не 4. Nc3 сразу? Чёрные могут сначала разменяться на d4 — спокойное 4. Nf3 сохраняет все угрозы против ферзя.',
 };
 
 function buildRepertoireGraph(): {
@@ -1108,9 +1867,11 @@ function buildRepertoireGraph(): {
   nodes: OpeningGraph;
   branches: OpeningBranch[];
   coldStartMap: Record<string, ColdStartContext>;
+  branchDecisionIds: Record<string, string[]>;
 } {
   const nodes: OpeningGraph = {};
   const coldStartMap: Record<string, ColdStartContext> = {};
+  const branchDecisionIds: Record<string, string[]> = {};
 
   const rootChess = new Chess();
   rootChess.move('d4');
@@ -1131,6 +1892,7 @@ function buildRepertoireGraph(): {
   const branchShares = lichessStats.branchShares as Record<string, number>;
 
   for (const spec of BRANCH_SPECS) {
+    branchDecisionIds[spec.id] = [];
     const poolShare = branchShares[spec.id] ?? spec.defaultShare;
     const chess = new Chess();
     chess.move(spec.canonicalMoves[0]);
@@ -1184,6 +1946,7 @@ function buildRepertoireGraph(): {
           existing.opponentReplies = replies;
         }
       } else {
+        branchDecisionIds[spec.id].push(currentId);
         prevWhiteMove = [moveRes.from, moveRes.to];
         const ann = spec.whiteAnnotations[ply];
         if (!nodes[currentId]) {
@@ -1220,6 +1983,9 @@ function buildRepertoireGraph(): {
             nodeId: currentId,
             branchId: spec.id,
             branchName: spec.shortName,
+            defenseGroup: spec.defenseGroup,
+            tier: spec.tier,
+            plyIndex: ply,
             poolShare,
             moveNumber,
             preBlackFen: preBlackChess.fen(),
@@ -1261,6 +2027,8 @@ function buildRepertoireGraph(): {
     shortName: spec.shortName,
     eco: spec.eco,
     replyGroup: spec.replyGroup,
+    defenseGroup: spec.defenseGroup,
+    tier: spec.tier,
     poolShare: branchShares[spec.id] ?? spec.defaultShare,
     description: spec.description,
     rootReplySan: spec.rootReplySan,
@@ -1273,6 +2041,7 @@ function buildRepertoireGraph(): {
     nodes,
     branches,
     coldStartMap,
+    branchDecisionIds,
   };
 }
 
@@ -1284,6 +2053,8 @@ export const QG_NODES: OpeningGraph = built.nodes;
 export const QG_BRANCHES: OpeningBranch[] = built.branches;
 export const QG_COLD_START_MAP: Record<string, ColdStartContext> =
   built.coldStartMap;
+export const QG_BRANCH_DECISION_IDS: Record<string, string[]> =
+  built.branchDecisionIds;
 export const QG_ALL_DECISION_IDS: string[] = Object.keys(built.coldStartMap);
 export const QG_STATS_META = {
   syncedAt: lichessStats.syncedAt,

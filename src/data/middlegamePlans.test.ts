@@ -5,7 +5,8 @@ import { MIDDLEGAME_PLANS } from './middlegamePlans';
 const VALID_SQUARE_RE = /^[a-h][1-8]$/;
 
 describe('middlegamePlans coverage and geometry validation', () => {
-  it('provides a complete Russian middlegame blueprint, valid quiz, and valid squares for all 8 branches', () => {
+  it('provides a complete Russian middlegame blueprint, valid quiz, and valid squares for all 14 branches', () => {
+    expect(QG_BRANCHES).toHaveLength(14);
     for (const branch of QG_BRANCHES) {
       const plan = MIDDLEGAME_PLANS[branch.id];
       expect(plan).toBeDefined();

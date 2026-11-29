@@ -31,6 +31,7 @@ import { SparringView } from './components/SparringView';
 import { MIDDLEGAME_PLANS } from './data/middlegamePlans';
 import {
   QG_ALL_DECISION_IDS,
+  QG_BRANCH_DECISION_IDS,
   QG_BRANCHES,
   QG_NODES,
   QG_ROOT_FEN,
@@ -50,8 +51,10 @@ import {
   recordProfileActivity,
   saveProfile,
   setDailyGoal,
+  setDailyNewLimit,
   setLinkedAccount,
   setMnemonicNote,
+  unlockExtraNewToday,
   updateBlitzBest,
 } from './engine/profileStore';
 import {
@@ -85,6 +88,7 @@ import type {
   OpeningNode,
   ProgressMap,
   StudyMode,
+  TrainingScope,
   UserProfile,
 } from './types/opening';
 
@@ -115,27 +119,7 @@ function getPositionAtPly(
   };
 }
 
-function computeBranchDecisionIds(): Record<string, string[]> {
-  const map: Record<string, string[]> = {};
-  for (const branch of QG_BRANCHES) {
-    const chess = new Chess();
-    const ids: string[] = [];
-    for (let i = 0; i < branch.canonicalMoves.length; i += 1) {
-      const san = branch.canonicalMoves[i];
-      if (i >= 3 && chess.turn() === 'w') {
-        const node = QG_NODES[normalizeFen(chess.fen())];
-        if (node?.expectedMove) {
-          ids.push(node.id);
-        }
-      }
-      chess.move(san);
-    }
-    map[branch.id] = ids;
-  }
-  return map;
-}
-
-const BRANCH_DECISION_IDS = computeBranchDecisionIds();
+const BRANCH_DECISION_IDS = QG_BRANCH_DECISION_IDS;
 
 function syncDotClasses(status: SyncStatus): string {
   if (status === 'synced') return 'bg-emerald-400';
@@ -169,6 +153,9 @@ export function App() {
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
 
   const [targetedWeakIds, setTargetedWeakIds] = useState<string[] | null>(null);
+  const [trainingScope, setTrainingScope] = useState<TrainingScope>({
+    kind: 'all',
+  });
   const [trainSessionKey, setTrainSessionKey] = useState<number>(0);
 
   const [activeBranchId, setActiveBranchId] = useState<string>(QG_BRANCHES[0].id);
@@ -1018,11 +1005,36 @@ export function App() {
   );
 
   const handleRecordTrainingActivity = useCallback(
-    (delta: { reviews?: number; correct?: number }) => {
+    (delta: { reviews?: number; correct?: number; newLearned?: number }) => {
       updateProfileWithSync(recordProfileActivity(profileRef.current, delta));
     },
     [updateProfileWithSync]
   );
+
+  const handleSetDailyNewLimit = useCallback(
+    (limit: number) => {
+      updateProfileWithSync(setDailyNewLimit(profileRef.current, limit));
+    },
+    [updateProfileWithSync]
+  );
+
+  const handleUnlockExtraNew = useCallback(
+    (amount: number) => {
+      updateProfileWithSync(
+        unlockExtraNewToday(profileRef.current, amount),
+        true
+      );
+    },
+    [updateProfileWithSync]
+  );
+
+  const handleTrainBranch = useCallback((branchId: string) => {
+    setTargetedWeakIds(null);
+    setTrainingScope({ kind: 'branch', branchId });
+    setViewMode('train');
+    setTrainSubTab('fsrs');
+    setTrainSessionKey((k) => k + 1);
+  }, []);
 
   const handleUpdateBlitzBest = useCallback(
     (score: number) => {
@@ -1349,6 +1361,12 @@ export function App() {
                 profile={profile}
                 onSaveNote={handleSaveNote}
                 onRecordActivity={handleRecordTrainingActivity}
+                onSetDailyNewLimit={handleSetDailyNewLimit}
+                onUnlockExtraNew={handleUnlockExtraNew}
+                onSwitchToSparring={() => setViewMode('sparring')}
+                onSwitchToBlitz={() => setTrainSubTab('blitz')}
+                trainingScope={trainingScope}
+                onChangeTrainingScope={setTrainingScope}
                 muted={muted}
                 targetedWeakIds={targetedWeakIds}
                 onClearTargetedWeak={() => setTargetedWeakIds(null)}
@@ -1436,6 +1454,7 @@ export function App() {
               onHint={handleHint}
               onResetLine={() => startBranchLine(activeBranch.id)}
               onTryAgain={handleTryAgain}
+              onTrainBranch={handleTrainBranch}
             />
           </div>
         )}

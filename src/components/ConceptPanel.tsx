@@ -9,16 +9,19 @@ import {
   HelpCircle,
   Lightbulb,
   Loader2,
+  Play,
   RotateCcw,
   Sparkles,
   Target,
 } from 'lucide-react';
 import { MnemonicNoteBox } from './MnemonicNoteBox';
 import type {
+  DefenseGroup,
   MiddlegamePlan,
   OpeningBranch,
   OpeningNode,
   ProgressMap,
+  RepertoireTier,
   StudyMode,
   UserProfile,
 } from '../types/opening';
@@ -63,6 +66,7 @@ export interface ConceptPanelProps {
   onHint: () => void;
   onResetLine: () => void;
   onTryAgain: () => void;
+  onTrainBranch?: (branchId: string) => void;
 }
 
 interface MovePair {
@@ -71,14 +75,19 @@ interface MovePair {
   black?: { san: string; plyIndex: number };
 }
 
-const REPLY_GROUPS: Array<{ key: 'All' | OpeningBranch['replyGroup']; label: string }> = [
-  { key: 'All', label: 'Все' },
-  { key: '2... e6', label: '2... e6' },
-  { key: '2... c6', label: '2... c6' },
-  { key: '2... dxc4', label: '2... dxc4' },
-  { key: '2... Nf6', label: '2... Nf6' },
-  { key: '2... e5', label: '2... e5' },
+const DEFENSE_GROUPS: Array<{ key: 'All' | DefenseGroup; label: string }> = [
+  { key: 'All', label: 'Все (14)' },
+  { key: 'e6', label: '2... e6' },
+  { key: 'c6', label: '2... c6' },
+  { key: 'dxc4', label: '2... dxc4' },
+  { key: 'other', label: 'Редкие и гамбиты' },
 ];
+
+function tierBadgeClass(tier: RepertoireTier): string {
+  if (tier === 1) return 'bg-emerald-500/15 text-emerald-300';
+  if (tier === 2) return 'bg-sky-500/15 text-sky-300';
+  return 'bg-violet-500/15 text-violet-300';
+}
 
 function groupMovesIntoPairs(moves: string[]): MovePair[] {
   const pairs: MovePair[] = [];
@@ -115,8 +124,9 @@ export function ConceptPanel({
   onHint,
   onResetLine,
   onTryAgain,
+  onTrainBranch,
 }: ConceptPanelProps) {
-  const [groupFilter, setGroupFilter] = useState<'All' | OpeningBranch['replyGroup']>('All');
+  const [groupFilter, setGroupFilter] = useState<'All' | DefenseGroup>('All');
   const [quizOpenBranchId, setQuizOpenBranchId] = useState<string | null>(null);
   const [quizAnswerByBranch, setQuizAnswerByBranch] = useState<
     Record<string, number>
@@ -144,7 +154,7 @@ export function ConceptPanel({
   const visibleBranches =
     groupFilter === 'All'
       ? branches
-      : branches.filter((b) => b.replyGroup === groupFilter);
+      : branches.filter((b) => b.defenseGroup === groupFilter);
 
   const quizOpen = quizOpenBranchId === activeBranch.id;
   const selectedQuizIdx = quizAnswerByBranch[activeBranch.id];
@@ -199,28 +209,41 @@ export function ConceptPanel({
         </div>
 
         {/* Фильтр по 2-му ходу чёрных */}
-        <div className="mb-3 flex flex-wrap gap-1.5">
-          {REPLY_GROUPS.map((group) => {
-            const isSelected = groupFilter === group.key;
-            return (
-              <button
-                key={group.key}
-                type="button"
-                onClick={() => setGroupFilter(group.key)}
-                className={`rounded-md px-2 py-1 font-mono text-[11px] font-medium transition ${
-                  isSelected
-                    ? 'bg-slate-700/90 text-slate-100 ring-1 ring-slate-600'
-                    : 'bg-slate-950/60 text-slate-400 hover:bg-slate-800/80 hover:text-slate-200'
-                }`}
-              >
-                {group.label}
-              </button>
-            );
-          })}
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap gap-1.5">
+            {DEFENSE_GROUPS.map((group) => {
+              const isSelected = groupFilter === group.key;
+              return (
+                <button
+                  key={group.key}
+                  type="button"
+                  onClick={() => setGroupFilter(group.key)}
+                  className={`rounded-md px-2 py-1 font-mono text-[11px] font-medium transition ${
+                    isSelected
+                      ? 'bg-slate-700/90 text-slate-100 ring-1 ring-slate-600'
+                      : 'bg-slate-950/60 text-slate-400 hover:bg-slate-800/80 hover:text-slate-200'
+                  }`}
+                >
+                  {group.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {onTrainBranch && (
+            <button
+              type="button"
+              onClick={() => onTrainBranch(activeBranch.id)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500/20 px-2.5 py-1 text-xs font-semibold text-amber-300 ring-1 ring-amber-500/40 transition hover:bg-amber-500/30"
+            >
+              <Play className="h-3 w-3" />
+              Тренировать эту ветку
+            </button>
+          )}
         </div>
 
         {/* Компактные карточки веток */}
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <div className="grid max-h-[260px] grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
           {visibleBranches.map((branch) => {
             const isActive = branch.id === activeBranch.id;
             const ids = branchDecisionIds[branch.id] ?? [];
@@ -242,7 +265,14 @@ export function ConceptPanel({
                 }`}
               >
                 <div className="flex w-full items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1">
+                    <span
+                      className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${tierBadgeClass(
+                        branch.tier
+                      )}`}
+                    >
+                      Ступень {branch.tier}
+                    </span>
                     <span className="rounded bg-slate-800/90 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-300">
                       {branch.eco}
                     </span>

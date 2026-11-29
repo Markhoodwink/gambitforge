@@ -1,6 +1,7 @@
 import type {
   DailyActivity,
   MnemonicNote,
+  TrainingFormat,
   TrainingStrictness,
   UserProfile,
 } from '../types/opening';
@@ -8,13 +9,18 @@ import type {
 const PROFILE_STORAGE_KEY = 'gambitforge_profile_v1';
 const TRAINING_PREFS_KEY = 'gambitforge_training_prefs_v1';
 
+interface StoredTrainingPrefs {
+  strictness?: unknown;
+  format?: unknown;
+}
+
 export function loadTrainingStrictness(): TrainingStrictness {
   const storage = getStorage();
   if (!storage) return 'strict';
   try {
     const raw = storage.getItem(TRAINING_PREFS_KEY);
     if (!raw) return 'strict';
-    const parsed = JSON.parse(raw) as { strictness?: unknown };
+    const parsed = JSON.parse(raw) as StoredTrainingPrefs;
     return parsed.strictness === 'flexible' ? 'flexible' : 'strict';
   } catch {
     return 'strict';
@@ -25,7 +31,40 @@ export function saveTrainingStrictness(strictness: TrainingStrictness): void {
   const storage = getStorage();
   if (!storage) return;
   try {
-    storage.setItem(TRAINING_PREFS_KEY, JSON.stringify({ strictness }));
+    const raw = storage.getItem(TRAINING_PREFS_KEY);
+    const prev = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+    storage.setItem(
+      TRAINING_PREFS_KEY,
+      JSON.stringify({ ...prev, strictness })
+    );
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function loadTrainingFormat(): TrainingFormat {
+  const storage = getStorage();
+  if (!storage) return 'mixed';
+  try {
+    const raw = storage.getItem(TRAINING_PREFS_KEY);
+    if (!raw) return 'mixed';
+    const parsed = JSON.parse(raw) as StoredTrainingPrefs;
+    if (parsed.format === 'single' || parsed.format === 'chunks') {
+      return parsed.format;
+    }
+    return 'mixed';
+  } catch {
+    return 'mixed';
+  }
+}
+
+export function saveTrainingFormat(format: TrainingFormat): void {
+  const storage = getStorage();
+  if (!storage) return;
+  try {
+    const raw = storage.getItem(TRAINING_PREFS_KEY);
+    const prev = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+    storage.setItem(TRAINING_PREFS_KEY, JSON.stringify({ ...prev, format }));
   } catch {
     // Ignore storage errors
   }
@@ -47,6 +86,8 @@ export function createDefaultProfile(): UserProfile {
     dailyStats: {},
     blitzBestScore: 0,
     dailyGoal: 15,
+    dailyNewLimit: 8,
+    extraNewByDate: {},
     linkedAccounts: {},
   };
 }
@@ -74,6 +115,14 @@ export function loadProfile(): UserProfile {
         typeof parsed.dailyGoal === 'number' && parsed.dailyGoal > 0
           ? parsed.dailyGoal
           : 15,
+      dailyNewLimit:
+        typeof parsed.dailyNewLimit === 'number' && parsed.dailyNewLimit > 0
+          ? parsed.dailyNewLimit
+          : 8,
+      extraNewByDate:
+        parsed.extraNewByDate && typeof parsed.extraNewByDate === 'object'
+          ? parsed.extraNewByDate
+          : {},
       linkedAccounts:
         parsed.linkedAccounts && typeof parsed.linkedAccounts === 'object'
           ? parsed.linkedAccounts
@@ -120,6 +169,7 @@ export function recordProfileActivity(
     correct?: number;
     sparringGames?: number;
     blitzRuns?: number;
+    newLearned?: number;
   },
   now: Date = new Date()
 ): UserProfile {
@@ -129,6 +179,7 @@ export function recordProfileActivity(
     correct: 0,
     sparringGames: 0,
     blitzRuns: 0,
+    newLearned: 0,
   };
 
   const next: UserProfile = {
@@ -141,11 +192,68 @@ export function recordProfileActivity(
         correct: prev.correct + (delta.correct ?? 0),
         sparringGames: prev.sparringGames + (delta.sparringGames ?? 0),
         blitzRuns: prev.blitzRuns + (delta.blitzRuns ?? 0),
+        newLearned: (prev.newLearned ?? 0) + (delta.newLearned ?? 0),
       },
     },
   };
   saveProfile(next);
   return next;
+}
+
+export function setDailyNewLimit(
+  profile: UserProfile,
+  limit: number,
+  now: Date = new Date()
+): UserProfile {
+  const next: UserProfile = {
+    ...profile,
+    updatedAt: now.toISOString(),
+    dailyNewLimit: Math.max(1, Math.min(50, Math.round(limit))),
+  };
+  saveProfile(next);
+  return next;
+}
+
+export function unlockExtraNewToday(
+  profile: UserProfile,
+  amount = 4,
+  now: Date = new Date()
+): UserProfile {
+  const key = getDateKey(now);
+  const prevExtra = getExtraNewForDate(profile, key);
+  const nextExtra = prevExtra + Math.max(1, amount);
+  const next: UserProfile = {
+    ...profile,
+    updatedAt: now.toISOString(),
+    extraNewUnlockedDate: key,
+    extraNewUnlockedCount: nextExtra,
+    extraNewByDate: {
+      ...(profile.extraNewByDate ?? {}),
+      [key]: nextExtra,
+    },
+  };
+  saveProfile(next);
+  return next;
+}
+
+function getExtraNewForDate(profile: UserProfile, dateKey: string): number {
+  const fromMap = profile.extraNewByDate?.[dateKey] ?? 0;
+  const fromSingle =
+    profile.extraNewUnlockedDate === dateKey
+      ? (profile.extraNewUnlockedCount ?? 0)
+      : 0;
+  return Math.max(fromMap, fromSingle);
+}
+
+export function getRemainingNewToday(
+  profile: UserProfile,
+  now: Date = new Date()
+): number {
+  const key = getDateKey(now);
+  const baseLimit = profile.dailyNewLimit ?? 8;
+  const extra = getExtraNewForDate(profile, key);
+  const learnedToday = profile.dailyStats[key]?.newLearned ?? 0;
+  return Math.max(0, baseLimit + extra - learnedToday);
 }
 
 export function setMnemonicNote(
@@ -233,16 +341,37 @@ export function mergeClientProfiles(
   for (const [dayKey, day] of Object.entries(local.dailyStats)) {
     const prev = dailyStats[dayKey];
     if (!prev) {
-      dailyStats[dayKey] = { ...day };
+      dailyStats[dayKey] = { ...day, newLearned: day.newLearned ?? 0 };
     } else {
       dailyStats[dayKey] = {
         reviews: Math.max(prev.reviews, day.reviews),
         correct: Math.max(prev.correct, day.correct),
         sparringGames: Math.max(prev.sparringGames, day.sparringGames),
         blitzRuns: Math.max(prev.blitzRuns, day.blitzRuns),
+        newLearned: Math.max(prev.newLearned ?? 0, day.newLearned ?? 0),
       };
     }
   }
+
+  const extraNewByDate: Record<string, number> = {
+    ...(remote.extraNewByDate ?? {}),
+  };
+  for (const [dayKey, count] of Object.entries(local.extraNewByDate ?? {})) {
+    extraNewByDate[dayKey] = Math.max(extraNewByDate[dayKey] ?? 0, count);
+  }
+  if (local.extraNewUnlockedDate && typeof local.extraNewUnlockedCount === 'number') {
+    extraNewByDate[local.extraNewUnlockedDate] = Math.max(
+      extraNewByDate[local.extraNewUnlockedDate] ?? 0,
+      local.extraNewUnlockedCount
+    );
+  }
+  if (remote.extraNewUnlockedDate && typeof remote.extraNewUnlockedCount === 'number') {
+    extraNewByDate[remote.extraNewUnlockedDate] = Math.max(
+      extraNewByDate[remote.extraNewUnlockedDate] ?? 0,
+      remote.extraNewUnlockedCount
+    );
+  }
+  const latestExtraDate = Object.keys(extraNewByDate).sort().at(-1);
 
   const localNewer = Date.parse(local.updatedAt) >= Date.parse(remote.updatedAt);
   return {
@@ -251,6 +380,16 @@ export function mergeClientProfiles(
     dailyStats,
     blitzBestScore: Math.max(local.blitzBestScore, remote.blitzBestScore),
     dailyGoal: localNewer ? local.dailyGoal : remote.dailyGoal,
+    dailyNewLimit: localNewer
+      ? (local.dailyNewLimit ?? remote.dailyNewLimit ?? 8)
+      : (remote.dailyNewLimit ?? local.dailyNewLimit ?? 8),
+    extraNewByDate,
+    ...(latestExtraDate
+      ? {
+          extraNewUnlockedDate: latestExtraDate,
+          extraNewUnlockedCount: extraNewByDate[latestExtraDate],
+        }
+      : {}),
     linkedAccounts: {
       ...(localNewer ? remote.linkedAccounts : local.linkedAccounts),
       ...(localNewer ? local.linkedAccounts : remote.linkedAccounts),

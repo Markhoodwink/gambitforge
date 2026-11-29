@@ -15,11 +15,14 @@ import {
 } from './queensGambitRepertoire';
 
 describe("Queen's Gambit 10-move repertoire integrity", () => {
-  it('passes full programmatic graph validation with chess.js', () => {
+  it('passes full programmatic graph validation with chess.js across all 14 branches', () => {
     const result = validateOpeningGraph(QG_NODES, QG_ROOT_ID);
     expect(result.errors).toEqual([]);
     expect(result.valid).toBe(true);
-    expect(QG_BRANCHES).toHaveLength(8);
+    expect(QG_BRANCHES).toHaveLength(14);
+    expect(QG_BRANCHES.filter((b) => b.tier === 1)).toHaveLength(5);
+    expect(QG_BRANCHES.filter((b) => b.tier === 2)).toHaveLength(5);
+    expect(QG_BRANCHES.filter((b) => b.tier === 3)).toHaveLength(4);
   });
 
   it('plays every branch legally from 1. d4 d5 2. c4 to its final move', () => {
@@ -38,15 +41,29 @@ describe("Queen's Gambit 10-move repertoire integrity", () => {
   });
 
   it('merges shared prefixes into identical normalized FEN node IDs', () => {
-    // 1. d4 d5 2. c4 e6 3. Nc3 is shared by QGD Mainline and QGD 3... Be7
+    // 1. d4 d5 2. c4 e6 3. Nc3 is shared by QGD Mainline, QGD 3... Be7, and Tarrasch
     const qgdChess = new Chess(QG_ROOT_FEN);
     qgdChess.move('e6');
     qgdChess.move('Nc3');
     const qgdSharedNode = QG_NODES[normalizeFen(qgdChess.fen())];
     expect(qgdSharedNode).toBeDefined();
-    expect(qgdSharedNode.opponentReplies?.map((r) => r.san)).toEqual(['Nf6', 'Be7']);
+    expect(qgdSharedNode.opponentReplies?.map((r) => r.san)).toEqual([
+      'Nf6',
+      'Be7',
+      'c5',
+    ]);
 
-    // 1. d4 d5 2. c4 c6 3. Nf3 Nf6 4. Nc3 is shared by Slav and Semi-Slav
+    // 1. d4 d5 2. c4 e6 3. Nc3 Nf6 4. cxd5 is shared by QGD Exchange and 4... Nxd5
+    qgdChess.move('Nf6');
+    qgdChess.move('cxd5');
+    const qgdRecaptureNode = QG_NODES[normalizeFen(qgdChess.fen())];
+    expect(qgdRecaptureNode).toBeDefined();
+    expect(qgdRecaptureNode.opponentReplies?.map((r) => r.san)).toEqual([
+      'exd5',
+      'Nxd5',
+    ]);
+
+    // 1. d4 d5 2. c4 c6 3. Nf3 Nf6 4. Nc3 is shared by Slav, Slav 4... Bf5, and Semi-Slav
     const slavChess = new Chess(QG_ROOT_FEN);
     slavChess.move('c6');
     slavChess.move('Nf3');
@@ -54,7 +71,11 @@ describe("Queen's Gambit 10-move repertoire integrity", () => {
     slavChess.move('Nc3');
     const slavSharedNode = QG_NODES[normalizeFen(slavChess.fen())];
     expect(slavSharedNode).toBeDefined();
-    expect(slavSharedNode.opponentReplies?.map((r) => r.san)).toEqual(['dxc4', 'e6']);
+    expect(slavSharedNode.opponentReplies?.map((r) => r.san)).toEqual([
+      'dxc4',
+      'e6',
+      'Bf5',
+    ]);
 
     // 1. d4 d5 2. c4 dxc4 3. Nf3 is shared by QGA Classical and QGA 3... b5?
     const qgaChess = new Chess(QG_ROOT_FEN);
@@ -69,7 +90,7 @@ describe("Queen's Gambit 10-move repertoire integrity", () => {
     const whiteNodes = Object.values(QG_NODES).filter(
       (n) => n.turn === 'w' && Boolean(n.expectedMove)
     );
-    expect(whiteNodes.length).toBeGreaterThanOrEqual(55);
+    expect(whiteNodes.length).toBeGreaterThanOrEqual(90);
 
     for (const node of whiteNodes) {
       expect(node.conceptTitle?.trim().length).toBeGreaterThan(0);
@@ -174,10 +195,58 @@ describe("Queen's Gambit 10-move repertoire integrity", () => {
       'e3',
       'Bb4+'
     );
+
+    // 9. QGD 4... Nxd5: 5. Nxd5 -> exd5
+    checkMistake(
+      ['d4', 'd5', 'c4', 'e6', 'Nc3', 'Nf6', 'cxd5', 'Nxd5'],
+      'c3',
+      'd5',
+      'exd5'
+    );
+
+    // 10. Slav Early 4... Bf5: 7. Qxb6 -> axb6
+    checkMistake(
+      ['d4', 'd5', 'c4', 'c6', 'Nf3', 'Nf6', 'Nc3', 'Bf5', 'cxd5', 'cxd5', 'Qb3', 'Qb6'],
+      'b3',
+      'b6',
+      'axb6'
+    );
+
+    // 11. Tarrasch Defense: 5. Nxd5 -> Qxd5
+    checkMistake(
+      ['d4', 'd5', 'c4', 'e6', 'Nc3', 'c5', 'cxd5', 'exd5'],
+      'c3',
+      'd5',
+      'Qxd5'
+    );
+
+    // 12. Chigorin Defense: 7. dxe5 -> Qxd1+
+    checkMistake(
+      ['d4', 'd5', 'c4', 'Nc6', 'Nf3', 'Bg4', 'cxd5', 'Bxf3', 'gxf3', 'Qxd5', 'e3', 'e5'],
+      'd4',
+      'e5',
+      'Qxd1+'
+    );
+
+    // 13. Baltic Defense: 4. e4 -> Bxe4
+    checkMistake(
+      ['d4', 'd5', 'c4', 'Bf5', 'cxd5', 'Bxb1'],
+      'e2',
+      'e4',
+      'Bxe4'
+    );
+
+    // 14. Austrian Defense: 4. dxc5 -> Qxd1+
+    checkMistake(
+      ['d4', 'd5', 'c4', 'c5', 'cxd5', 'Qxd5'],
+      'd4',
+      'c5',
+      'Qxd1+'
+    );
   });
 
   it('builds valid 1-ply-prior Random-Entry Cold Start contexts for every White decision node', () => {
-    expect(QG_ALL_DECISION_IDS.length).toBe(60);
+    expect(QG_ALL_DECISION_IDS.length).toBeGreaterThanOrEqual(90);
 
     for (const nodeId of QG_ALL_DECISION_IDS) {
       const ctx = QG_COLD_START_MAP[nodeId];
@@ -198,7 +267,7 @@ describe("Queen's Gambit 10-move repertoire integrity", () => {
     const nodesWithAlts = Object.values(QG_NODES).filter(
       (n) => (n.bookAlternatives?.length ?? 0) > 0
     );
-    expect(nodesWithAlts).toHaveLength(8);
+    expect(nodesWithAlts).toHaveLength(11);
 
     for (const node of nodesWithAlts) {
       for (const alt of node.bookAlternatives ?? []) {

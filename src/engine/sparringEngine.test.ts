@@ -22,7 +22,7 @@ describe('sparringEngine & Stockfish fallback behavior', () => {
 
   it('selects weighted opponent replies respecting focus filter and mastery bonus', () => {
     const replies = QG_NODES[QG_ROOT_ID].opponentReplies ?? [];
-    expect(replies.length).toBe(5);
+    expect(replies.length).toBe(8);
 
     const slavReply = selectWeightedReply(replies, {}, '2... c6');
     expect(slavReply?.san).toBe('c6');

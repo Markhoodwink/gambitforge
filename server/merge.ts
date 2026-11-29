@@ -34,6 +34,7 @@ export interface DailyActivity {
   correct: number;
   sparringGames: number;
   blitzRuns: number;
+  newLearned?: number;
 }
 
 export interface UserProfile {
@@ -42,6 +43,10 @@ export interface UserProfile {
   dailyStats: Record<string, DailyActivity>;
   blitzBestScore: number;
   dailyGoal: number;
+  dailyNewLimit?: number;
+  extraNewByDate?: Record<string, number>;
+  extraNewUnlockedDate?: string;
+  extraNewUnlockedCount?: number;
   linkedAccounts: {
     lichess?: string;
     chesscom?: string;
@@ -130,6 +135,8 @@ export function createEmptyProfile(): UserProfile {
     dailyStats: {},
     blitzBestScore: 0,
     dailyGoal: 15,
+    dailyNewLimit: 8,
+    extraNewByDate: {},
     linkedAccounts: {},
   };
 }
@@ -140,6 +147,18 @@ export function isValidUserProfile(val: unknown): val is UserProfile {
   if (typeof p.updatedAt !== 'string') return false;
   if (typeof p.blitzBestScore !== 'number' || p.blitzBestScore < 0) return false;
   if (typeof p.dailyGoal !== 'number' || p.dailyGoal < 1) return false;
+  if (
+    p.dailyNewLimit !== undefined &&
+    (typeof p.dailyNewLimit !== 'number' || p.dailyNewLimit < 1 || p.dailyNewLimit > 50)
+  ) {
+    return false;
+  }
+  if (
+    p.extraNewUnlockedCount !== undefined &&
+    (typeof p.extraNewUnlockedCount !== 'number' || p.extraNewUnlockedCount < 0)
+  ) {
+    return false;
+  }
   if (!p.notes || typeof p.notes !== 'object') return false;
   if (!p.dailyStats || typeof p.dailyStats !== 'object') return false;
   if (!p.linkedAccounts || typeof p.linkedAccounts !== 'object') return false;
@@ -161,6 +180,9 @@ export function isValidUserProfile(val: unknown): val is UserProfile {
       typeof d.sparringGames !== 'number' ||
       typeof d.blitzRuns !== 'number'
     ) {
+      return false;
+    }
+    if (d.newLearned !== undefined && typeof d.newLearned !== 'number') {
       return false;
     }
   }
@@ -189,16 +211,41 @@ export function mergeServerProfiles(
   for (const [dateKey, day] of Object.entries(incoming.dailyStats)) {
     const prev = dailyStats[dateKey];
     if (!prev) {
-      dailyStats[dateKey] = { ...day };
+      dailyStats[dateKey] = {
+        ...day,
+        newLearned: day.newLearned ?? 0,
+      };
     } else {
       dailyStats[dateKey] = {
         reviews: Math.max(prev.reviews, day.reviews),
         correct: Math.max(prev.correct, day.correct),
         sparringGames: Math.max(prev.sparringGames, day.sparringGames),
         blitzRuns: Math.max(prev.blitzRuns, day.blitzRuns),
+        newLearned: Math.max(prev.newLearned ?? 0, day.newLearned ?? 0),
       };
     }
   }
+
+  const extraNewByDate: Record<string, number> = {
+    ...(existing.extraNewByDate ?? {}),
+  };
+  for (const [dateKey, count] of Object.entries(incoming.extraNewByDate ?? {})) {
+    extraNewByDate[dateKey] = Math.max(extraNewByDate[dateKey] ?? 0, count);
+  }
+  if (incoming.extraNewUnlockedDate && typeof incoming.extraNewUnlockedCount === 'number') {
+    extraNewByDate[incoming.extraNewUnlockedDate] = Math.max(
+      extraNewByDate[incoming.extraNewUnlockedDate] ?? 0,
+      incoming.extraNewUnlockedCount
+    );
+  }
+  if (existing.extraNewUnlockedDate && typeof existing.extraNewUnlockedCount === 'number') {
+    extraNewByDate[existing.extraNewUnlockedDate] = Math.max(
+      extraNewByDate[existing.extraNewUnlockedDate] ?? 0,
+      existing.extraNewUnlockedCount
+    );
+  }
+
+  const latestExtraDate = Object.keys(extraNewByDate).sort().at(-1);
 
   const incNewer = parseIsoMs(incoming.updatedAt) >= parseIsoMs(existing.updatedAt);
   const linkedAccounts = {
@@ -215,6 +262,16 @@ export function mergeServerProfiles(
     dailyStats,
     blitzBestScore: Math.max(existing.blitzBestScore, incoming.blitzBestScore),
     dailyGoal: incNewer ? incoming.dailyGoal : existing.dailyGoal,
+    dailyNewLimit: incNewer
+      ? (incoming.dailyNewLimit ?? existing.dailyNewLimit ?? 8)
+      : (existing.dailyNewLimit ?? incoming.dailyNewLimit ?? 8),
+    extraNewByDate,
+    ...(latestExtraDate
+      ? {
+          extraNewUnlockedDate: latestExtraDate,
+          extraNewUnlockedCount: extraNewByDate[latestExtraDate],
+        }
+      : {}),
     linkedAccounts,
   };
 }

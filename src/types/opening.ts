@@ -57,6 +57,14 @@ export interface OpeningNode {
 }
 
 export type TrainingStrictness = 'strict' | 'flexible';
+export type DefenseGroup = 'e6' | 'c6' | 'dxc4' | 'other';
+export type RepertoireTier = 1 | 2 | 3;
+export type TrainingFormat = 'mixed' | 'single' | 'chunks';
+
+export type TrainingScope =
+  | { kind: 'all' }
+  | { kind: 'group'; group: DefenseGroup }
+  | { kind: 'branch'; branchId: string };
 
 export type OpeningGraph = Record<string, OpeningNode>;
 
@@ -65,7 +73,17 @@ export interface OpeningBranch {
   name: string;
   shortName: string;
   eco: string;
-  replyGroup: '2... e6' | '2... c6' | '2... dxc4' | '2... Nf6' | '2... e5';
+  replyGroup:
+    | '2... e6'
+    | '2... c6'
+    | '2... dxc4'
+    | '2... Nf6'
+    | '2... e5'
+    | '2... Nc6'
+    | '2... Bf5'
+    | '2... c5';
+  defenseGroup: DefenseGroup;
+  tier: RepertoireTier;
   poolShare: number;
   description: string;
   /** First opponent reply SAN from the 1. d4 d5 2. c4 root position */
@@ -110,6 +128,9 @@ export interface ColdStartContext {
   nodeId: string;
   branchId: string;
   branchName: string;
+  defenseGroup: DefenseGroup;
+  tier: RepertoireTier;
+  plyIndex: number;
   poolShare: number;
   moveNumber: number;
   preBlackFen: string;
@@ -130,6 +151,7 @@ export interface DailyActivity {
   correct: number;
   sparringGames: number;
   blitzRuns: number;
+  newLearned?: number;
 }
 
 export interface UserProfile {
@@ -138,6 +160,10 @@ export interface UserProfile {
   dailyStats: Record<string, DailyActivity>;
   blitzBestScore: number;
   dailyGoal: number;
+  dailyNewLimit?: number;
+  extraNewByDate?: Record<string, number>;
+  extraNewUnlockedDate?: string;
+  extraNewUnlockedCount?: number;
   linkedAccounts: {
     lichess?: string;
     chesscom?: string;

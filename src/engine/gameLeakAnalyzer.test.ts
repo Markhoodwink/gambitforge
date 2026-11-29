@@ -65,12 +65,12 @@ describe('gameLeakAnalyzer transposition & book-alternative detection', () => {
     expect(report.branchStats.length).toBeGreaterThanOrEqual(2);
   });
 
-  it('regression: recognizes Slav 3. Nc3 Nf6 4. Nf3 transposition and flags 4... Bf5 as Black deviation (zero false-positive leak)', () => {
+  it('regression: recognizes Slav 3. Nc3 Nf6 4. Nf3 transposition, covers 4... Bf5 sideline, and flags genuine non-book Black deviation cleanly', () => {
     const games: ExternalGame[] = [
       {
-        id: 'slav-real-game',
+        id: 'slav-bf5-game',
         platform: 'chesscom',
-        url: 'https://chess.com/game/slav-real-game',
+        url: 'https://chess.com/game/slav-bf5-game',
         date: '2026-11-28T13:00:00Z',
         opponent: 'RealOpp',
         opponentRating: 1790,
@@ -78,23 +78,40 @@ describe('gameLeakAnalyzer transposition & book-alternative detection', () => {
         result: 'win',
         movesSan: [
           'd4', 'd5', 'c4', 'c6', 'Nc3', 'Nf6', 'Nf3', 'Bf5',
-          'Bg5', 'Ne4', 'Qb3', 'Nxg5', 'Nxg5', 'f6', 'Qxb7', 'Nd7',
-          'cxd5', 'cxd5', 'Qxd5', 'fxg5',
+          'Bg5', 'Ne4',
         ],
+      },
+      {
+        id: 'slav-nbd7-game',
+        platform: 'chesscom',
+        url: 'https://chess.com/game/slav-nbd7-game',
+        date: '2026-11-28T13:30:00Z',
+        opponent: 'OtherOpp',
+        opponentRating: 1750,
+        timeClass: 'rapid',
+        result: 'win',
+        movesSan: ['d4', 'd5', 'c4', 'c6', 'Nc3', 'Nf6', 'Nf3', 'Nbd7', 'Bg5'],
       },
     ];
 
     const report = analyzeGamesForLeaks(games);
-    expect(report.leaks).toHaveLength(0);
-    expect(report.transpositions).toHaveLength(1);
+    // In game 1: 4... Bf5 is now a known sideline, so 5. Bg5 (instead of 5. cxd5) is flagged
+    // In game 2: 4... Nbd7 is outside the repertoire, flagged cleanly as Black deviation with zero White leak
+    expect(report.leaks).toHaveLength(1);
+    expect(report.leaks[0]?.gameId).toBe('slav-bf5-game');
+    expect(report.leaks[0]?.moveNumber).toBe(5);
+    expect(report.leaks[0]?.playedSan).toBe('Bg5');
+    expect(report.leaks[0]?.expectedSan).toBe('cxd5');
+
+    expect(report.transpositions).toHaveLength(2);
     expect(report.transpositions[0]?.moveNumber).toBe(3);
     expect(report.transpositions[0]?.playedSan).toBe('Nc3');
     expect(report.transpositions[0]?.expectedSan).toBe('Nf3');
     expect(report.transpositions[0]?.rejoinedAtMove).toBe(4);
+
     expect(report.blackDeviations).toHaveLength(1);
     expect(report.blackDeviations[0]?.moveNumber).toBe(4);
-    expect(report.blackDeviations[0]?.playedSan).toBe('Bf5');
-    expect(report.theoryAccuracyPct).toBe(100);
+    expect(report.blackDeviations[0]?.playedSan).toBe('Nbd7');
   });
 
   it('does not flag QGD 3. Nf3 Nf6 4. Nc3 Be7 as a leak', () => {

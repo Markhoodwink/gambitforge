@@ -7,25 +7,37 @@ import {
   ArrowRight,
   Award,
   Brain,
+  Calendar,
   CheckCircle2,
+  ChevronDown,
   Clock,
+  Compass,
   Eye,
   EyeOff,
   Flame,
   HelpCircle,
+  Layers,
   Lightbulb,
   Loader2,
+  Lock,
+  Moon,
+  Plus,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  Swords,
+  Target,
+  Zap,
 } from 'lucide-react';
 import { Rating } from 'ts-fsrs';
 import { ChessBoard } from './ChessBoard';
 import { MnemonicNoteBox } from './MnemonicNoteBox';
+import { MIDDLEGAME_PLANS } from '../data/middlegamePlans';
 import {
   QG_ALL_DECISION_IDS,
+  QG_BRANCH_DECISION_IDS,
   QG_BRANCHES,
   QG_COLD_START_MAP,
   QG_NODES,
@@ -44,7 +56,10 @@ import {
 import { evaluateWhiteMove, getLegalDests } from '../engine/openingGraph';
 import {
   computeStreakStats,
+  getRemainingNewToday,
+  loadTrainingFormat,
   loadTrainingStrictness,
+  saveTrainingFormat,
   saveTrainingStrictness,
 } from '../engine/profileStore';
 import {
@@ -52,15 +67,22 @@ import {
   gradeNodeWithFsrs,
 } from '../engine/progressStore';
 import {
-  buildTrainingSession,
+  buildCramDryRunSession,
+  buildEarlyCheckSession,
+  buildSmartSessionQueue,
   buildWeakSpotSession,
   createSessionState,
+  getScheduleSummary,
   getSessionSummary,
+  resolveScopeNodeIds,
   submitSessionCardOutcome,
   type SessionState,
 } from '../engine/sessionQueue';
 import type {
+  DefenseGroup,
   ProgressMap,
+  TrainingFormat,
+  TrainingScope,
   TrainingStrictness,
   UserProfile,
 } from '../types/opening';
@@ -70,7 +92,17 @@ export interface SmartTrainingViewProps {
   onProgressChange: (next: ProgressMap) => void;
   profile: UserProfile;
   onSaveNote: (nodeId: string, text: string) => void;
-  onRecordActivity: (delta: { reviews?: number; correct?: number }) => void;
+  onRecordActivity: (delta: {
+    reviews?: number;
+    correct?: number;
+    newLearned?: number;
+  }) => void;
+  onSetDailyNewLimit: (limit: number) => void;
+  onUnlockExtraNew: (amount: number) => void;
+  onSwitchToSparring: () => void;
+  onSwitchToBlitz: () => void;
+  trainingScope: TrainingScope;
+  onChangeTrainingScope: (scope: TrainingScope) => void;
   muted: boolean;
   targetedWeakIds?: string[] | null;
   onClearTargetedWeak?: () => void;
@@ -105,12 +137,73 @@ function getCheckColor(fen: string): cg.Color | false {
   return chess.turn() === 'w' ? 'white' : 'black';
 }
 
+function formatShortCountdown(msRemaining: number): string {
+  const totalSec = Math.max(0, Math.ceil(msRemaining / 1000));
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function formatLongCountdown(msRemaining: number): string {
+  const totalMin = Math.max(1, Math.round(msRemaining / 60000));
+  const hours = Math.floor(totalMin / 60);
+  const mins = totalMin % 60;
+  if (hours === 0) return `${mins}м`;
+  return `${hours}ч ${mins}м`;
+}
+
+const DAILY_NEW_PRESETS = [5, 8, 12];
+
+const DEFENSE_GROUP_OPTIONS: Array<{ group: DefenseGroup; label: string }> = [
+  { group: 'e6', label: 'Отказанный (2... e6 · 4 ветки)' },
+  { group: 'c6', label: 'Славянская (2... c6 · 3 ветки)' },
+  { group: 'dxc4', label: 'Принятый (2... dxc4 · 2 ветки)' },
+  { group: 'other', label: 'Редкие и гамбиты (5 веток)' },
+];
+
+const FORMAT_OPTIONS: Array<{ value: TrainingFormat; label: string }> = [
+  { value: 'mixed', label: 'Умный микс' },
+  { value: 'single', label: 'Только 1 ход' },
+  { value: 'chunks', label: 'Связки 3 ходов' },
+];
+
+function getScopeLabel(scope: TrainingScope): string {
+  if (scope.kind === 'all') return 'Весь репертуар (микс)';
+  if (scope.kind === 'group') {
+    return (
+      DEFENSE_GROUP_OPTIONS.find((g) => g.group === scope.group)?.label ??
+      scope.group
+    );
+  }
+  return (
+    QG_BRANCHES.find((b) => b.id === scope.branchId)?.shortName ??
+    'Выбранная ветка'
+  );
+}
+
+function getBranchTerminalFen(branchId: string): string {
+  const branch = QG_BRANCHES.find((b) => b.id === branchId);
+  const chess = new Chess();
+  if (branch) {
+    for (const san of branch.canonicalMoves) {
+      chess.move(san);
+    }
+  }
+  return chess.fen();
+}
+
 export function SmartTrainingView({
   progress,
   onProgressChange,
   profile,
   onSaveNote,
   onRecordActivity,
+  onSetDailyNewLimit,
+  onUnlockExtraNew,
+  onSwitchToSparring,
+  onSwitchToBlitz,
+  trainingScope,
+  onChangeTrainingScope,
   muted,
   targetedWeakIds,
   onClearTargetedWeak,
@@ -118,8 +211,34 @@ export function SmartTrainingView({
   const [strictness, setStrictness] = useState<TrainingStrictness>(() =>
     loadTrainingStrictness()
   );
-  const [session, setSession] = useState<SessionState>(() =>
-    createSessionState(
+  const [trainingFormat, setTrainingFormat] = useState<TrainingFormat>(() =>
+    loadTrainingFormat()
+  );
+  const [interleave8020, setInterleave8020] = useState<boolean>(true);
+  const [scopeMenuOpen, setScopeMenuOpen] = useState<boolean>(false);
+  const [sessionMode, setSessionMode] = useState<'scientific' | 'cram_dry_run'>(
+    'scientific'
+  );
+
+  const scopeInfo = useMemo(
+    () =>
+      resolveScopeNodeIds({
+        scope: trainingScope,
+        allNodeIds: QG_ALL_DECISION_IDS,
+        branches: QG_BRANCHES,
+        branchDecisionIds: QG_BRANCH_DECISION_IDS,
+      }),
+    [trainingScope]
+  );
+
+  const [session, setSession] = useState<SessionState>(() => {
+    const initialScope = resolveScopeNodeIds({
+      scope: trainingScope,
+      allNodeIds: QG_ALL_DECISION_IDS,
+      branches: QG_BRANCHES,
+      branchDecisionIds: QG_BRANCH_DECISION_IDS,
+    });
+    return createSessionState(
       targetedWeakIds && targetedWeakIds.length > 0
         ? buildWeakSpotSession({
             weakNodeIds: targetedWeakIds,
@@ -127,15 +246,33 @@ export function SmartTrainingView({
             progress,
             coldStartMap: QG_COLD_START_MAP,
           })
-        : buildTrainingSession({
+        : buildSmartSessionQueue({
             allNodeIds: QG_ALL_DECISION_IDS,
             progress,
             coldStartMap: QG_COLD_START_MAP,
+            remainingNewToday: getRemainingNewToday(profile),
+            scopeNodeIds:
+              trainingScope.kind === 'all'
+                ? undefined
+                : initialScope.focusedNodeIds,
+            otherNodeIds: initialScope.otherNodeIds,
+            interleaveFocused: true,
+            trainingFormat: loadTrainingFormat(),
+            branchDecisionIds: QG_BRANCH_DECISION_IDS,
+            scopeBranchIds: initialScope.scopeBranchIds,
           })
-    )
-  );
-  const initialCtx = session.currentCard
-    ? QG_COLD_START_MAP[session.currentCard.nodeId]
+    );
+  });
+
+  const firstActiveNodeId =
+    session.currentCard?.exerciseType === 'chunk3' &&
+    session.currentCard.chunkNodeIds
+      ? session.currentCard.chunkNodeIds[0]
+      : session.currentCard?.exerciseType === 'plan_check'
+        ? undefined
+        : session.currentCard?.nodeId;
+  const initialCtx = firstActiveNodeId
+    ? QG_COLD_START_MAP[firstActiveNodeId]
     : undefined;
   const [showBranchLabel, setShowBranchLabel] = useState<boolean>(false);
   const [boardFen, setBoardFen] = useState<string>(
@@ -158,16 +295,39 @@ export function SmartTrainingView({
   const [usedHintInCard, setUsedHintInCard] = useState<boolean>(false);
   const [elapsedMs, setElapsedMs] = useState<number>(0);
   const [refutationArrow, setRefutationArrow] = useState<DrawShape | null>(null);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [chunkStepIndex, setChunkStepIndex] = useState<0 | 1 | 2>(0);
+  const [chunkResults, setChunkResults] = useState<
+    Array<{ san: string; conceptTitle: string; clean: boolean }>
+  >([]);
+  const [planCheckSelectedIdx, setPlanCheckSelectedIdx] = useState<
+    number | null
+  >(null);
 
   const timerStartRef = useRef<number>(0);
   const pauseStartedAtRef = useRef<number | null>(null);
   const timersRef = useRef<number[]>([]);
   const mutedRef = useRef<boolean>(muted);
   const checkTokenRef = useRef<number>(0);
+  const scopeMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     mutedRef.current = muted;
   }, [muted]);
+
+  useEffect(() => {
+    if (!scopeMenuOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (
+        scopeMenuRef.current &&
+        !scopeMenuRef.current.contains(e.target as Node)
+      ) {
+        setScopeMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
+  }, [scopeMenuOpen]);
 
   const clearTimers = useCallback(() => {
     for (const id of timersRef.current) {
@@ -195,11 +355,32 @@ export function SmartTrainingView({
   }, []);
 
   const preparePreBlackState = useCallback(
-    (nodeId: string | undefined) => {
+    (card: SessionState['currentCard']) => {
       clearTimers();
       checkTokenRef.current += 1;
       pauseStartedAtRef.current = null;
-      if (!nodeId) return;
+      setChunkStepIndex(0);
+      setChunkResults([]);
+      setPlanCheckSelectedIdx(null);
+      setHintLevel(0);
+      setGoodAltAttempts(0);
+      setHadMistakeInCard(false);
+      setUsedHintInCard(false);
+      setElapsedMs(0);
+      setRefutationArrow(null);
+
+      if (!card) return;
+      if (card.exerciseType === 'plan_check') {
+        setBoardFen(getBranchTerminalFen(card.branchId));
+        setLastMove(undefined);
+        setCardState({ kind: 'awaiting-move' });
+        return;
+      }
+
+      const nodeId =
+        card.exerciseType === 'chunk3' && card.chunkNodeIds
+          ? card.chunkNodeIds[0]
+          : card.nodeId;
       const ctx = QG_COLD_START_MAP[nodeId];
       if (!ctx) return;
 
@@ -209,29 +390,49 @@ export function SmartTrainingView({
         ctx.preBlackLastMove[1] as cg.Key,
       ]);
       setCardState({ kind: 'animating-entry' });
-      setHintLevel(0);
-      setGoodAltAttempts(0);
-      setHadMistakeInCard(false);
-      setUsedHintInCard(false);
-      setElapsedMs(0);
-      setRefutationArrow(null);
     },
     [clearTimers]
   );
 
   const currentCard = session.currentCard;
-  const currentNode = currentCard ? QG_NODES[currentCard.nodeId] : undefined;
-  const currentColdCtx = currentCard
-    ? QG_COLD_START_MAP[currentCard.nodeId]
+  const isPlanCheckCard = currentCard?.exerciseType === 'plan_check';
+  const isChunkCard =
+    currentCard?.exerciseType === 'chunk3' &&
+    Boolean(currentCard.chunkNodeIds);
+  const activeNodeId = isPlanCheckCard
+    ? undefined
+    : isChunkCard
+      ? currentCard!.chunkNodeIds![chunkStepIndex]
+      : currentCard?.nodeId;
+  const currentNode = activeNodeId ? QG_NODES[activeNodeId] : undefined;
+  const currentColdCtx = activeNodeId
+    ? QG_COLD_START_MAP[activeNodeId]
+    : undefined;
+  const activePlan = isPlanCheckCard && currentCard
+    ? MIDDLEGAME_PLANS[currentCard.branchId]
+    : undefined;
+  const activePlanBranch = isPlanCheckCard && currentCard
+    ? QG_BRANCHES.find((b) => b.id === currentCard.branchId)
     : undefined;
 
+  // Live 1s clock while on Lock Screen so countdowns tick smoothly
+  useEffect(() => {
+    if (currentCard) return;
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [currentCard]);
+
   const activeCardKey = currentCard
-    ? `${currentCard.nodeId}:${currentCard.phase}:${session.completedCards}:${session.totalAttempts}`
+    ? `${currentCard.nodeId}:${currentCard.phase}:${currentCard.exerciseType ?? 'single'}:${session.completedCards}:${session.totalAttempts}:${sessionMode}`
     : 'done';
 
   useEffect(() => {
-    if (!currentCard) return;
-    const ctx = QG_COLD_START_MAP[currentCard.nodeId];
+    if (!currentCard || currentCard.exerciseType === 'plan_check') return;
+    const targetId =
+      currentCard.exerciseType === 'chunk3' && currentCard.chunkNodeIds
+        ? currentCard.chunkNodeIds[0]
+        : currentCard.nodeId;
+    const ctx = QG_COLD_START_MAP[targetId];
     if (!ctx) return;
 
     schedule(() => {
@@ -268,7 +469,11 @@ export function SmartTrainingView({
     if (cardState.kind !== 'solved' || !currentCard) return;
     const finalLatency = elapsedMs;
     const isTeachStep = cardState.isTeachStep;
-    const passedCleanly = !hadMistakeInCard && !usedHintInCard;
+    const passedCleanly = isPlanCheckCard
+      ? true
+      : isChunkCard
+        ? chunkResults.every((r) => r.clean)
+        : !hadMistakeInCard && !usedHintInCard;
 
     const nextSession = submitSessionCardOutcome(session, {
       passedCleanly,
@@ -276,11 +481,14 @@ export function SmartTrainingView({
       latencyMs: finalLatency,
     });
     setSession(nextSession);
-    preparePreBlackState(nextSession.currentCard?.nodeId);
+    preparePreBlackState(nextSession.currentCard);
   }, [
     cardState,
     currentCard,
     elapsedMs,
+    isPlanCheckCard,
+    isChunkCard,
+    chunkResults,
     hadMistakeInCard,
     usedHintInCard,
     session,
@@ -303,22 +511,138 @@ export function SmartTrainingView({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [cardState.kind, handleAdvanceNext]);
 
-  const handleStartNewSession = useCallback(() => {
+  const startScientificSession = useCallback(
+    (opts?: {
+      overrideRemainingNew?: number;
+      scope?: TrainingScope;
+      interleave?: boolean;
+      format?: TrainingFormat;
+    }) => {
+      clearTimers();
+      onClearTargetedWeak?.();
+      setSessionMode('scientific');
+      const nextScope = opts?.scope ?? trainingScope;
+      const nextInterleave = opts?.interleave ?? interleave8020;
+      const nextFormat = opts?.format ?? trainingFormat;
+      const resolved = resolveScopeNodeIds({
+        scope: nextScope,
+        allNodeIds: QG_ALL_DECISION_IDS,
+        branches: QG_BRANCHES,
+        branchDecisionIds: QG_BRANCH_DECISION_IDS,
+      });
+
+      const cards = buildSmartSessionQueue({
+        allNodeIds: QG_ALL_DECISION_IDS,
+        progress,
+        coldStartMap: QG_COLD_START_MAP,
+        remainingNewToday:
+          opts?.overrideRemainingNew ?? getRemainingNewToday(profile),
+        scopeNodeIds:
+          nextScope.kind === 'all' ? undefined : resolved.focusedNodeIds,
+        otherNodeIds: resolved.otherNodeIds,
+        interleaveFocused: nextInterleave,
+        trainingFormat: nextFormat,
+        branchDecisionIds: QG_BRANCH_DECISION_IDS,
+        scopeBranchIds: resolved.scopeBranchIds,
+      });
+      const nextSession = createSessionState(cards);
+      setSession(nextSession);
+      preparePreBlackState(nextSession.currentCard);
+    },
+    [
+      clearTimers,
+      onClearTargetedWeak,
+      trainingScope,
+      interleave8020,
+      trainingFormat,
+      progress,
+      profile,
+      preparePreBlackState,
+    ]
+  );
+
+  const startDryRunSession = useCallback(
+    (allowUnseenInFocused = false) => {
+      clearTimers();
+      onClearTargetedWeak?.();
+      setSessionMode('cram_dry_run');
+      const cards = buildCramDryRunSession({
+        allNodeIds: QG_ALL_DECISION_IDS,
+        progress,
+        coldStartMap: QG_COLD_START_MAP,
+        scopeNodeIds:
+          trainingScope.kind === 'all' ? undefined : scopeInfo.focusedNodeIds,
+        otherNodeIds: scopeInfo.otherNodeIds,
+        interleaveFocused: interleave8020,
+        trainingFormat,
+        branchDecisionIds: QG_BRANCH_DECISION_IDS,
+        scopeBranchIds: scopeInfo.scopeBranchIds,
+        allowUnseenInFocused,
+      });
+      const nextSession = createSessionState(cards);
+      setSession(nextSession);
+      preparePreBlackState(nextSession.currentCard);
+    },
+    [
+      clearTimers,
+      onClearTargetedWeak,
+      progress,
+      trainingScope.kind,
+      scopeInfo,
+      interleave8020,
+      trainingFormat,
+      preparePreBlackState,
+    ]
+  );
+
+  const startEarlyCheck = useCallback(() => {
     clearTimers();
-    onClearTargetedWeak?.();
-    const cards = buildTrainingSession({
-      allNodeIds: QG_ALL_DECISION_IDS,
+    setSessionMode('scientific');
+    const cards = buildEarlyCheckSession({
+      allNodeIds:
+        trainingScope.kind === 'all'
+          ? QG_ALL_DECISION_IDS
+          : scopeInfo.focusedNodeIds,
       progress,
       coldStartMap: QG_COLD_START_MAP,
     });
     const nextSession = createSessionState(cards);
     setSession(nextSession);
-    preparePreBlackState(nextSession.currentCard?.nodeId);
-  }, [clearTimers, onClearTargetedWeak, progress, preparePreBlackState]);
+    preparePreBlackState(nextSession.currentCard);
+  }, [clearTimers, trainingScope.kind, scopeInfo, progress, preparePreBlackState]);
 
-  const acceptFlexibleAlternative = useCallback(
-    (playedSan: string, afterMoveFen: string, orig: cg.Key, dest: cg.Key) => {
-      if (!currentCard || !currentNode) return;
+  const handleSelectScope = (nextScope: TrainingScope) => {
+    setScopeMenuOpen(false);
+    onChangeTrainingScope(nextScope);
+    startScientificSession({ scope: nextScope });
+  };
+
+  const handleToggleInterleave = (nextVal: boolean) => {
+    setInterleave8020(nextVal);
+    startScientificSession({ interleave: nextVal });
+  };
+
+  const handleSelectFormat = (nextFormat: TrainingFormat) => {
+    setTrainingFormat(nextFormat);
+    saveTrainingFormat(nextFormat);
+    startScientificSession({ format: nextFormat });
+  };
+
+  const handleUnlockExtraFour = useCallback(() => {
+    onUnlockExtraNew(4);
+    const updatedRemaining = getRemainingNewToday(profile) + 4;
+    startScientificSession({ overrideRemainingNew: updatedRemaining });
+  }, [onUnlockExtraNew, profile, startScientificSession]);
+
+  const completePlyAndMaybeAdvanceChunk = useCallback(
+    (
+      playedOrExpectedSan: string,
+      afterMoveFen: string,
+      orig: cg.Key,
+      dest: cg.Key,
+      flexibleExpectedSan?: string
+    ) => {
+      if (!currentCard || !currentNode || !activeNodeId) return;
       const latencyMs =
         timerStartRef.current > 0
           ? Math.max(0, Date.now() - timerStartRef.current)
@@ -328,30 +652,149 @@ export function SmartTrainingView({
       setLastMove([orig, dest]);
       playMoveSound('success', mutedRef.current);
 
-      const graded = gradeNodeWithFsrs(
-        progress,
-        currentCard.nodeId,
-        Rating.Good,
-        latencyMs
-      );
-      onProgressChange(graded.nextProgress);
-      onRecordActivity({ reviews: 1, correct: 1 });
+      const isTeachStep = !isChunkCard && currentCard.phase === 'teach';
+      const clean = !hadMistakeInCard && !usedHintInCard;
+      let resolvedBadgeText = `Разминка (${formatLatencySeconds(latencyMs)}) · Расписание FSRS не изменено`;
+
+      if (sessionMode !== 'cram_dry_run') {
+        if (isTeachStep) {
+          onRecordActivity({ reviews: 1, correct: 1 });
+          resolvedBadgeText =
+            'Запомнили идею — проверим без подсказок через несколько позиций (Zero-Echo)';
+        } else {
+          const wasNew = (progress[activeNodeId]?.attempts ?? 0) === 0;
+          const rating = flexibleExpectedSan
+            ? Rating.Good
+            : computeAutoRating({
+                hadMistake: hadMistakeInCard,
+                usedHint: usedHintInCard,
+                latencyMs,
+              });
+
+          const graded = gradeNodeWithFsrs(
+            progress,
+            activeNodeId,
+            rating,
+            latencyMs
+          );
+          onProgressChange(graded.nextProgress);
+          onRecordActivity({
+            reviews: 1,
+            correct: clean || Boolean(flexibleExpectedSan) ? 1 : 0,
+            newLearned: wasNew ? 1 : 0,
+          });
+          resolvedBadgeText = formatRatingBadgeRussian(
+            rating,
+            latencyMs,
+            graded.dueIso
+          );
+        }
+      }
+
+      const nextChunkResults = isChunkCard
+        ? [
+            ...chunkResults,
+            {
+              san: `${currentNode.moveNumber}. ${currentNode.expectedMove?.san ?? playedOrExpectedSan}`,
+              conceptTitle: currentNode.conceptTitle ?? '',
+              clean,
+            },
+          ]
+        : chunkResults;
+
+      if (isChunkCard && currentCard.chunkNodeIds && chunkStepIndex < 2) {
+        const nextIdx = (chunkStepIndex + 1) as 0 | 1 | 2;
+        const nextNodeId = currentCard.chunkNodeIds[nextIdx];
+        const nextCtx = QG_COLD_START_MAP[nextNodeId];
+        setChunkResults(nextChunkResults);
+        pauseTimer();
+        setCardState({ kind: 'animating-entry' });
+
+        schedule(() => {
+          if (!nextCtx) return;
+          setChunkStepIndex(nextIdx);
+          setBoardFen(nextCtx.targetFen);
+          setLastMove([
+            nextCtx.blackMoveFrom as cg.Key,
+            nextCtx.blackMoveTo as cg.Key,
+          ]);
+          setHintLevel(0);
+          setGoodAltAttempts(0);
+          setHadMistakeInCard(false);
+          setUsedHintInCard(false);
+          setElapsedMs(0);
+          setRefutationArrow(null);
+          setCardState({ kind: 'awaiting-move' });
+          timerStartRef.current = Date.now();
+          pauseStartedAtRef.current = null;
+          playMoveSound('move', mutedRef.current);
+        }, 320);
+        return;
+      }
+
+      if (isChunkCard) {
+        setChunkResults(nextChunkResults);
+        const allClean = nextChunkResults.every((r) => r.clean);
+        resolvedBadgeText = allClean
+          ? 'Связка пройдена чисто!'
+          : 'Связка завершена — вернём на закрепление позже';
+      }
 
       setCardState({
         kind: 'solved',
-        isTeachStep: currentCard.phase === 'teach',
-        badgeText: formatRatingBadgeRussian(Rating.Good, latencyMs, graded.dueIso),
-        flexibleAccepted: {
-          playedSan,
-          expectedSan: currentNode.expectedMove?.san ?? '',
-        },
+        isTeachStep,
+        badgeText: resolvedBadgeText,
+        ...(flexibleExpectedSan
+          ? {
+              flexibleAccepted: {
+                playedSan: playedOrExpectedSan,
+                expectedSan: flexibleExpectedSan,
+              },
+            }
+          : {}),
       });
     },
-    [currentCard, currentNode, elapsedMs, progress, onProgressChange, onRecordActivity]
+    [
+      currentCard,
+      currentNode,
+      activeNodeId,
+      elapsedMs,
+      isChunkCard,
+      hadMistakeInCard,
+      usedHintInCard,
+      sessionMode,
+      chunkResults,
+      chunkStepIndex,
+      onRecordActivity,
+      progress,
+      onProgressChange,
+      pauseTimer,
+      schedule,
+    ]
+  );
+
+  const acceptFlexibleAlternative = useCallback(
+    (playedSan: string, afterMoveFen: string, orig: cg.Key, dest: cg.Key) => {
+      if (!currentNode) return;
+      completePlyAndMaybeAdvanceChunk(
+        playedSan,
+        afterMoveFen,
+        orig,
+        dest,
+        currentNode.expectedMove?.san ?? ''
+      );
+    },
+    [currentNode, completePlyAndMaybeAdvanceChunk]
   );
 
   const handleGoodAlternativeStrict = useCallback(
-    (playedSan: string, afterMoveFen: string, orig: cg.Key, dest: cg.Key, note?: string) => {
+    (
+      playedSan: string,
+      afterMoveFen: string,
+      orig: cg.Key,
+      dest: cg.Key,
+      note?: string
+    ) => {
       if (!currentColdCtx) return;
       const preFen = currentColdCtx.targetFen;
       const preLast: [cg.Key, cg.Key] = [
@@ -382,7 +825,7 @@ export function SmartTrainingView({
 
   const handleMove = useCallback(
     (orig: cg.Key, dest: cg.Key) => {
-      if (!currentCard || !currentNode || !currentColdCtx) return;
+      if (!currentCard || !currentNode || !currentColdCtx || isPlanCheckCard) return;
       if (
         cardState.kind !== 'awaiting-move' &&
         cardState.kind !== 'good_alt'
@@ -395,55 +838,12 @@ export function SmartTrainingView({
 
       // Step A: Matches expectedMove
       if (evaluation.kind === 'expected') {
-        const latencyMs =
-          timerStartRef.current > 0
-            ? Math.max(0, Date.now() - timerStartRef.current)
-            : elapsedMs;
-        setElapsedMs(latencyMs);
-        setBoardFen(evaluation.nextFen);
-        setLastMove(evaluation.lastMove);
-        playMoveSound('success', mutedRef.current);
-
-        const isTeachStep = currentCard.phase === 'teach';
-
-        if (isTeachStep) {
-          onRecordActivity({ reviews: 1, correct: 1 });
-          setCardState({
-            kind: 'solved',
-            isTeachStep: true,
-            badgeText:
-              'Запомнили идею — проверим без подсказок через несколько позиций (Zero-Echo)',
-          });
-          return;
-        }
-
-        const rating = computeAutoRating({
-          hadMistake: hadMistakeInCard,
-          usedHint: usedHintInCard,
-          latencyMs,
-        });
-
-        const graded = gradeNodeWithFsrs(
-          progress,
-          currentCard.nodeId,
-          rating,
-          latencyMs
+        completePlyAndMaybeAdvanceChunk(
+          evaluation.san,
+          evaluation.nextFen,
+          evaluation.lastMove[0] as cg.Key,
+          evaluation.lastMove[1] as cg.Key
         );
-        onProgressChange(graded.nextProgress);
-        onRecordActivity({
-          reviews: 1,
-          correct: !hadMistakeInCard && !usedHintInCard ? 1 : 0,
-        });
-
-        setCardState({
-          kind: 'solved',
-          isTeachStep: false,
-          badgeText: formatRatingBadgeRussian(
-            rating,
-            latencyMs,
-            graded.dueIso
-          ),
-        });
         return;
       }
 
@@ -536,7 +936,6 @@ export function SmartTrainingView({
           return;
         }
 
-        // Real Mistake: FSRS Again + live Stockfish refutation playback
         resumeTimer();
         setHadMistakeInCard(true);
         const dropText = (diag.evalDropCp / 100).toFixed(1);
@@ -571,18 +970,14 @@ export function SmartTrainingView({
       currentCard,
       currentNode,
       currentColdCtx,
+      isPlanCheckCard,
       cardState.kind,
       boardFen,
-      elapsedMs,
-      hadMistakeInCard,
-      usedHintInCard,
-      progress,
       strictness,
-      onProgressChange,
-      onRecordActivity,
       schedule,
       pauseTimer,
       resumeTimer,
+      completePlyAndMaybeAdvanceChunk,
       acceptFlexibleAlternative,
       handleGoodAlternativeStrict,
     ]
@@ -612,10 +1007,24 @@ export function SmartTrainingView({
     [progress]
   );
 
+  const scheduleSummary = useMemo(
+    () =>
+      getScheduleSummary(
+        progress,
+        trainingScope.kind === 'all'
+          ? QG_ALL_DECISION_IDS
+          : scopeInfo.focusedNodeIds,
+        profile,
+        new Date(nowMs)
+      ),
+    [progress, trainingScope.kind, scopeInfo.focusedNodeIds, profile, nowMs]
+  );
+
   const streakStats = useMemo(() => computeStreakStats(profile), [profile]);
 
   const dests = useMemo(() => {
     if (
+      isPlanCheckCard ||
       !boardFen ||
       !currentCard ||
       (cardState.kind !== 'awaiting-move' && cardState.kind !== 'good_alt')
@@ -625,7 +1034,7 @@ export function SmartTrainingView({
     const chess = new Chess(boardFen);
     if (chess.turn() !== 'w') return new Map<cg.Key, cg.Key[]>();
     return getLegalDests(boardFen);
-  }, [boardFen, currentCard, cardState.kind]);
+  }, [isPlanCheckCard, boardFen, currentCard, cardState.kind]);
 
   const turnColor: cg.Color = useMemo(() => {
     if (!boardFen) return 'white';
@@ -638,7 +1047,24 @@ export function SmartTrainingView({
   );
 
   const autoShapes = useMemo<DrawShape[]>(() => {
-    if (!currentNode || !currentCard) return [];
+    if (!currentCard) return [];
+    if (isPlanCheckCard) {
+      if (planCheckSelectedIdx === null || !activePlan) return [];
+      const shapes: DrawShape[] = [];
+      for (const arrow of activePlan.planArrows) {
+        shapes.push({
+          orig: arrow.orig as cg.Key,
+          dest: arrow.dest as cg.Key,
+          brush: arrow.brush,
+        });
+      }
+      for (const hl of activePlan.planHighlights) {
+        shapes.push({ orig: hl.square as cg.Key, brush: hl.brush });
+      }
+      return shapes;
+    }
+
+    if (!currentNode) return [];
     if (cardState.kind === 'refutation' && refutationArrow) {
       return [refutationArrow];
     }
@@ -686,8 +1112,11 @@ export function SmartTrainingView({
 
     return shapes;
   }, [
-    currentNode,
     currentCard,
+    isPlanCheckCard,
+    planCheckSelectedIdx,
+    activePlan,
+    currentNode,
     cardState.kind,
     refutationArrow,
     hintLevel,
@@ -715,34 +1144,68 @@ export function SmartTrainingView({
       ? Math.round((session.completedCards / sessionTotalDisplay) * 100)
       : 0;
 
+  const nextDueMs = scheduleSummary.nextDueAt
+    ? new Date(scheduleSummary.nextDueAt).getTime()
+    : null;
+  const msUntilNext = nextDueMs !== null ? Math.max(0, nextDueMs - nowMs) : null;
+  const isShortIntradayWait =
+    msUntilNext !== null && msUntilNext <= 60 * 60 * 1000;
+  const maxForecastCount = Math.max(
+    1,
+    ...scheduleSummary.forecast7Days.map((d) => d.count)
+  );
+  const activeNewLimit = profile.dailyNewLimit ?? 8;
+
   return (
     <div className="flex flex-col gap-4">
-      {/* Панель статистики сессии + серия */}
+      {/* Панель статистики Anki/FSRS */}
       <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-6">
         <div className="rounded-xl border border-slate-800/90 bg-slate-900/75 px-3.5 py-2.5">
-          <div className="text-[11px] font-medium text-slate-400">К повторению</div>
-          <div className="mt-0.5 font-mono text-lg font-bold text-amber-300">
-            {masteryStats.dueCount}
+          <div className="text-[11px] font-medium text-slate-400">
+            К повторению
+          </div>
+          <div
+            className={`mt-0.5 font-mono text-lg font-bold ${
+              scheduleSummary.dueNowCount > 0
+                ? 'text-amber-300'
+                : 'text-emerald-400'
+            }`}
+          >
+            {scheduleSummary.dueNowCount}
           </div>
         </div>
+
         <div className="rounded-xl border border-slate-800/90 bg-slate-900/75 px-3.5 py-2.5">
-          <div className="text-[11px] font-medium text-slate-400">Новые</div>
-          <div className="mt-0.5 font-mono text-lg font-bold text-sky-300">
-            {masteryStats.newCount}
+          <div className="text-[11px] font-medium text-slate-400">
+            Новые сегодня
+          </div>
+          <div className="mt-0.5 flex items-baseline gap-1.5 font-mono">
+            <span className="text-lg font-bold text-sky-300">
+              {scheduleSummary.remainingNewToday}
+            </span>
+            <span className="text-[10px] text-slate-500">
+              всего {scheduleSummary.totalUnseenNew}
+            </span>
           </div>
         </div>
+
+        <div className="rounded-xl border border-slate-800/90 bg-slate-900/75 px-3.5 py-2.5">
+          <div className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400">
+            <Lock className="h-3 w-3 text-slate-500" />
+            На консолидации
+          </div>
+          <div className="mt-0.5 font-mono text-lg font-bold text-slate-300">
+            {scheduleSummary.lockedCount}
+          </div>
+        </div>
+
         <div className="rounded-xl border border-slate-800/90 bg-slate-900/75 px-3.5 py-2.5">
           <div className="text-[11px] font-medium text-slate-400">Закреплено</div>
           <div className="mt-0.5 font-mono text-lg font-bold text-emerald-300">
             {masteryStats.masteredCount}
           </div>
         </div>
-        <div className="rounded-xl border border-slate-800/90 bg-slate-900/75 px-3.5 py-2.5">
-          <div className="text-[11px] font-medium text-slate-400">Zero-Echo</div>
-          <div className="mt-0.5 font-mono text-lg font-bold text-violet-300">
-            {session.pendingEchoQueue.length}
-          </div>
-        </div>
+
         <div className="rounded-xl border border-slate-800/90 bg-slate-900/75 px-3.5 py-2.5">
           <div className="text-[11px] font-medium text-slate-400">Серия / Цель</div>
           <div className="mt-0.5 flex items-center gap-2 font-mono text-sm font-bold">
@@ -756,6 +1219,7 @@ export function SmartTrainingView({
             </span>
           </div>
         </div>
+
         <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-800/90 bg-slate-900/75 px-3.5 py-2.5">
           <div className="min-w-0 flex-1">
             <div className="text-[11px] font-medium text-slate-400">Сессия</div>
@@ -768,8 +1232,8 @@ export function SmartTrainingView({
           </div>
           <button
             type="button"
-            onClick={handleStartNewSession}
-            title="Начать новую сессию"
+            onClick={() => startScientificSession()}
+            title="Обновить очередь по расписанию FSRS"
             className="rounded-lg border border-slate-700 bg-slate-800/90 p-2 text-slate-300 transition hover:border-amber-500/50 hover:text-white"
           >
             <RefreshCw className="h-3.5 w-3.5" />
@@ -777,105 +1241,627 @@ export function SmartTrainingView({
         </div>
       </section>
 
-      {/* Переключатель строгости проверки */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/80 bg-slate-900/60 px-3.5 py-2">
-        <span className="inline-flex items-center gap-1.5 text-xs text-slate-400">
-          <SlidersHorizontal className="h-3.5 w-3.5 text-slate-500" />
-          Проверка ходов:
-        </span>
-        <div
-          role="group"
-          aria-label="Строгость проверки"
-          className="inline-flex rounded-lg border border-slate-800 bg-slate-950/80 p-0.5"
-        >
-          <button
-            type="button"
-            onClick={() => handleToggleStrictness('strict')}
-            className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
-              strictness === 'strict'
-                ? 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/40'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            Строго по репертуару
-          </button>
-          <button
-            type="button"
-            onClick={() => handleToggleStrictness('flexible')}
-            className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
-              strictness === 'flexible'
-                ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            Гибкий (по смыслу)
-          </button>
+      {/* Настройки проверки, области и формата */}
+      <div className="flex flex-col gap-2 rounded-xl border border-slate-800/80 bg-slate-900/60 px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs text-slate-400">
+              <SlidersHorizontal className="h-3.5 w-3.5 text-slate-500" />
+              Проверка:
+            </span>
+            <div
+              role="group"
+              aria-label="Строгость проверки"
+              className="inline-flex rounded-lg border border-slate-800 bg-slate-950/80 p-0.5"
+            >
+              <button
+                type="button"
+                onClick={() => handleToggleStrictness('strict')}
+                className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                  strictness === 'strict'
+                    ? 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/40'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Строго по репертуару
+              </button>
+              <button
+                type="button"
+                onClick={() => handleToggleStrictness('flexible')}
+                className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                  strictness === 'flexible'
+                    ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Гибкий (по смыслу)
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 text-xs text-slate-400">
+            <span>Лимит новых:</span>
+            <div className="inline-flex rounded-lg border border-slate-800 bg-slate-950/80 p-0.5">
+              {DAILY_NEW_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => onSetDailyNewLimit(preset)}
+                  className={`rounded-md px-2 py-0.5 font-mono text-xs font-semibold transition ${
+                    activeNewLimit === preset
+                      ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-500/40'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {preset}/д
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Область изучения, 80/20 микс и формат карточек */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-800/70 pt-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <div ref={scopeMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setScopeMenuOpen((o) => !o)}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                  trainingScope.kind !== 'all'
+                    ? 'border-amber-500/40 bg-amber-500/15 text-amber-200'
+                    : 'border-slate-700 bg-slate-950/80 text-slate-200 hover:border-slate-600'
+                }`}
+              >
+                <Target className="h-3.5 w-3.5 text-amber-400" />
+                <span>Область: {getScopeLabel(trainingScope)}</span>
+                <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+              </button>
+
+              {scopeMenuOpen && (
+                <div className="absolute left-0 z-30 mt-1.5 max-h-[380px] w-80 overflow-y-auto rounded-xl border border-slate-800 bg-slate-950 p-2 shadow-2xl shadow-black/70">
+                  <button
+                    type="button"
+                    onClick={() => handleSelectScope({ kind: 'all' })}
+                    className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-semibold transition ${
+                      trainingScope.kind === 'all'
+                        ? 'bg-amber-500/20 text-amber-300'
+                        : 'text-slate-200 hover:bg-slate-800/80'
+                    }`}
+                  >
+                    <span>Весь репертуар (по ступеням)</span>
+                    <span className="font-mono text-[10px] text-slate-400">
+                      14 веток
+                    </span>
+                  </button>
+
+                  <div className="mt-2 px-2 pb-1 text-[10px] font-semibold tracking-wider text-slate-500 uppercase">
+                    По дебютным группам
+                  </div>
+                  {DEFENSE_GROUP_OPTIONS.map((opt) => {
+                    const active =
+                      trainingScope.kind === 'group' &&
+                      trainingScope.group === opt.group;
+                    return (
+                      <button
+                        key={opt.group}
+                        type="button"
+                        onClick={() =>
+                          handleSelectScope({ kind: 'group', group: opt.group })
+                        }
+                        className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
+                          active
+                            ? 'bg-amber-500/20 font-semibold text-amber-300'
+                            : 'text-slate-300 hover:bg-slate-800/80'
+                        }`}
+                      >
+                        <span>{opt.label}</span>
+                      </button>
+                    );
+                  })}
+
+                  <div className="mt-2 px-2 pb-1 text-[10px] font-semibold tracking-wider text-slate-500 uppercase">
+                    Конкретная ветка
+                  </div>
+                  {QG_BRANCHES.map((branch) => {
+                    const active =
+                      trainingScope.kind === 'branch' &&
+                      trainingScope.branchId === branch.id;
+                    return (
+                      <button
+                        key={branch.id}
+                        type="button"
+                        onClick={() =>
+                          handleSelectScope({
+                            kind: 'branch',
+                            branchId: branch.id,
+                          })
+                        }
+                        className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
+                          active
+                            ? 'bg-amber-500/20 font-semibold text-amber-300'
+                            : 'text-slate-300 hover:bg-slate-800/80'
+                        }`}
+                      >
+                        <span className="truncate">{branch.shortName}</span>
+                        <span className="shrink-0 font-mono text-[10px] text-slate-500">
+                          Ст.{branch.tier} · ~{branch.poolShare}%
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {trainingScope.kind !== 'all' && (
+              <div className="inline-flex rounded-lg border border-slate-800 bg-slate-950/80 p-0.5">
+                <button
+                  type="button"
+                  onClick={() => handleToggleInterleave(true)}
+                  title="80% ходов из выбранной ветки + 20% проверка контекста из других изученных линий"
+                  className={`rounded-md px-2 py-1 text-[11px] font-semibold transition ${
+                    interleave8020
+                      ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-500/40'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  Микс 80/20 (рекомендуется)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleToggleInterleave(false)}
+                  className={`rounded-md px-2 py-1 text-[11px] font-semibold transition ${
+                    !interleave8020
+                      ? 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/40'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  100% только эта ветка
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 text-xs text-slate-400">
+            <span className="inline-flex items-center gap-1">
+              <Layers className="h-3.5 w-3.5 text-slate-500" />
+              Формат:
+            </span>
+            <div className="inline-flex rounded-lg border border-slate-800 bg-slate-950/80 p-0.5">
+              {FORMAT_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => handleSelectFormat(opt.value)}
+                  className={`rounded-md px-2 py-0.5 text-[11px] font-semibold transition ${
+                    trainingFormat === opt.value
+                      ? 'bg-indigo-500/20 text-indigo-300 ring-1 ring-indigo-500/40'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* Итоговый экран сессии */}
-      {!currentCard || !currentNode || !currentColdCtx ? (
-        <section className="mx-auto w-full max-w-2xl rounded-2xl border border-emerald-500/30 bg-slate-900/80 p-6 shadow-2xl shadow-black/40 sm:p-8">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/35">
-              <Award className="h-6 w-6" />
+      {/* Баннер внеплановой разминки */}
+      {sessionMode === 'cram_dry_run' && currentCard && (
+        <div className="rounded-xl border border-amber-500/40 bg-amber-950/30 px-4 py-2.5 text-center text-xs font-semibold text-amber-200">
+          Внеплановая разминка · Расписание FSRS не изменяется
+        </div>
+      )}
+
+      {/* Экран завершения или научная блокировка */}
+      {!currentCard ||
+      (!isPlanCheckCard && (!currentNode || !currentColdCtx)) ||
+      (isPlanCheckCard && (!activePlan || !activePlanBranch)) ? (
+        sessionMode === 'cram_dry_run' ? (
+          <section className="mx-auto w-full max-w-2xl rounded-2xl border border-amber-500/30 bg-slate-900/80 p-6 shadow-2xl shadow-black/40 sm:p-8">
+            <div className="flex items-center gap-3">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400 ring-1 ring-amber-500/35">
+                <Award className="h-6 w-6" />
+              </div>
+              <div>
+                <h2 className="text-lg font-bold text-slate-100">
+                  Внеплановая разминка завершена!
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Интервалы FSRS остались нетронутыми. Точность:{' '}
+                  {sessionSummary.accuracyPct}%.
+                </p>
+              </div>
             </div>
-            <div>
-              <h2 className="text-lg font-bold text-slate-100">
-                Сессия завершена!
-              </h2>
-              <p className="text-xs text-slate-400">
-                Все позиции пройдены через интервальное закрепление и буфер Zero-Echo.
-              </p>
+
+            <div className="mt-6 flex flex-wrap justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => startScientificSession()}
+                className="rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-xs font-semibold text-slate-200 transition hover:bg-slate-700"
+              >
+                Вернуться к расписанию
+              </button>
+              <button
+                type="button"
+                onClick={() => startDryRunSession(trainingScope.kind !== 'all')}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold text-slate-950 transition hover:bg-amber-400"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Ещё разминка
+              </button>
+            </div>
+          </section>
+        ) : scheduleSummary.dueNowCount > 0 ||
+          scheduleSummary.remainingNewToday > 0 ? (
+          <section className="mx-auto w-full max-w-2xl rounded-2xl border border-emerald-500/30 bg-slate-900/80 p-6 shadow-2xl shadow-black/40 sm:p-8">
+            <div className="flex items-center gap-3">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/35">
+                <Award className="h-6 w-6" />
+              </div>
+              <div>
+                <h2 className="text-lg font-bold text-slate-100">
+                  Блок завершён!
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Все позиции блока прошли через буфер Zero-Echo.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
+                <div className="text-xs text-slate-400">Точность ответов</div>
+                <div className="mt-1 font-mono text-2xl font-bold text-emerald-300">
+                  {sessionSummary.accuracyPct}%
+                </div>
+              </div>
+              <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
+                <div className="text-xs text-slate-400">Среднее время</div>
+                <div className="mt-1 font-mono text-2xl font-bold text-sky-300">
+                  {formatLatencySeconds(sessionSummary.avgLatencyMs)}
+                </div>
+              </div>
+              <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
+                <div className="text-xs text-slate-400">Вышло из Zero-Echo</div>
+                <div className="mt-1 font-mono text-2xl font-bold text-violet-300">
+                  {sessionSummary.echoGraduatedCount}
+                </div>
+              </div>
+            </div>
+
+            {weakestBranchName && (
+              <div className="mt-4 rounded-xl border border-amber-500/30 bg-amber-950/25 px-4 py-3 text-sm text-amber-200">
+                Зона внимания:{' '}
+                <strong className="font-semibold">{weakestBranchName}</strong> —
+                алгоритм FSRS вернёт эти позиции раньше.
+              </div>
+            )}
+
+            <div className="mt-6 flex justify-end">
+              <button
+                type="button"
+                onClick={() => startScientificSession()}
+                className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-semibold text-slate-950 shadow-sm transition hover:bg-amber-400"
+              >
+                <Sparkles className="h-4 w-4" />
+                Продолжить (осталось: {scheduleSummary.dueNowCount} повт.,{' '}
+                {scheduleSummary.remainingNewToday} новых)
+              </button>
+            </div>
+          </section>
+        ) : (
+          /* Научный экран блокировки («Мозг закрепляет материал») */
+          <section className="mx-auto w-full max-w-3xl rounded-2xl border border-emerald-500/30 bg-slate-900/80 p-6 shadow-2xl shadow-black/40 sm:p-8">
+            <div className="flex items-start gap-3.5">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/35">
+                {isShortIntradayWait ? (
+                  <Clock className="h-6 w-6" />
+                ) : (
+                  <Moon className="h-6 w-6" />
+                )}
+              </div>
+              <div>
+                <h2 className="text-lg font-bold text-slate-100">
+                  {isShortIntradayWait
+                    ? 'Короткая пауза для памяти'
+                    : 'План на сегодня выполнен! Мозгу нужен сон'}
+                </h2>
+                <p className="mt-1.5 text-sm leading-relaxed text-slate-300">
+                  {isShortIntradayWait
+                    ? 'Позиция на коротком шаге закрепления — дайте памяти немного «остыть», чтобы проверить реальное вспоминание.'
+                    : 'Все активные позиции отправлены на интервальную паузу. Повторять их сейчас не нужно — именно сон и лёгкое подзабывание переводят дебют в долговременную память.'}
+                </p>
+              </div>
+            </div>
+
+            {/* Живой обратный отсчёт */}
+            {msUntilNext !== null && (
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/70 px-4 py-3.5">
+                <div className="flex items-center gap-2.5 text-sm text-slate-200">
+                  <Lock className="h-4 w-4 text-amber-400" />
+                  {isShortIntradayWait ? (
+                    <span>
+                      Следующая проверка через{' '}
+                      <strong className="font-mono text-base text-amber-300">
+                        {formatShortCountdown(msUntilNext)}
+                      </strong>{' '}
+                      <span className="text-xs text-slate-400">
+                        ({scheduleSummary.intradaySoonCount} поз.)
+                      </span>
+                    </span>
+                  ) : (
+                    <span>
+                      Следующее повторение через{' '}
+                      <strong className="font-mono text-amber-300">
+                        {formatLongCountdown(msUntilNext)}
+                      </strong>{' '}
+                      <span className="text-xs text-slate-400">
+                        · откроется {scheduleSummary.nextDueBatchCount} поз.
+                      </span>
+                    </span>
+                  )}
+                </div>
+
+                {msUntilNext === 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => startScientificSession()}
+                    className="rounded-lg bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400"
+                  >
+                    Проверить сейчас
+                  </button>
+                ) : (
+                  isShortIntradayWait &&
+                  msUntilNext <= 15 * 60 * 1000 && (
+                    <button
+                      type="button"
+                      onClick={startEarlyCheck}
+                      className="text-xs font-medium text-sky-300 underline-offset-4 hover:underline"
+                    >
+                      Проверить чуть раньше
+                    </button>
+                  )
+                )}
+              </div>
+            )}
+
+            {/* Прогноз на 7 дней */}
+            {!isShortIntradayWait && (
+              <div className="mt-5 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+                <div className="mb-3 flex items-center gap-2 text-xs font-semibold text-slate-300">
+                  <Calendar className="h-3.5 w-3.5 text-sky-400" />
+                  Прогноз повторений на 7 дней
+                </div>
+                <div className="grid grid-cols-7 gap-2">
+                  {scheduleSummary.forecast7Days.map((day) => {
+                    const heightPct =
+                      day.count > 0
+                        ? Math.max(18, Math.round((day.count / maxForecastCount) * 100))
+                        : 6;
+                    return (
+                      <div
+                        key={day.dateKey}
+                        className="flex flex-col items-center gap-1.5"
+                      >
+                        <span className="font-mono text-[11px] font-semibold text-slate-200">
+                          {day.count}
+                        </span>
+                        <div className="flex h-14 w-full items-end justify-center rounded bg-slate-900/90 p-1">
+                          <div
+                            className={`w-full rounded-sm transition-all ${
+                              day.count > 0 ? 'bg-sky-400/80' : 'bg-slate-800'
+                            }`}
+                            style={{ height: `${heightPct}%` }}
+                          />
+                        </div>
+                        <span className="text-[10px] text-slate-400">
+                          {day.label}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Полезные альтернативные действия */}
+            <div className="mt-6 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={onSwitchToSparring}
+                className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-4 py-2.5 text-xs font-semibold text-slate-950 transition hover:bg-sky-400"
+              >
+                <Swords className="h-4 w-4" />
+                Сыграть Спарринг
+              </button>
+              <button
+                type="button"
+                onClick={onSwitchToBlitz}
+                className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-semibold text-slate-950 transition hover:bg-amber-400"
+              >
+                <Zap className="h-4 w-4" />
+                Блиц-интуиция (60с)
+              </button>
+              {trainingScope.kind !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => handleSelectScope({ kind: 'all' })}
+                  className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800 px-4 py-2.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-700"
+                >
+                  Показать весь репертуар
+                </button>
+              )}
+            </div>
+
+            {/* Дополнительные опции (без вреда для расписания) */}
+            {(masteryStats.learnedCount > 0 ||
+              trainingScope.kind !== 'all' ||
+              scheduleSummary.totalUnseenNew > 0) && (
+              <div className="mt-5 border-t border-slate-800/80 pt-4">
+                <div className="mb-2 text-[11px] font-medium text-slate-500">
+                  Дополнительно (для желающих):
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  {trainingScope.kind !== 'all' ? (
+                    <button
+                      type="button"
+                      onClick={() => startDryRunSession(true)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/35 bg-amber-950/30 px-3 py-1.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-950/50"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5 text-amber-400" />
+                      Отработать ветку вне плана (без сдвига FSRS)
+                    </button>
+                  ) : (
+                    masteryStats.learnedCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => startDryRunSession(false)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-amber-500/40"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5 text-amber-400" />
+                        Внеплановая разминка (без сдвига FSRS)
+                      </button>
+                    )
+                  )}
+
+                  {scheduleSummary.totalUnseenNew > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleUnlockExtraFour}
+                      title="Увеличение дневной нормы может повысить путаницу между ветками"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:text-white"
+                    >
+                      <Plus className="h-3.5 w-3.5 text-sky-400" />
+                      Открыть +4 новых на сегодня
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </section>
+        )
+      ) : isPlanCheckCard && activePlan && activePlanBranch ? (
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,540px)_1fr] lg:gap-8">
+          <div className="mx-auto w-full max-w-[540px]">
+            <div className="rounded-xl border border-slate-800/90 bg-slate-900/60 p-2.5 shadow-2xl shadow-black/40 sm:p-3">
+              <ChessBoard
+                fen={boardFen}
+                orientation="white"
+                turnColor="black"
+                dests={dests}
+                autoShapes={autoShapes}
+                onMove={() => {}}
+              />
+              <div className="mt-2.5 flex items-center justify-between px-1 text-xs text-slate-400">
+                <span>Позиция на 10-м ходу · {activePlanBranch.eco}</span>
+                <span className="font-mono text-[11px] text-emerald-300">
+                  Скан плана
+                </span>
+              </div>
             </div>
           </div>
 
-          <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
-              <div className="text-xs text-slate-400">Точность ответов</div>
-              <div className="mt-1 font-mono text-2xl font-bold text-emerald-300">
-                {sessionSummary.accuracyPct}%
-              </div>
+          <section className="rounded-xl border border-emerald-500/35 bg-slate-900/80 p-5 shadow-lg shadow-black/20">
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-300 ring-1 ring-emerald-500/35">
+                <Compass className="h-3.5 w-3.5" />
+                Скан плана
+              </span>
+              <span className="rounded-md border border-slate-700 bg-slate-800/80 px-2 py-0.5 text-xs font-medium text-slate-200">
+                {activePlanBranch.shortName}
+              </span>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
-              <div className="text-xs text-slate-400">Среднее время</div>
-              <div className="mt-1 font-mono text-2xl font-bold text-sky-300">
-                {formatLatencySeconds(sessionSummary.avgLatencyMs)}
-              </div>
-            </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
-              <div className="text-xs text-slate-400">Вышло из Zero-Echo</div>
-              <div className="mt-1 font-mono text-2xl font-bold text-violet-300">
-                {sessionSummary.echoGraduatedCount}
-              </div>
-            </div>
-          </div>
 
-          {weakestBranchName && (
-            <div className="mt-4 rounded-xl border border-amber-500/30 bg-amber-950/25 px-4 py-3 text-sm text-amber-200">
-              Зона внимания: <strong className="font-semibold">{weakestBranchName}</strong> —
-              алгоритм FSRS вернёт эти позиции раньше.
+            <div className="text-xs font-medium text-slate-400">
+              {activePlan.structureName}
             </div>
-          )}
+            <h2 className="mt-1 text-base font-semibold text-slate-100">
+              {activePlan.planQuiz.question}
+            </h2>
 
-          <div className="mt-6 flex justify-end">
-            <button
-              type="button"
-              onClick={handleStartNewSession}
-              className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-semibold text-slate-950 shadow-sm transition hover:bg-amber-400"
-            >
-              <Sparkles className="h-4 w-4" />
-              Ещё сессию
-            </button>
-          </div>
-        </section>
+            <div className="mt-4 space-y-2">
+              {activePlan.planQuiz.options.map((opt, idx) => {
+                const isPicked = planCheckSelectedIdx === idx;
+                const isCorrect = idx === activePlan.planQuiz.correctIndex;
+                const answered = planCheckSelectedIdx !== null;
+
+                return (
+                  <div key={idx}>
+                    <button
+                      type="button"
+                      disabled={answered}
+                      onClick={() => {
+                        setPlanCheckSelectedIdx(idx);
+                        onRecordActivity({
+                          reviews: 1,
+                          correct: isCorrect ? 1 : 0,
+                        });
+                        playMoveSound(
+                          isCorrect ? 'success' : 'error',
+                          mutedRef.current
+                        );
+                        setCardState({
+                          kind: 'solved',
+                          isTeachStep: false,
+                          badgeText: isCorrect
+                            ? 'План распознан верно!'
+                            : 'Изучите стрелки главного прорыва на доске',
+                        });
+                      }}
+                      className={`w-full rounded-lg border px-3.5 py-2.5 text-left text-xs leading-relaxed transition ${
+                        !answered
+                          ? 'border-slate-800 bg-slate-950/70 text-slate-200 hover:border-amber-500/50 hover:bg-slate-900'
+                          : isCorrect
+                            ? 'border-emerald-500/55 bg-emerald-500/15 text-emerald-200'
+                            : isPicked
+                              ? 'border-rose-500/55 bg-rose-500/15 text-rose-200'
+                              : 'border-slate-800/60 bg-slate-950/40 text-slate-500'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                    {answered && (isPicked || isCorrect) && (
+                      <p
+                        className={`mt-1 px-1 text-[11px] leading-relaxed ${
+                          isCorrect ? 'text-emerald-300' : 'text-rose-300'
+                        }`}
+                      >
+                        {opt.explanation}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {cardState.kind === 'solved' && (
+              <div className="mt-4 flex flex-col gap-3 rounded-lg border border-emerald-500/30 bg-emerald-950/25 p-3.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-emerald-300">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <span>{cardState.badgeText}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleAdvanceNext}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 shadow-sm transition hover:bg-emerald-400 sm:w-auto sm:self-start"
+                >
+                  Дальше (Enter / Пробел)
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+          </section>
+        </div>
       ) : (
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,540px)_1fr] lg:gap-8">
           {/* Доска */}
           <div className="mx-auto w-full max-w-[540px]">
             <div className="rounded-xl border border-slate-800/90 bg-slate-900/60 p-2.5 shadow-2xl shadow-black/40 sm:p-3">
               <ChessBoard
-                fen={boardFen || currentColdCtx.targetFen}
+                fen={boardFen || currentColdCtx!.targetFen}
                 orientation="white"
                 turnColor={turnColor}
                 movableColor={dests.size > 0 ? 'white' : undefined}
@@ -888,7 +1874,7 @@ export function SmartTrainingView({
 
               <div className="mt-2.5 flex items-center justify-between px-1 text-xs text-slate-400">
                 <span>
-                  Ход {currentColdCtx.moveNumber} ·{' '}
+                  Ход {currentColdCtx!.moveNumber} ·{' '}
                   <strong className="text-slate-200">Ход белых</strong>
                 </span>
                 <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-slate-400">
@@ -904,26 +1890,54 @@ export function SmartTrainingView({
             <section className="rounded-xl border border-slate-800/90 bg-slate-900/75 p-5 shadow-lg shadow-black/20">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  {currentCard.phase === 'teach' && (
+                  {isChunkCard && currentCard.chunkNodeIds ? (
+                    <span className="inline-flex items-center gap-2 rounded-full bg-indigo-500/15 px-2.5 py-0.5 text-xs font-semibold text-indigo-300 ring-1 ring-indigo-500/35">
+                      <span>
+                        Связка 3 ходов · Ходы{' '}
+                        {QG_COLD_START_MAP[currentCard.chunkNodeIds[0]]?.moveNumber}–
+                        {QG_COLD_START_MAP[currentCard.chunkNodeIds[2]]?.moveNumber}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        {[0, 1, 2].map((dotIdx) => (
+                          <span
+                            key={dotIdx}
+                            className={`h-2 w-2 rounded-full ${
+                              dotIdx < chunkResults.length
+                                ? chunkResults[dotIdx].clean
+                                  ? 'bg-emerald-400'
+                                  : 'bg-amber-400'
+                                : dotIdx === chunkStepIndex
+                                  ? 'bg-indigo-300 ring-2 ring-indigo-400/50'
+                                  : 'bg-slate-600'
+                            }`}
+                          />
+                        ))}
+                      </span>
+                    </span>
+                  ) : currentCard.phase === 'teach' ? (
                     <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-300 ring-1 ring-amber-500/35">
                       <Lightbulb className="h-3.5 w-3.5" />
                       Новая идея
                     </span>
-                  )}
-                  {currentCard.phase === 'echo' && (
+                  ) : currentCard.phase === 'echo' ? (
                     <span className="inline-flex items-center gap-1 rounded-full bg-violet-500/15 px-2.5 py-0.5 text-xs font-semibold text-violet-300 ring-1 ring-violet-500/35">
                       <Brain className="h-3.5 w-3.5" />
                       Проверка из буфера памяти (Zero-Echo)
                     </span>
-                  )}
-                  {currentCard.phase === 'test' && (
+                  ) : (
                     <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-300 ring-1 ring-emerald-500/35">
-                      Повторение
+                      {sessionMode === 'cram_dry_run' ? 'Разминка' : 'Повторение'}
+                    </span>
+                  )}
+
+                  {currentCard.isContextCheck && (
+                    <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-[11px] font-semibold text-sky-300 ring-1 ring-sky-500/35">
+                      Проверка контекста
                     </span>
                   )}
 
                   <span className="font-mono text-xs text-slate-400">
-                    Ход {currentColdCtx.moveNumber}
+                    Ход {currentColdCtx!.moveNumber}
                   </span>
                 </div>
 
@@ -944,12 +1958,12 @@ export function SmartTrainingView({
               {(showBranchLabel || cardState.kind === 'solved') && (
                 <div className="mb-3">
                   <span className="rounded-md border border-slate-700 bg-slate-800/80 px-2 py-0.5 text-xs font-medium text-slate-200">
-                    {currentColdCtx.branchName}
+                    {QG_BRANCHES.find((b) => b.id === currentCard.branchId)
+                      ?.shortName ?? currentColdCtx!.branchName}
                   </span>
                 </div>
               )}
 
-              {/* Оценка движком */}
               {cardState.kind === 'checking' && (
                 <div className="mb-4 inline-flex items-center gap-2 rounded-lg border border-sky-500/35 bg-sky-950/35 px-3.5 py-2 text-xs font-medium text-sky-200">
                   <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-400" />
@@ -957,7 +1971,6 @@ export function SmartTrainingView({
                 </div>
               )}
 
-              {/* Направленная эскалация на хорошей альтернативе */}
               {cardState.kind === 'good_alt' && (
                 <div className="mb-4 rounded-lg border border-sky-500/40 bg-sky-950/35 px-4 py-3 text-sm text-sky-100">
                   <div className="flex items-center gap-1.5 font-semibold text-sky-300">
@@ -971,7 +1984,7 @@ export function SmartTrainingView({
                       <>
                         Но в нашем репертуаре другая идея:{' '}
                         <strong className="text-white">
-                          «{currentNode.conceptTitle}»
+                          «{currentNode!.conceptTitle}»
                         </strong>
                         . Найдите ход под эту цель.
                       </>
@@ -981,7 +1994,7 @@ export function SmartTrainingView({
                         <strong className="text-amber-300">
                           подсвеченную фигуру
                         </strong>{' '}
-                        для идеи «{currentNode.conceptTitle}».
+                        для идеи «{currentNode!.conceptTitle}».
                       </>
                     )}
                   </p>
@@ -993,16 +2006,18 @@ export function SmartTrainingView({
                 </div>
               )}
 
-              {/* Опровержение при зевке или ошибке */}
               {cardState.kind === 'refutation' && (
                 <div className="mb-4 rounded-lg border border-rose-500/40 bg-rose-950/40 p-4">
                   <div className="flex items-start gap-3">
                     <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-400" />
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-semibold text-rose-200">
-                        Ошибка: <span className="font-mono">{cardState.playedSan}</span>{' '}
+                        Ошибка:{' '}
+                        <span className="font-mono">{cardState.playedSan}</span>{' '}
                         <span className="text-rose-400">→</span> Ответ:{' '}
-                        <span className="font-mono">{cardState.refutationSan}</span>
+                        <span className="font-mono">
+                          {cardState.refutationSan}
+                        </span>
                       </p>
                       <p className="mt-1.5 text-sm leading-relaxed text-rose-100/90">
                         {cardState.reason}
@@ -1020,8 +2035,8 @@ export function SmartTrainingView({
                 </div>
               )}
 
-              {/* Показ идеи, контрастивной подсказки и заметки */}
-              {currentCard.phase === 'teach' || cardState.kind === 'solved' ? (
+              {(!isChunkCard && currentCard.phase === 'teach') ||
+              cardState.kind === 'solved' ? (
                 <div>
                   {cardState.kind === 'solved' &&
                     cardState.flexibleAccepted && (
@@ -1036,41 +2051,69 @@ export function SmartTrainingView({
                         <strong className="font-mono text-amber-300">
                           {cardState.flexibleAccepted.expectedSan}
                         </strong>{' '}
-                        — {currentNode.conceptTitle}.
+                        — {currentNode!.conceptTitle}.
                       </div>
                     )}
 
+                  {isChunkCard && chunkResults.length === 3 ? (
+                    <div className="mb-3 space-y-1.5 rounded-lg border border-indigo-500/30 bg-indigo-950/20 p-3">
+                      <div className="text-xs font-semibold text-indigo-300">
+                        Цепочка идей 3-ходовой связки:
+                      </div>
+                      {chunkResults.map((item, idx) => (
+                        <div
+                          key={idx}
+                          className="flex items-center gap-2 text-xs text-slate-200"
+                        >
+                          <span
+                            className={`h-2 w-2 rounded-full ${
+                              item.clean ? 'bg-emerald-400' : 'bg-amber-400'
+                            }`}
+                          />
+                          <span className="font-mono font-semibold text-amber-200">
+                            {item.san}
+                          </span>
+                          <span className="text-slate-300">
+                            — {item.conceptTitle}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+
                   <h2 className="text-base font-semibold tracking-tight text-slate-100">
-                    {currentNode.conceptTitle}
+                    {currentNode!.conceptTitle}
                   </h2>
                   <p className="mt-1.5 text-sm leading-relaxed text-slate-300">
-                    {currentNode.explanation}
+                    {currentNode!.explanation}
                   </p>
 
-                  {currentNode.whyNotAlternative && (
+                  {currentNode!.whyNotAlternative && (
                     <div className="mt-3 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs leading-relaxed text-slate-300">
                       <span className="font-semibold text-amber-300">
                         Почему именно этот ход?{' '}
                       </span>
-                      {currentNode.whyNotAlternative}
+                      {currentNode!.whyNotAlternative}
                     </div>
                   )}
 
                   <MnemonicNoteBox
-                    key={currentNode.id}
-                    nodeId={currentNode.id}
-                    initialText={profile.notes[currentNode.id]?.text ?? ''}
+                    key={currentNode!.id}
+                    nodeId={currentNode!.id}
+                    initialText={profile.notes[currentNode!.id]?.text ?? ''}
                     onSave={onSaveNote}
                   />
 
-                  {currentCard.phase === 'teach' && cardState.kind !== 'solved' && (
-                    <div className="mt-3 flex items-center gap-2 text-xs text-amber-300">
-                      <span className="rounded border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 font-mono font-semibold">
-                        Сыграйте на доске: {currentNode.moveNumber}.{' '}
-                        {currentNode.expectedMove?.san}
-                      </span>
-                    </div>
-                  )}
+                  {!isChunkCard &&
+                    currentCard.phase === 'teach' &&
+                    cardState.kind !== 'solved' && (
+                      <div className="mt-3 flex items-center gap-2 text-xs text-amber-300">
+                        <span className="rounded border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 font-mono font-semibold">
+                          Сыграйте на доске: {currentNode!.moveNumber}.{' '}
+                          {currentNode!.expectedMove?.san}
+                        </span>
+                      </div>
+                    )}
 
                   {cardState.kind === 'solved' && (
                     <div className="mt-4 flex flex-col gap-3 rounded-lg border border-emerald-500/30 bg-emerald-950/25 p-3.5">
@@ -1092,7 +2135,9 @@ export function SmartTrainingView({
               ) : (
                 <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-4">
                   <h2 className="text-sm font-semibold text-slate-100">
-                    Найдите сильнейший ход белых
+                    {isChunkCard
+                      ? `Шаг ${chunkStepIndex + 1}/3 связки — найдите точный ход белых`
+                      : 'Найдите сильнейший ход белых'}
                   </h2>
                   <p className="mt-1 text-sm text-slate-400">
                     {hintLevel === 0 &&

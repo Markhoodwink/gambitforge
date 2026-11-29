@@ -7,6 +7,7 @@ import {
   Download,
   Flame,
   Gamepad2,
+  Lock,
   Map as MapIcon,
   Upload,
 } from 'lucide-react';
@@ -18,7 +19,10 @@ import {
   QG_COLD_START_MAP,
   QG_NODES,
 } from '../data/queensGambitRepertoire';
-import { formatLatencySeconds } from '../engine/cognitiveEngine';
+import {
+  formatIntervalRussian,
+  formatLatencySeconds,
+} from '../engine/cognitiveEngine';
 import { normalizeFen } from '../engine/openingGraph';
 import {
   exportProgressJson,
@@ -49,15 +53,20 @@ interface BranchCell {
   plyCount: number;
   status: FsrsStatus;
   hasWarning: boolean;
+  isDueNow: boolean;
+  isLocked: boolean;
+  tooltip: string;
 }
 
 function getBranchCells(
   branchId: string,
-  progress: ProgressMap
+  progress: ProgressMap,
+  now: Date
 ): BranchCell[] {
   const branch = QG_BRANCHES.find((b) => b.id === branchId);
   if (!branch) return [];
 
+  const nowMs = now.getTime();
   const chess = new Chess();
   const cells: BranchCell[] = [];
 
@@ -71,6 +80,23 @@ function getBranchCells(
         const status: FsrsStatus = rec?.status ?? 'new';
         const hasWarning =
           Boolean(rec) && (rec.lapses >= 2 || rec.avgLatencyMs > 12000);
+        const dueMs = rec && rec.attempts > 0 ? new Date(rec.card.due).getTime() : 0;
+        const isDueNow = Boolean(rec) && rec.attempts > 0 && dueMs <= nowMs;
+        const isLocked = Boolean(rec) && rec.attempts > 0 && dueMs > nowMs;
+
+        let statusText = 'Новая';
+        if (rec && rec.attempts > 0) {
+          const intervalText = formatIntervalRussian(rec.card.due, now);
+          if (isDueNow) {
+            statusText = 'Доступно сейчас';
+          } else if (status === 'mastered') {
+            statusText = `Закреплено · ${intervalText}`;
+          } else {
+            statusText = `🔒 На консолидации — ${intervalText}`;
+          }
+          statusText += ` | Стабильность: ${rec.card.stability.toFixed(1)} дн. · Ошибок: ${rec.lapses}`;
+        }
+
         cells.push({
           nodeId,
           moveNumber: chess.moveNumber(),
@@ -78,6 +104,9 @@ function getBranchCells(
           plyCount: i,
           status,
           hasWarning,
+          isDueNow,
+          isLocked,
+          tooltip: `Ход ${chess.moveNumber()}. ${node.expectedMove.san} — ${statusText}`,
         });
       }
     }
@@ -109,6 +138,7 @@ export function MasteryMapView({
   onStartWeakSpotDrill,
 }: MasteryMapViewProps) {
   const [subTab, setSubTab] = useState<'heatmap' | 'games' | 'stats'>('heatmap');
+  const [nowSnapshot] = useState<Date>(() => new Date());
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [backupNotice, setBackupNotice] = useState<{
     kind: 'ok' | 'err';
@@ -263,14 +293,25 @@ export function MasteryMapView({
 
             <div className="space-y-2.5">
               {QG_BRANCHES.map((branch) => {
-                const cells = getBranchCells(branch.id, progress);
+                const cells = getBranchCells(branch.id, progress, nowSnapshot);
                 return (
                   <div
                     key={branch.id}
                     className="flex flex-col gap-2 rounded-lg border border-slate-800/80 bg-slate-950/60 p-3 lg:flex-row lg:items-center lg:justify-between"
                   >
                     <div className="min-w-0 lg:w-72">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                            branch.tier === 1
+                              ? 'bg-emerald-500/15 text-emerald-300'
+                              : branch.tier === 2
+                                ? 'bg-sky-500/15 text-sky-300'
+                                : 'bg-violet-500/15 text-violet-300'
+                          }`}
+                        >
+                          Ступень {branch.tier}
+                        </span>
                         <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-300">
                           {branch.eco}
                         </span>
@@ -291,15 +332,24 @@ export function MasteryMapView({
                           onClick={() =>
                             onJumpToBranchPly(branch.id, cell.plyCount)
                           }
-                          title={`Ход ${cell.moveNumber}. ${cell.san} — открыть в изучении`}
+                          title={cell.tooltip}
                           className={`relative flex flex-col items-center justify-center rounded-md border px-2 py-1.5 font-mono text-[11px] font-semibold transition ${cellClasses(
                             cell.status
-                          )}`}
+                          )} ${
+                            cell.isDueNow
+                              ? 'ring-2 ring-amber-400/60'
+                              : cell.isLocked
+                                ? 'opacity-85'
+                                : ''
+                          }`}
                         >
                           <span className="text-[9px] opacity-70">
                             {cell.moveNumber}.
                           </span>
                           <span>{cell.san}</span>
+                          {cell.isLocked && (
+                            <Lock className="absolute top-1 left-1 h-2.5 w-2.5 opacity-60" />
+                          )}
                           {cell.hasWarning && (
                             <span className="absolute -top-1 -right-1 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-slate-950" />
                           )}

@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Calendar, Clock, Flame, Target, Trophy } from 'lucide-react';
+import { QG_ALL_DECISION_IDS } from '../data/queensGambitRepertoire';
 import { formatLatencySeconds } from '../engine/cognitiveEngine';
 import { computeStreakStats, getDateKey } from '../engine/profileStore';
+import { getScheduleSummary } from '../engine/sessionQueue';
 import type { ProgressMap, UserProfile } from '../types/opening';
 
 export interface ActivityStatsViewProps {
@@ -26,6 +28,14 @@ export function ActivityStatsView({
 }: ActivityStatsViewProps) {
   const [today] = useState(() => new Date());
   const streak = useMemo(() => computeStreakStats(profile, today), [profile, today]);
+  const schedule = useMemo(
+    () => getScheduleSummary(progress, QG_ALL_DECISION_IDS, profile, today),
+    [progress, profile, today]
+  );
+  const maxForecastCount = Math.max(
+    1,
+    ...schedule.forecast7Days.map((d) => d.count)
+  );
 
   const avgDecisionMs = useMemo(() => {
     const valid = Object.values(progress).filter((r) => r.avgLatencyMs > 0);
@@ -173,6 +183,49 @@ export function ActivityStatsView({
               )}`}
             />
           ))}
+        </div>
+      </section>
+
+      {/* Прогноз повторений на 7 дней */}
+      <section className="rounded-xl border border-slate-800/90 bg-slate-900/75 p-5 shadow-lg shadow-black/20">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Calendar className="h-4 w-4 text-sky-400" />
+            <h3 className="text-sm font-semibold text-slate-100">
+              Прогноз повторений на 7 дней
+            </h3>
+          </div>
+          <span className="text-xs text-slate-400">
+            На консолидации сейчас: {schedule.lockedCount}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-7 gap-2.5">
+          {schedule.forecast7Days.map((day) => {
+            const heightPct =
+              day.count > 0
+                ? Math.max(18, Math.round((day.count / maxForecastCount) * 100))
+                : 6;
+            return (
+              <div
+                key={day.dateKey}
+                className="flex flex-col items-center gap-1.5"
+              >
+                <span className="font-mono text-xs font-semibold text-slate-200">
+                  {day.count}
+                </span>
+                <div className="flex h-16 w-full items-end justify-center rounded-lg bg-slate-950/80 p-1">
+                  <div
+                    className={`w-full rounded-sm transition-all ${
+                      day.count > 0 ? 'bg-sky-400/80' : 'bg-slate-800'
+                    }`}
+                    style={{ height: `${heightPct}%` }}
+                  />
+                </div>
+                <span className="text-[11px] text-slate-400">{day.label}</span>
+              </div>
+            );
+          })}
         </div>
       </section>
     </div>

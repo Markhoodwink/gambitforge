@@ -208,11 +208,12 @@ describe('Express auth & progress sync API', () => {
     expect(get1.status).toBe(200);
     expect(await get1.json()).toEqual({ profile: null });
 
-    // First PUT profile from PC
+    // First PUT profile from PC (legacy shape without dailyNewLimit/newLearned/extraNewByDate)
     const profA = {
-      ...createEmptyProfile(),
       updatedAt: '2026-11-28T10:00:00.000Z',
       blitzBestScore: 140,
+      dailyGoal: 15,
+      linkedAccounts: {},
       notes: {
         node1: { text: 'Старая заметка', updatedAt: '2026-11-28T10:00:00.000Z' },
       },
@@ -230,17 +231,27 @@ describe('Express auth & progress sync API', () => {
     });
     expect(put1.status).toBe(200);
 
-    // Second PUT profile from phone with higher blitzBest, newer note, and higher dailyStats
+    // Second PUT profile from phone with dailyNewLimit, newLearned, and extraNewByDate
     const profB = {
       ...createEmptyProfile(),
       updatedAt: '2026-11-28T12:00:00.000Z',
       blitzBestScore: 210,
+      dailyNewLimit: 12,
+      extraNewByDate: { '2026-11-28': 4 },
       notes: {
         node1: { text: 'Новая заметка', updatedAt: '2026-11-28T12:00:00.000Z' },
         node2: { text: 'Слон на e7!', updatedAt: '2026-11-28T12:00:00.000Z' },
       },
+      extraNewUnlockedDate: '2026-11-28',
+      extraNewUnlockedCount: 4,
       dailyStats: {
-        '2026-11-28': { reviews: 12, correct: 10, sparringGames: 0, blitzRuns: 2 },
+        '2026-11-28': {
+          reviews: 12,
+          correct: 10,
+          sparringGames: 0,
+          blitzRuns: 2,
+          newLearned: 6,
+        },
       },
     };
     const put2 = await fetch(`${baseUrl}/api/profile`, {
@@ -254,6 +265,8 @@ describe('Express auth & progress sync API', () => {
     expect(put2.status).toBe(200);
     const mergedBody = (await put2.json()) as { profile: typeof profB };
     expect(mergedBody.profile.blitzBestScore).toBe(210);
+    expect(mergedBody.profile.dailyNewLimit).toBe(12);
+    expect(mergedBody.profile.extraNewByDate?.['2026-11-28']).toBe(4);
     expect(mergedBody.profile.notes.node1?.text).toBe('Новая заметка');
     expect(mergedBody.profile.notes.node2?.text).toBe('Слон на e7!');
     expect(mergedBody.profile.dailyStats['2026-11-28']).toEqual({
@@ -261,6 +274,7 @@ describe('Express auth & progress sync API', () => {
       correct: 10,
       sparringGames: 1,
       blitzRuns: 2,
+      newLearned: 6,
     });
   });
 });
