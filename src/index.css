@@ -6,17 +6,48 @@
 @layer base {
   :root {
     color-scheme: dark;
+    --gf-bg: #131210;
+    --gf-surface: #1c1a17;
+    --gf-surface-elevated: #25221d;
+    --gf-surface-deep: #161411;
+    --gf-border: rgba(236, 224, 204, 0.09);
+    --gf-text: #f2ece1;
+    --gf-text-muted: #a89e8e;
+    --gf-brass: #d4a253;
+    --gf-brass-hover: #e0b268;
+    --gf-brass-tint: rgba(212, 162, 83, 0.14);
+    --gf-mastery: #528c62;
+    --gf-mastery-bright: #67a978;
+    --gf-info: #6b96b8;
+    --gf-crimson: #c95353;
   }
 
   body {
     margin: 0;
-    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background-color: #090d16;
-    color: #e2e8f0;
+    font-family: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background-color: var(--gf-bg);
+    color: var(--gf-text);
+    overflow-x: hidden;
+  }
+
+  .font-mono,
+  .tabular-nums {
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
   }
 }
 
-/* Custom Chessground overrides for crisp dark-mode integration */
+.font-serif-title {
+  font-family: "Lora", Georgia, Cambria, serif;
+}
+
+/* Subtle obsidian scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(236, 224, 204, 0.16) transparent;
+}
+
+/* Grandmaster Atelier Board Styling */
 .gambit-board {
   touch-action: none;
 }
@@ -24,33 +55,92 @@
 .gambit-board .cg-wrap {
   width: 100%;
   height: 100%;
-  border-radius: 0.5rem;
+  border-radius: 0.75rem;
   overflow: hidden;
   touch-action: none;
-  box-shadow: 0 20px 45px -15px rgba(0, 0, 0, 0.75);
+  box-shadow: 0 14px 36px -14px rgba(0, 0, 0, 0.72);
+}
+
+/* Theme 1: Walnut (Default) - Maple #e5d5bc / Walnut #9c7856 */
+.gambit-board cg-board,
+[data-board-theme="walnut"] .gambit-board cg-board {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Crect width='8' height='8' fill='%239c7856'/%3E%3Cpath fill='%23e5d5bc' d='M0 0h1v1H0zM2 0h1v1H2zM4 0h1v1H4zM6 0h1v1H6zM1 1h1v1H1zM3 1h1v1H3zM5 1h1v1H5zM7 1h1v1H7zM0 2h1v1H0zM2 2h1v1H2zM4 2h1v1H4zM6 2h1v1H6zM1 3h1v1H1zM3 3h1v1H3zM5 3h1v1H5zM7 3h1v1H7zM0 4h1v1H0zM2 4h1v1H2zM4 4h1v1H4zM6 4h1v1H6zM1 5h1v1H1zM3 5h1v1H3zM5 5h1v1H5zM7 5h1v1H7zM0 6h1v1H0zM2 6h1v1H2zM4 6h1v1H4zM6 6h1v1H6zM1 7h1v1H1zM3 7h1v1H3zM5 7h1v1H5zM7 7h1v1H7z'/%3E%3C/svg%3E");
+  background-size: 100% 100%;
+}
+
+/* Theme 2: Tournament Green - Cream #eae9d2 / Forest #5c8259 */
+[data-board-theme="tournament"] .gambit-board cg-board {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Crect width='8' height='8' fill='%235c8259'/%3E%3Cpath fill='%23eae9d2' d='M0 0h1v1H0zM2 0h1v1H2zM4 0h1v1H4zM6 0h1v1H6zM1 1h1v1H1zM3 1h1v1H3zM5 1h1v1H5zM7 1h1v1H7zM0 2h1v1H0zM2 2h1v1H2zM4 2h1v1H4zM6 2h1v1H6zM1 3h1v1H1zM3 3h1v1H3zM5 3h1v1H5zM7 3h1v1H7zM0 4h1v1H0zM2 4h1v1H2zM4 4h1v1H4zM6 4h1v1H6zM1 5h1v1H1zM3 5h1v1H3zM5 5h1v1H5zM7 5h1v1H7zM0 6h1v1H0zM2 6h1v1H2zM4 6h1v1H4zM6 6h1v1H6zM1 7h1v1H1zM3 7h1v1H3zM5 7h1v1H5zM7 7h1v1H7z'/%3E%3C/svg%3E");
+  background-size: 100% 100%;
+}
+
+/* Theme 3: Obsidian Graphite - Stone #c8c4bc / Matte Slate #686660 */
+[data-board-theme="obsidian"] .gambit-board cg-board {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Crect width='8' height='8' fill='%23686660'/%3E%3Cpath fill='%23c8c4bc' d='M0 0h1v1H0zM2 0h1v1H2zM4 0h1v1H4zM6 0h1v1H6zM1 1h1v1H1zM3 1h1v1H3zM5 1h1v1H5zM7 1h1v1H7zM0 2h1v1H0zM2 2h1v1H2zM4 2h1v1H4zM6 2h1v1H6zM1 3h1v1H1zM3 3h1v1H3zM5 3h1v1H5zM7 3h1v1H7zM0 4h1v1H0zM2 4h1v1H2zM4 4h1v1H4zM6 4h1v1H6zM1 5h1v1H1zM3 5h1v1H3zM5 5h1v1H5zM7 5h1v1H7zM0 6h1v1H0zM2 6h1v1H2zM4 6h1v1H4zM6 6h1v1H6zM1 7h1v1H1zM3 7h1v1H3zM5 7h1v1H5zM7 7h1v1H7z'/%3E%3C/svg%3E");
+  background-size: 100% 100%;
 }
 
 .gambit-board cg-board square.last-move {
-  background-color: rgba(245, 158, 11, 0.32);
+  background-color: rgba(212, 162, 83, 0.42);
 }
 
 .gambit-board cg-board square.selected {
-  background-color: rgba(16, 185, 129, 0.42);
+  background-color: rgba(82, 140, 98, 0.5);
 }
 
 .gambit-board cg-board square.move-dest {
-  background: radial-gradient(rgba(16, 185, 129, 0.55) 20%, rgba(16, 185, 129, 0) 22%);
+  background: radial-gradient(rgba(82, 140, 98, 0.62) 21%, rgba(82, 140, 98, 0) 23%);
 }
 
 .gambit-board cg-board square.oc.move-dest {
-  background: radial-gradient(transparent 0%, transparent 78%, rgba(16, 185, 129, 0.45) 80%);
+  background: radial-gradient(transparent 0%, transparent 77%, rgba(82, 140, 98, 0.55) 79%);
 }
 
 .gambit-board cg-board square.move-dest:hover {
-  background: rgba(16, 185, 129, 0.25);
+  background: rgba(82, 140, 98, 0.28);
 }
 
 .gambit-board .cg-wrap coords {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
   font-weight: 600;
-  font-size: 10px;
+  font-size: 9px;
+  letter-spacing: -0.02em;
+  opacity: 0.82;
+  text-shadow: none;
+}
+
+.gambit-board .cg-wrap coords.ranks coord:nth-child(odd),
+.gambit-board .cg-wrap coords.files coord:nth-child(even) {
+  color: rgba(28, 26, 23, 0.72);
+}
+
+.gambit-board .cg-wrap coords.ranks coord:nth-child(even),
+.gambit-board .cg-wrap coords.files coord:nth-child(odd) {
+  color: rgba(242, 236, 225, 0.85);
+}
+
+/* Harmonized SVG arrow colors across Walnut, Tournament, and Obsidian boards */
+.gambit-board .cg-wrap svg.cg-shapes [cgHash*="green"],
+.gambit-board .cg-wrap svg.cg-shapes [stroke="#15781B"],
+.gambit-board .cg-wrap svg.cg-shapes [fill="#15781B"] {
+  stroke: #3f7d52 !important;
+  fill: #3f7d52 !important;
+}
+
+.gambit-board .cg-wrap svg.cg-shapes [stroke="#882020"],
+.gambit-board .cg-wrap svg.cg-shapes [fill="#882020"] {
+  stroke: #b94444 !important;
+  fill: #b94444 !important;
+}
+
+.gambit-board .cg-wrap svg.cg-shapes [stroke="#e68f00"],
+.gambit-board .cg-wrap svg.cg-shapes [fill="#e68f00"] {
+  stroke: #c99238 !important;
+  fill: #c99238 !important;
+}
+
+.gambit-board .cg-wrap svg.cg-shapes [stroke="#003088"],
+.gambit-board .cg-wrap svg.cg-shapes [fill="#003088"] {
+  stroke: #5683a8 !important;
+  fill: #5683a8 !important;
 }

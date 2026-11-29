@@ -245,13 +245,13 @@ export function GameLeaksView({
     engineAlternatives.length;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       {/* Поиск игрока */}
-      <section className="rounded-xl border border-slate-800/90 bg-slate-900/75 p-5 shadow-lg shadow-black/20">
-        <h2 className="text-base font-semibold text-slate-100">
+      <section className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-4 sm:p-5">
+        <h2 className="font-serif-title text-base font-semibold text-[#f2ece1]">
           Детектор пробоин по реальным партиям
         </h2>
-        <p className="mt-1 text-xs text-slate-400">
+        <p className="mt-1 text-xs text-[#a89e8e]">
           Загрузите до 60 последних партий белыми с Lichess или Chess.com —
           анализатор учитывает перестановки ходов и книжные альтернативы.
         </p>
@@ -260,14 +260,14 @@ export function GameLeaksView({
           onSubmit={handleFetch}
           className="mt-4 flex flex-wrap items-center gap-2.5"
         >
-          <div className="inline-flex rounded-lg border border-slate-700 bg-slate-950 p-0.5">
+          <div className="inline-flex rounded-lg border border-[#ece0cc]/12 bg-[#161411] p-0.5">
             <button
               type="button"
               onClick={() => handleSelectPlatform('lichess')}
               className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
                 platform === 'lichess'
-                  ? 'bg-amber-500/20 text-amber-300'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#d4a253]/18 text-[#d4a253]'
+                  : 'text-[#a89e8e] hover:text-[#f2ece1]'
               }`}
             >
               Lichess
@@ -277,8 +277,8 @@ export function GameLeaksView({
               onClick={() => handleSelectPlatform('chesscom')}
               className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
                 platform === 'chesscom'
-                  ? 'bg-emerald-500/20 text-emerald-300'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#528c62]/20 text-[#67a978]'
+                  : 'text-[#a89e8e] hover:text-[#f2ece1]'
               }`}
             >
               Chess.com
@@ -290,13 +290,13 @@ export function GameLeaksView({
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             placeholder="Никнейм игрока"
-            className="min-w-[200px] flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:border-amber-500/60 focus:outline-none"
+            className="min-w-[180px] flex-1 rounded-lg border border-[#ece0cc]/12 bg-[#161411] px-3 py-2 text-sm text-[#f2ece1] placeholder-[#a89e8e]/60 focus:border-[#d4a253]/60 focus:outline-none"
           />
 
           <button
             type="submit"
             disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-slate-950 transition hover:bg-amber-400 disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#d4a253] px-4 py-2 text-xs font-semibold text-[#131210] transition hover:bg-[#e0b268] disabled:opacity-60"
           >
             {loading ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -308,7 +308,7 @@ export function GameLeaksView({
         </form>
 
         {error && (
-          <div className="mt-3 rounded-lg border border-rose-500/40 bg-rose-950/40 px-3 py-2 text-xs text-rose-200">
+          <div className="mt-3 rounded-lg border border-[#c95353]/40 bg-[#c95353]/12 px-3 py-2 text-xs text-[#f2ece1]">
             {error}
           </div>
         )}
@@ -318,48 +318,48 @@ export function GameLeaksView({
         <>
           {/* Сводка */}
           <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-xl border border-slate-800/90 bg-slate-900/75 p-4">
-              <div className="text-xs text-slate-400">
+            <div className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-4">
+              <div className="text-xs text-[#a89e8e]">
                 Партий в ФГ (из {totalScanned})
               </div>
-              <div className="mt-1 font-mono text-2xl font-bold text-slate-100">
+              <div className="mt-1 font-mono text-2xl font-bold text-[#f2ece1]">
                 {baseReport.totalGames}
               </div>
             </div>
-            <div className="rounded-xl border border-slate-800/90 bg-slate-900/75 p-4">
-              <div className="text-xs text-slate-400">Винрейт белыми</div>
-              <div className="mt-1 font-mono text-2xl font-bold text-emerald-300">
+            <div className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-4">
+              <div className="text-xs text-[#a89e8e]">Винрейт белыми</div>
+              <div className="mt-1 font-mono text-2xl font-bold text-[#67a978]">
                 {baseReport.winRatePct}%
               </div>
             </div>
-            <div className="rounded-xl border border-slate-800/90 bg-slate-900/75 p-4">
-              <div className="text-xs text-slate-400">Точность по теории</div>
-              <div className="mt-1 font-mono text-2xl font-bold text-sky-300">
+            <div className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-4">
+              <div className="text-xs text-[#a89e8e]">Точность по теории</div>
+              <div className="mt-1 font-mono text-2xl font-bold text-[#6b96b8]">
                 {baseReport.theoryAccuracyPct}%
               </div>
             </div>
-            <div className="rounded-xl border border-slate-800/90 bg-slate-900/75 p-4">
-              <div className="text-xs text-slate-400">Пробоины (ошибки)</div>
-              <div className="mt-1 font-mono text-2xl font-bold text-rose-300">
+            <div className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-4">
+              <div className="text-xs text-[#a89e8e]">Пробоины (ошибки)</div>
+              <div className="mt-1 font-mono text-2xl font-bold text-[#c95353]">
                 {activeLeaks.length}
               </div>
             </div>
           </section>
 
           {baseReport.totalGames === 0 ? (
-            <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-6 text-sm text-slate-400">
+            <section className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-6 text-sm text-[#a89e8e]">
               Среди последних {totalScanned} партий не найдено партий за белых с
               дебютом 1. d4 d5 2. c4.
             </section>
           ) : (
-            <div className="flex flex-col gap-6">
-              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <div className="flex flex-col gap-5">
+              <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
                 {/* Список пробоин */}
-                <section className="rounded-xl border border-slate-800/90 bg-slate-900/75 p-5 shadow-lg shadow-black/20">
+                <section className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-4 sm:p-5">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <AlertTriangle className="h-4 w-4 text-rose-400" />
-                      <h3 className="text-sm font-semibold text-slate-100">
+                      <AlertTriangle className="h-4 w-4 text-[#c95353]" />
+                      <h3 className="font-serif-title text-sm font-semibold text-[#f2ece1]">
                         Пробоины ({activeLeaks.length})
                       </h3>
                     </div>
@@ -370,7 +370,7 @@ export function GameLeaksView({
                           type="button"
                           disabled={verifying}
                           onClick={() => void handleVerifyLeaksWithEngine()}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25 disabled:opacity-60"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#6b96b8]/35 bg-[#6b96b8]/14 px-3 py-1.5 text-xs font-semibold text-[#6b96b8] transition hover:bg-[#6b96b8]/22 disabled:opacity-60"
                         >
                           {verifying ? (
                             <>
@@ -391,7 +391,7 @@ export function GameLeaksView({
                           type="button"
                           disabled={sentAll}
                           onClick={handleSendAllLeaksToFsrs}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-rose-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-rose-400 disabled:bg-emerald-600/80"
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#c95353] px-3 py-1.5 text-xs font-semibold text-[#f2ece1] transition hover:opacity-90 disabled:bg-[#528c62]"
                         >
                           {sentAll ? (
                             <>
@@ -410,7 +410,7 @@ export function GameLeaksView({
                   </div>
 
                   {activeLeaks.length === 0 ? (
-                    <p className="text-sm text-emerald-300">
+                    <p className="text-sm text-[#67a978]">
                       Чистая игра! Настоящих пробоин в изученных позициях не
                       обнаружено.
                     </p>
@@ -419,45 +419,45 @@ export function GameLeaksView({
                       {activeLeaks.map((leak, idx) => (
                         <div
                           key={`${leak.gameId}-${idx}`}
-                          className="rounded-lg border border-slate-800 bg-slate-950/60 p-3"
+                          className="rounded-lg border border-[#ece0cc]/8 bg-[#161411] p-3"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                             <div className="flex items-center gap-2">
-                              <span className="font-semibold text-slate-200">
+                              <span className="font-semibold text-[#f2ece1]">
                                 {leak.branchName} · Ход {leak.moveNumber}
                               </span>
                               {leak.verificationStatus === 'engine_blunder' &&
                                 leak.evalDropCp !== undefined && (
-                                  <span className="rounded bg-rose-500/20 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-rose-300">
+                                  <span className="rounded bg-[#c95353]/18 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#c95353]">
                                     Пробоина · -
                                     {(leak.evalDropCp / 100).toFixed(1)}
                                   </span>
                                 )}
                               {leak.verificationStatus === 'curated_mistake' && (
-                                <span className="rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-rose-300">
+                                <span className="rounded bg-[#c95353]/18 px-1.5 py-0.5 text-[10px] font-semibold text-[#c95353]">
                                   Типичный зевок
                                 </span>
                               )}
                             </div>
-                            <span className="text-[11px] text-slate-400">
+                            <span className="text-[11px] text-[#a89e8e]">
                               vs {leak.opponent}
                               {leak.opponentRating
                                 ? ` (${leak.opponentRating})`
                                 : ''}
                             </span>
                           </div>
-                          <p className="mt-1 text-xs text-slate-300">
+                          <p className="mt-1 text-xs text-[#a89e8e]">
                             Вы сыграли{' '}
-                            <span className="font-mono font-semibold text-rose-300">
+                            <span className="font-mono font-semibold text-[#c95353]">
                               {leak.moveNumber}. {leak.playedSan}
                             </span>{' '}
                             вместо{' '}
-                            <span className="font-mono font-semibold text-emerald-300">
+                            <span className="font-mono font-semibold text-[#67a978]">
                               {leak.moveNumber}. {leak.expectedSan}
                             </span>
                           </p>
                           {leak.refutationNote && (
-                            <p className="mt-1 text-[11px] text-rose-200/80">
+                            <p className="mt-1 text-[11px] text-[#f2ece1]/80">
                               {leak.refutationNote}
                             </p>
                           )}
@@ -467,16 +467,16 @@ export function GameLeaksView({
                               onClick={() =>
                                 onJumpToBranchPly(leak.branchId, leak.plyCount)
                               }
-                              className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-200 transition hover:border-amber-500/50"
+                              className="inline-flex items-center gap-1 rounded-md border border-[#ece0cc]/12 bg-[#25221d] px-2.5 py-1 text-[11px] font-medium text-[#f2ece1] transition hover:border-[#d4a253]/40"
                             >
-                              <Eye className="h-3 w-3 text-amber-400" />
+                              <Eye className="h-3 w-3 text-[#d4a253]" />
                               Посмотреть на доске
                             </button>
                             <a
                               href={leak.gameUrl}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-sky-300 transition hover:underline"
+                              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-[#6b96b8] transition hover:underline"
                             >
                               Открыть партию
                               <ExternalLink className="h-3 w-3" />
@@ -489,8 +489,8 @@ export function GameLeaksView({
                 </section>
 
                 {/* Статистика по веткам */}
-                <section className="rounded-xl border border-slate-800/90 bg-slate-900/75 p-5 shadow-lg shadow-black/20">
-                  <h3 className="mb-3 text-sm font-semibold text-slate-100">
+                <section className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-4 sm:p-5">
+                  <h3 className="font-serif-title mb-3 text-sm font-semibold text-[#f2ece1]">
                     Результаты по веткам (W / D / L)
                   </h3>
                   <div className="space-y-3">
@@ -502,27 +502,27 @@ export function GameLeaksView({
                       return (
                         <div
                           key={st.branchId}
-                          className="rounded-lg border border-slate-800 bg-slate-950/60 p-3"
+                          className="rounded-lg border border-[#ece0cc]/8 bg-[#161411] p-3"
                         >
                           <div className="flex items-center justify-between text-xs">
-                            <span className="font-semibold text-slate-200">
+                            <span className="font-semibold text-[#f2ece1]">
                               {st.branchName}
                             </span>
-                            <span className="font-mono text-[11px] text-slate-400">
+                            <span className="font-mono text-[11px] text-[#a89e8e]">
                               {st.games} игр · {st.wins}W/{st.draws}D/{st.losses}L
                             </span>
                           </div>
-                          <div className="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-slate-800">
+                          <div className="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-[#25221d]">
                             <div
-                              className="bg-emerald-500"
+                              className="bg-[#528c62]"
                               style={{ width: `${wPct}%` }}
                             />
                             <div
-                              className="bg-slate-400"
+                              className="bg-[#a89e8e]/60"
                               style={{ width: `${dPct}%` }}
                             />
                             <div
-                              className="bg-rose-500"
+                              className="bg-[#c95353]"
                               style={{ width: `${lPct}%` }}
                             />
                           </div>
@@ -535,23 +535,23 @@ export function GameLeaksView({
 
               {/* Книжные альтернативы и перестановки */}
               {totalBookAndTransp > 0 && (
-                <section className="rounded-xl border border-sky-500/25 bg-slate-900/70 p-4 shadow-lg shadow-black/20">
+                <section className="rounded-xl border border-[#6b96b8]/25 bg-[#1c1a17] p-4">
                   <button
                     type="button"
                     onClick={() => setShowAlternatives((v) => !v)}
                     className="flex w-full items-center justify-between text-left"
                   >
                     <div className="flex items-center gap-2">
-                      <BookOpen className="h-4 w-4 text-sky-400" />
-                      <h3 className="text-sm font-semibold text-slate-100">
+                      <BookOpen className="h-4 w-4 text-[#6b96b8]" />
+                      <h3 className="font-serif-title text-sm font-semibold text-[#f2ece1]">
                         Книжные альтернативы и перестановки (
                         {totalBookAndTransp})
                       </h3>
                     </div>
                     {showAlternatives ? (
-                      <ChevronUp className="h-4 w-4 text-slate-400" />
+                      <ChevronUp className="h-4 w-4 text-[#a89e8e]" />
                     ) : (
-                      <ChevronDown className="h-4 w-4 text-slate-400" />
+                      <ChevronDown className="h-4 w-4 text-[#a89e8e]" />
                     )}
                   </button>
 
@@ -560,15 +560,15 @@ export function GameLeaksView({
                       {baseReport.transpositions.map((tr, idx) => (
                         <div
                           key={`tr-${tr.gameId}-${idx}`}
-                          className="rounded-lg border border-sky-500/20 bg-slate-950/60 p-3 text-xs"
+                          className="rounded-lg border border-[#6b96b8]/20 bg-[#161411] p-3 text-xs"
                         >
-                          <div className="font-semibold text-sky-300">
+                          <div className="font-semibold text-[#6b96b8]">
                             Перестановка ходов · Ход {tr.moveNumber} (
                             <span className="font-mono">{tr.playedSan}</span>{' '}
                             вместо{' '}
                             <span className="font-mono">{tr.expectedSan}</span>)
                           </div>
-                          <p className="mt-1 text-slate-300">
+                          <p className="mt-1 text-[#a89e8e]">
                             Позиция вернулась в ветку «{tr.branchName}» на{' '}
                             {tr.rejoinedAtMove}-м ходу — ошибки нет.
                           </p>
@@ -578,27 +578,27 @@ export function GameLeaksView({
                       {baseReport.bookAlternatives.map((alt, idx) => (
                         <div
                           key={`ba-${alt.gameId}-${idx}`}
-                          className="rounded-lg border border-sky-500/20 bg-slate-950/60 p-3 text-xs"
+                          className="rounded-lg border border-[#6b96b8]/20 bg-[#161411] p-3 text-xs"
                         >
-                          <div className="font-semibold text-sky-300">
+                          <div className="font-semibold text-[#6b96b8]">
                             Книжная альтернатива · Ход {alt.moveNumber}.{' '}
                             <span className="font-mono">{alt.playedSan}</span>
                           </div>
-                          <p className="mt-1 text-slate-300">{alt.note}</p>
+                          <p className="mt-1 text-[#a89e8e]">{alt.note}</p>
                         </div>
                       ))}
 
                       {engineAlternatives.map((ea, idx) => (
                         <div
                           key={`ea-${ea.gameId}-${idx}`}
-                          className="rounded-lg border border-sky-500/20 bg-slate-950/60 p-3 text-xs"
+                          className="rounded-lg border border-[#6b96b8]/20 bg-[#161411] p-3 text-xs"
                         >
-                          <div className="font-semibold text-sky-300">
+                          <div className="font-semibold text-[#6b96b8]">
                             Играбельная альтернатива (≤ 0.4 пешки) · Ход{' '}
                             {ea.moveNumber}.{' '}
                             <span className="font-mono">{ea.playedSan}</span>
                           </div>
-                          <p className="mt-1 text-slate-300">
+                          <p className="mt-1 text-[#a89e8e]">
                             Движок подтвердил равенство/перевес (потеря{' '}
                             {(ea.evalDropCp / 100).toFixed(2)} пешки по
                             сравнению с{' '}

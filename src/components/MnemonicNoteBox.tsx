@@ -32,14 +32,14 @@ export function MnemonicNoteBox({
     return (
       <form
         onSubmit={handleSave}
-        className="mt-3 rounded-lg border border-amber-500/35 bg-slate-950/80 p-3"
+        className="mt-2.5 rounded-lg border border-[#d4a253]/35 bg-[#161411] p-3"
       >
         <label
           htmlFor={`note-${nodeId}`}
-          className="mb-1.5 flex items-center justify-between text-[11px] font-semibold text-amber-300"
+          className="mb-1.5 flex items-center justify-between text-[11px] font-semibold text-[#d4a253]"
         >
           <span>Моя заметка / ассоциация</span>
-          <span className="font-mono text-[10px] text-slate-500">
+          <span className="font-mono text-[10px] text-[#a89e8e]">
             {draft.length}/240
           </span>
         </label>
@@ -50,12 +50,12 @@ export function MnemonicNoteBox({
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder="Например: Если слон на e7 — не прыгать Bg5, его съедят!"
-          className="w-full rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:border-amber-500/60 focus:outline-none"
+          className="w-full rounded-md border border-[#ece0cc]/15 bg-[#1c1a17] px-2.5 py-1.5 text-xs text-[#f2ece1] placeholder-[#a89e8e]/60 focus:border-[#d4a253]/60 focus:outline-none"
         />
         <div className="mt-2 flex items-center gap-2">
           <button
             type="submit"
-            className="inline-flex items-center gap-1 rounded-md bg-amber-500 px-2.5 py-1 text-[11px] font-semibold text-slate-950 transition hover:bg-amber-400"
+            className="inline-flex items-center gap-1 rounded-md bg-[#d4a253] px-2.5 py-1 text-[11px] font-semibold text-[#131210] transition hover:bg-[#e0b268]"
           >
             <Check className="h-3 w-3" />
             Сохранить
@@ -63,7 +63,7 @@ export function MnemonicNoteBox({
           <button
             type="button"
             onClick={() => setEditing(false)}
-            className="rounded-md px-2.5 py-1 text-[11px] text-slate-400 transition hover:text-slate-200"
+            className="rounded-md px-2.5 py-1 text-[11px] text-[#a89e8e] transition hover:text-[#f2ece1]"
           >
             Отмена
           </button>
@@ -74,16 +74,16 @@ export function MnemonicNoteBox({
 
   if (hasNote) {
     return (
-      <div className="mt-3 flex items-start justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-950/20 px-3 py-2">
+      <div className="mt-2.5 flex items-start justify-between gap-2 rounded-lg border border-[#d4a253]/25 bg-[#d4a253]/10 px-2.5 py-1.5">
         <div className="flex min-w-0 items-start gap-2">
-          <Pin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
-          <p className="text-xs leading-relaxed text-amber-100">{initialText}</p>
+          <Pin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#d4a253]" />
+          <p className="text-xs leading-relaxed text-[#f2ece1]">{initialText}</p>
         </div>
         <button
           type="button"
           onClick={handleOpenEdit}
           title="Редактировать заметку"
-          className="shrink-0 rounded p-1 text-amber-300/70 transition hover:bg-amber-500/15 hover:text-amber-200"
+          className="shrink-0 rounded p-1 text-[#d4a253]/80 transition hover:bg-[#d4a253]/15 hover:text-[#f2ece1]"
         >
           <Pencil className="h-3 w-3" />
         </button>
@@ -95,10 +95,10 @@ export function MnemonicNoteBox({
     <button
       type="button"
       onClick={handleOpenEdit}
-      className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-700/80 px-2.5 py-1.5 text-[11px] font-medium text-slate-400 transition hover:border-amber-500/40 hover:text-amber-300"
+      className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg border border-dashed border-[#ece0cc]/15 px-2.5 py-1 text-[11px] font-medium text-[#a89e8e] transition hover:border-[#d4a253]/40 hover:text-[#d4a253]"
     >
       <Plus className="h-3 w-3" />
-      Моя заметка / ассоциация
+      + Заметка
     </button>
   );
 }

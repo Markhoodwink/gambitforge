@@ -15,10 +15,10 @@ export interface ActivityStatsViewProps {
 const GOAL_OPTIONS = [10, 15, 25];
 
 function activityCellClass(reviews: number): string {
-  if (reviews === 0) return 'bg-slate-800/80 border-slate-800';
-  if (reviews < 5) return 'bg-emerald-900/70 border-emerald-700/60';
-  if (reviews < 12) return 'bg-emerald-700/80 border-emerald-500/60';
-  return 'bg-emerald-400 border-emerald-300';
+  if (reviews === 0) return 'bg-[#25221d] border-[#ece0cc]/8';
+  if (reviews < 5) return 'bg-[#528c62]/35 border-[#528c62]/45';
+  if (reviews < 12) return 'bg-[#528c62]/70 border-[#67a978]/60';
+  return 'bg-[#67a978] border-[#67a978]';
 }
 
 export function ActivityStatsView({
@@ -79,13 +79,13 @@ export function ActivityStatsView({
   );
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="flex flex-col gap-5">
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
         {/* Цель на день */}
-        <div className="rounded-xl border border-slate-800/90 bg-slate-900/75 p-4">
+        <div className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-4">
           <div className="flex items-center justify-between">
-            <span className="inline-flex items-center gap-1.5 text-xs text-slate-400">
-              <Target className="h-3.5 w-3.5 text-emerald-400" />
+            <span className="inline-flex items-center gap-1.5 text-xs text-[#a89e8e]">
+              <Target className="h-3.5 w-3.5 text-[#67a978]" />
               Выполнено сегодня
             </span>
             <div className="flex gap-1">
@@ -96,8 +96,8 @@ export function ActivityStatsView({
                   onClick={() => onChangeDailyGoal(g)}
                   className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold transition ${
                     streak.dailyGoal === g
-                      ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40'
-                      : 'text-slate-500 hover:text-slate-200'
+                      ? 'bg-[#528c62]/20 text-[#67a978] ring-1 ring-[#528c62]/40'
+                      : 'text-[#a89e8e] hover:text-[#f2ece1]'
                   }`}
                 >
                   {g}
@@ -105,70 +105,70 @@ export function ActivityStatsView({
               ))}
             </div>
           </div>
-          <div className="mt-2 font-mono text-2xl font-bold text-slate-100">
+          <div className="mt-2 font-mono text-2xl font-bold text-[#f2ece1]">
             {streak.todayReviews} / {streak.dailyGoal}
           </div>
-          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#25221d]">
             <div
-              className="h-full rounded-full bg-emerald-400 transition-all duration-300"
+              className="h-full rounded-full bg-[#67a978] transition-all duration-300"
               style={{ width: `${goalPct}%` }}
             />
           </div>
         </div>
 
         {/* Серия дней */}
-        <div className="rounded-xl border border-slate-800/90 bg-slate-900/75 p-4">
-          <div className="inline-flex items-center gap-1.5 text-xs text-slate-400">
-            <Flame className="h-3.5 w-3.5 text-amber-400" />
+        <div className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-4">
+          <div className="inline-flex items-center gap-1.5 text-xs text-[#a89e8e]">
+            <Flame className="h-3.5 w-3.5 text-[#d4a253]" />
             Серия дней
           </div>
-          <div className="mt-2 font-mono text-2xl font-bold text-amber-300">
+          <div className="mt-2 font-mono text-2xl font-bold text-[#d4a253]">
             {streak.currentStreak} дн.
           </div>
-          <div className="mt-1 text-xs text-slate-400">
+          <div className="mt-1 text-xs text-[#a89e8e]">
             Лучшая серия: {streak.bestStreak} дн.
           </div>
         </div>
 
         {/* Рекорд блиц-интуиции */}
-        <div className="rounded-xl border border-slate-800/90 bg-slate-900/75 p-4">
-          <div className="inline-flex items-center gap-1.5 text-xs text-slate-400">
-            <Trophy className="h-3.5 w-3.5 text-amber-400" />
+        <div className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-4">
+          <div className="inline-flex items-center gap-1.5 text-xs text-[#a89e8e]">
+            <Trophy className="h-3.5 w-3.5 text-[#d4a253]" />
             Рекорд в блице (60с)
           </div>
-          <div className="mt-2 font-mono text-2xl font-bold text-slate-100">
+          <div className="mt-2 font-mono text-2xl font-bold text-[#f2ece1]">
             {profile.blitzBestScore}
           </div>
-          <div className="mt-1 text-xs text-slate-400">
+          <div className="mt-1 text-xs text-[#a89e8e]">
             Очки за один забег
           </div>
         </div>
 
         {/* Средняя скорость */}
-        <div className="rounded-xl border border-slate-800/90 bg-slate-900/75 p-4">
-          <div className="inline-flex items-center gap-1.5 text-xs text-slate-400">
-            <Clock className="h-3.5 w-3.5 text-sky-400" />
+        <div className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-4">
+          <div className="inline-flex items-center gap-1.5 text-xs text-[#a89e8e]">
+            <Clock className="h-3.5 w-3.5 text-[#6b96b8]" />
             Средняя скорость
           </div>
-          <div className="mt-2 font-mono text-2xl font-bold text-sky-300">
+          <div className="mt-2 font-mono text-2xl font-bold text-[#6b96b8]">
             {avgDecisionMs > 0 ? formatLatencySeconds(avgDecisionMs) : '—'}
           </div>
-          <div className="mt-1 text-xs text-slate-400">
+          <div className="mt-1 text-xs text-[#a89e8e]">
             Время отклика FSRS
           </div>
         </div>
       </div>
 
       {/* 8-недельная тепловая карта активности */}
-      <section className="rounded-xl border border-slate-800/90 bg-slate-900/75 p-5 shadow-lg shadow-black/20">
+      <section className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-4 sm:p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Calendar className="h-4 w-4 text-emerald-400" />
-            <h3 className="text-sm font-semibold text-slate-100">
+            <Calendar className="h-4 w-4 text-[#67a978]" />
+            <h3 className="font-serif-title text-sm font-semibold text-[#f2ece1]">
               Активность за последние 8 недель
             </h3>
           </div>
-          <span className="text-xs text-slate-400">
+          <span className="text-xs text-[#a89e8e]">
             Наведите на день, чтобы увидеть число повторений
           </span>
         </div>
@@ -187,15 +187,15 @@ export function ActivityStatsView({
       </section>
 
       {/* Прогноз повторений на 7 дней */}
-      <section className="rounded-xl border border-slate-800/90 bg-slate-900/75 p-5 shadow-lg shadow-black/20">
+      <section className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-4 sm:p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Calendar className="h-4 w-4 text-sky-400" />
-            <h3 className="text-sm font-semibold text-slate-100">
+            <Calendar className="h-4 w-4 text-[#6b96b8]" />
+            <h3 className="font-serif-title text-sm font-semibold text-[#f2ece1]">
               Прогноз повторений на 7 дней
             </h3>
           </div>
-          <span className="text-xs text-slate-400">
+          <span className="text-xs text-[#a89e8e]">
             На консолидации сейчас: {schedule.lockedCount}
           </span>
         </div>
@@ -211,18 +211,18 @@ export function ActivityStatsView({
                 key={day.dateKey}
                 className="flex flex-col items-center gap-1.5"
               >
-                <span className="font-mono text-xs font-semibold text-slate-200">
+                <span className="font-mono text-xs font-semibold text-[#f2ece1]">
                   {day.count}
                 </span>
-                <div className="flex h-16 w-full items-end justify-center rounded-lg bg-slate-950/80 p-1">
+                <div className="flex h-16 w-full items-end justify-center rounded-lg bg-[#161411] p-1">
                   <div
                     className={`w-full rounded-sm transition-all ${
-                      day.count > 0 ? 'bg-sky-400/80' : 'bg-slate-800'
+                      day.count > 0 ? 'bg-[#6b96b8]' : 'bg-[#25221d]'
                     }`}
                     style={{ height: `${heightPct}%` }}
                   />
                 </div>
-                <span className="text-[11px] text-slate-400">{day.label}</span>
+                <span className="text-[11px] text-[#a89e8e]">{day.label}</span>
               </div>
             );
           })}

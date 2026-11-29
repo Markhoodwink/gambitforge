@@ -31,6 +31,7 @@ export interface BlitzDrillViewProps {
   profile: UserProfile;
   onUpdateBlitzBest: (score: number) => void;
   onRecordBlitzRun: (stats: { reviews: number; correct: number }) => void;
+  onSwitchToFsrs?: () => void;
   muted: boolean;
 }
 
@@ -61,6 +62,7 @@ export function BlitzDrillView({
   profile,
   onUpdateBlitzBest,
   onRecordBlitzRun,
+  onSwitchToFsrs,
   muted,
 }: BlitzDrillViewProps) {
   const [phase, setPhase] = useState<'ready' | 'running' | 'finished'>('ready');
@@ -287,33 +289,45 @@ export function BlitzDrillView({
 
   if (phase === 'ready') {
     return (
-      <section className="mx-auto max-w-2xl rounded-2xl border border-slate-800 bg-slate-900/80 p-6 shadow-2xl shadow-black/40 sm:p-8">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400 ring-1 ring-amber-500/35">
-            <Zap className="h-6 w-6" />
+      <section className="mx-auto max-w-2xl rounded-2xl border border-[#ece0cc]/12 bg-[#1c1a17] p-5 sm:p-7">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#d4a253]/14 text-[#d4a253] ring-1 ring-[#d4a253]/30">
+              <Zap className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="font-serif-title text-lg font-bold text-[#f2ece1]">
+                Блиц-интуиция (60 секунд)
+              </h2>
+              <p className="text-xs text-[#a89e8e]">
+                Тренировка мгновенного узнавания структур без подсказок
+              </p>
+            </div>
           </div>
-          <div>
-            <h2 className="text-lg font-bold text-slate-100">
-              Блиц-интуиция (60 секунд)
-            </h2>
-            <p className="text-xs text-slate-400">
-              Тренировка мгновенного узнавания структур без подсказок
-            </p>
-          </div>
+
+          {onSwitchToFsrs && (
+            <button
+              type="button"
+              onClick={onSwitchToFsrs}
+              className="rounded-lg border border-[#ece0cc]/12 bg-[#25221d] px-2.5 py-1 text-xs font-semibold text-[#a89e8e] lg:hidden"
+            >
+              К FSRS
+            </button>
+          )}
         </div>
 
-        <ul className="mt-5 space-y-2 text-sm text-slate-300">
+        <ul className="mt-4 space-y-2 text-xs text-[#a89e8e] sm:text-sm">
           <li>• 60 секунд на серию случайных позиций из ферзевого гамбита</li>
           <li>• 3 жизни — любая ошибка сбрасывает комбо и отнимает сердце</li>
           <li>• Быстрые ответы (&lt; 2.5с) разгоняют множитель очков до x4</li>
         </ul>
 
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3">
-          <div className="flex items-center gap-2 text-xs text-slate-300">
-            <Trophy className="h-4 w-4 text-amber-400" />
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#ece0cc]/10 bg-[#161411] px-4 py-3">
+          <div className="flex items-center gap-2 text-xs text-[#a89e8e]">
+            <Trophy className="h-4 w-4 text-[#d4a253]" />
             <span>
               Ваш рекорд:{' '}
-              <strong className="font-mono text-sm text-amber-300">
+              <strong className="font-mono text-sm text-[#d4a253]">
                 {profile.blitzBestScore}
               </strong>
             </span>
@@ -322,7 +336,7 @@ export function BlitzDrillView({
           <button
             type="button"
             onClick={startRun}
-            className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-amber-400"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#d4a253] px-5 py-2.5 text-sm font-semibold text-[#131210] transition hover:bg-[#e0b268] sm:w-auto"
           >
             <Play className="h-4 w-4" />
             Старт (60с)
@@ -334,53 +348,59 @@ export function BlitzDrillView({
 
   if (phase === 'finished') {
     return (
-      <section className="mx-auto max-w-2xl rounded-2xl border border-amber-500/30 bg-slate-900/80 p-6 shadow-2xl shadow-black/40 sm:p-8">
+      <section className="mx-auto max-w-2xl rounded-2xl border border-[#d4a253]/30 bg-[#1c1a17] p-5 sm:p-7">
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400 ring-1 ring-amber-500/35">
-            <Trophy className="h-6 w-6" />
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#d4a253]/14 text-[#d4a253] ring-1 ring-[#d4a253]/30">
+            <Trophy className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="text-lg font-bold text-slate-100">
+            <h2 className="font-serif-title text-lg font-bold text-[#f2ece1]">
               Забег завершён!
             </h2>
-            <p className="text-xs text-slate-400">
-              Личный рекорд: <strong className="font-mono text-amber-300">{Math.max(profile.blitzBestScore, score)}</strong>
+            <p className="text-xs text-[#a89e8e]">
+              Личный рекорд:{' '}
+              <strong className="font-mono text-[#d4a253]">
+                {Math.max(profile.blitzBestScore, score)}
+              </strong>
             </p>
           </div>
         </div>
 
-        <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
-            <div className="text-xs text-slate-400">Очки</div>
-            <div className="mt-1 font-mono text-2xl font-bold text-amber-300">
+        <div className="mt-5 grid grid-cols-3 gap-2.5">
+          <div className="rounded-xl border border-[#ece0cc]/10 bg-[#161411] p-3">
+            <div className="text-[11px] text-[#a89e8e]">Очки</div>
+            <div className="mt-1 font-mono text-xl font-bold text-[#d4a253]">
               {score}
             </div>
           </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
-            <div className="text-xs text-slate-400">Точность</div>
-            <div className="mt-1 font-mono text-2xl font-bold text-emerald-300">
+          <div className="rounded-xl border border-[#ece0cc]/10 bg-[#161411] p-3">
+            <div className="text-[11px] text-[#a89e8e]">Точность</div>
+            <div className="mt-1 font-mono text-xl font-bold text-[#67a978]">
               {accuracyPct}%
             </div>
           </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
-            <div className="text-xs text-slate-400">Средняя скорость</div>
-            <div className="mt-1 font-mono text-2xl font-bold text-sky-300">
-              {formatLatencySeconds(avgSpeedMs)} / ход
+          <div className="rounded-xl border border-[#ece0cc]/10 bg-[#161411] p-3">
+            <div className="text-[11px] text-[#a89e8e]">Скорость</div>
+            <div className="mt-1 font-mono text-xl font-bold text-[#6b96b8]">
+              {formatLatencySeconds(avgSpeedMs)}
             </div>
           </div>
         </div>
 
         {mistakeIds.length > 0 && (
-          <div className="mt-4 rounded-xl border border-rose-500/30 bg-rose-950/25 p-4">
-            <p className="text-xs text-rose-200">
-              Допущено ошибок в позициях: <strong>{mistakeIds.length}</strong>.
-              Отправьте их в буфер повторения FSRS, чтобы закрепить интуицию.
+          <div className="mt-4 rounded-xl border border-[#c95353]/35 bg-[#c95353]/12 p-3.5">
+            <p className="text-xs text-[#f2ece1]">
+              Допущено ошибок в позициях:{' '}
+              <strong className="font-mono text-[#c95353]">
+                {mistakeIds.length}
+              </strong>
+              . Отправьте их в FSRS для закрепления.
             </p>
             <button
               type="button"
               disabled={sentToFsrs}
               onClick={handleSendMistakes}
-              className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-rose-500 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-rose-400 disabled:bg-emerald-600/80"
+              className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-[#c95353] px-3.5 py-2 text-xs font-semibold text-[#f2ece1] transition hover:opacity-90 disabled:bg-[#528c62]"
             >
               {sentToFsrs ? (
                 <>
@@ -397,11 +417,20 @@ export function BlitzDrillView({
           </div>
         )}
 
-        <div className="mt-5 flex justify-end">
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          {onSwitchToFsrs && (
+            <button
+              type="button"
+              onClick={onSwitchToFsrs}
+              className="rounded-xl border border-[#ece0cc]/12 bg-[#25221d] px-4 py-2 text-xs font-semibold text-[#f2ece1] lg:hidden"
+            >
+              К FSRS
+            </button>
+          )}
           <button
             type="button"
             onClick={startRun}
-            className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-amber-400"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#d4a253] px-5 py-2.5 text-sm font-semibold text-[#131210] transition hover:bg-[#e0b268]"
           >
             <RotateCcw className="h-4 w-4" />
             Ещё раз
@@ -412,15 +441,59 @@ export function BlitzDrillView({
   }
 
   return (
-    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,540px)_1fr] lg:gap-8">
-      <div className="mx-auto w-full max-w-[540px]">
+    <div className="grid grid-cols-1 items-start gap-2.5 lg:grid-cols-[minmax(0,520px)_1fr] lg:gap-7">
+      {/* Мобильный 1-строчный HUD блица (до lg) */}
+      <div className="flex flex-col gap-1.5 lg:hidden">
+        <div className="flex h-9 items-center justify-between rounded-lg border border-[#ece0cc]/10 bg-[#1c1a17] px-2.5">
+          <div className="flex items-center gap-2.5 font-mono text-xs">
+            <span className="inline-flex items-center gap-1 font-bold text-[#d4a253]">
+              <Timer className="h-3.5 w-3.5" />
+              {Math.ceil(timeLeftMs / 1000)}с
+            </span>
+            <span className="flex items-center gap-0.5">
+              {[0, 1, 2].map((i) => (
+                <Heart
+                  key={i}
+                  className={`h-3.5 w-3.5 ${
+                    i < lives
+                      ? 'fill-[#c95353] text-[#c95353]'
+                      : 'text-[#a89e8e]/30'
+                  }`}
+                />
+              ))}
+            </span>
+            <span className="text-[#6b96b8]">x{combo}</span>
+            <span className="text-[#f2ece1]">
+              Счёт: <strong>{score}</strong>
+            </span>
+          </div>
+
+          {onSwitchToFsrs && (
+            <button
+              type="button"
+              onClick={onSwitchToFsrs}
+              className="rounded border border-[#ece0cc]/12 bg-[#25221d] px-2 py-0.5 text-[11px] font-medium text-[#a89e8e]"
+            >
+              Стоп
+            </button>
+          )}
+        </div>
+        <div className="h-1 w-full overflow-hidden rounded-full bg-[#25221d]">
+          <div
+            className="h-full rounded-full bg-[#6b96b8] transition-all duration-75"
+            style={{ width: `${Math.round((paceLeftMs / 5000) * 100)}%` }}
+          />
+        </div>
+      </div>
+
+      <div className="mx-auto w-[min(100%,calc(100dvh-260px))] min-w-[240px] lg:w-full lg:max-w-[520px]">
         <div
-          className={`rounded-xl border p-2.5 shadow-2xl shadow-black/40 transition-colors sm:p-3 ${
+          className={`rounded-xl border p-1.5 transition-colors sm:p-2 lg:p-2.5 ${
             flash === 'green'
-              ? 'border-emerald-400 bg-emerald-950/30'
+              ? 'border-[#67a978] bg-[#528c62]/15'
               : flash === 'red'
-                ? 'border-rose-500 bg-rose-950/30'
-                : 'border-slate-800/90 bg-slate-900/60'
+                ? 'border-[#c95353] bg-[#c95353]/15'
+                : 'border-[#ece0cc]/10 bg-[#1c1a17]'
           }`}
         >
           {currentCtx && (
@@ -440,12 +513,16 @@ export function BlitzDrillView({
             />
           )}
         </div>
+        <p className="mt-2 text-center text-xs text-[#a89e8e] lg:hidden">
+          Ход <span className="font-mono text-[#f2ece1]">{currentCtx?.moveNumber}</span> ·
+          Сыграйте лучший ход максимально быстро!
+        </p>
       </div>
 
-      <div className="flex flex-col gap-4">
-        <section className="rounded-xl border border-slate-800/90 bg-slate-900/75 p-5 shadow-lg shadow-black/20">
+      <div className="hidden flex-col gap-4 lg:flex">
+        <section className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-5">
           <div className="flex items-center justify-between gap-3">
-            <div className="inline-flex items-center gap-2 font-mono text-2xl font-bold text-amber-300">
+            <div className="inline-flex items-center gap-2 font-mono text-2xl font-bold text-[#d4a253]">
               <Timer className="h-5 w-5" />
               {Math.ceil(timeLeftMs / 1000)}с
             </div>
@@ -456,8 +533,8 @@ export function BlitzDrillView({
                   key={i}
                   className={`h-5 w-5 transition ${
                     i < lives
-                      ? 'fill-rose-500 text-rose-500'
-                      : 'text-slate-700'
+                      ? 'fill-[#c95353] text-[#c95353]'
+                      : 'text-[#a89e8e]/30'
                   }`}
                 />
               ))}
@@ -466,37 +543,37 @@ export function BlitzDrillView({
 
           {/* Шкала темпа 5с на ход */}
           <div className="mt-4">
-            <div className="mb-1 flex justify-between text-[11px] text-slate-400">
+            <div className="mb-1 flex justify-between text-[11px] text-[#a89e8e]">
               <span>Темп хода</span>
-              <span className="font-mono text-amber-300">Комбо x{combo}</span>
+              <span className="font-mono text-[#d4a253]">Комбо x{combo}</span>
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
+            <div className="h-2 w-full overflow-hidden rounded-full bg-[#25221d]">
               <div
-                className="h-full rounded-full bg-sky-400 transition-all duration-75"
+                className="h-full rounded-full bg-[#6b96b8] transition-all duration-75"
                 style={{ width: `${Math.round((paceLeftMs / 5000) * 100)}%` }}
               />
             </div>
           </div>
 
           <div className="mt-5 grid grid-cols-2 gap-3">
-            <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
-              <div className="text-[11px] text-slate-400">Счёт</div>
-              <div className="mt-0.5 font-mono text-xl font-bold text-slate-100">
+            <div className="rounded-lg border border-[#ece0cc]/10 bg-[#161411] p-3">
+              <div className="text-[11px] text-[#a89e8e]">Счёт</div>
+              <div className="mt-0.5 font-mono text-xl font-bold text-[#f2ece1]">
                 {score}
               </div>
             </div>
-            <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
-              <div className="text-[11px] text-slate-400">Верно</div>
-              <div className="mt-0.5 flex items-center gap-1.5 font-mono text-xl font-bold text-emerald-300">
-                <Flame className="h-4 w-4 text-amber-400" />
+            <div className="rounded-lg border border-[#ece0cc]/10 bg-[#161411] p-3">
+              <div className="text-[11px] text-[#a89e8e]">Верно</div>
+              <div className="mt-0.5 flex items-center gap-1.5 font-mono text-xl font-bold text-[#67a978]">
+                <Flame className="h-4 w-4 text-[#d4a253]" />
                 {correctCount}
               </div>
             </div>
           </div>
 
-          <p className="mt-4 text-xs text-slate-400">
-            Ход {currentCtx?.moveNumber} · Сыграйте лучший ход белых максимально
-            быстро!
+          <p className="mt-4 text-xs text-[#a89e8e]">
+            Ход <span className="font-mono">{currentCtx?.moveNumber}</span> ·
+            Сыграйте лучший ход белых максимально быстро!
           </p>
         </section>
       </div>

@@ -6,12 +6,16 @@ import {
   Activity,
   AlertTriangle,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Cpu,
   Flag,
   Play,
   RotateCcw,
   Send,
+  SlidersHorizontal,
   Swords,
+  X,
 } from 'lucide-react';
 import { Rating } from 'ts-fsrs';
 import { ChessBoard } from './ChessBoard';
@@ -61,24 +65,24 @@ function qualityBadge(quality: MoveQuality | undefined): {
   if (quality === 'theory') {
     return {
       label: 'Теория',
-      cls: 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/30',
+      cls: 'bg-[#528c62]/18 text-[#67a978] ring-[#528c62]/35',
     };
   }
   if (quality === 'excellent') {
     return {
       label: 'Отличный ход',
-      cls: 'bg-sky-500/15 text-sky-300 ring-sky-500/30',
+      cls: 'bg-[#6b96b8]/18 text-[#6b96b8] ring-[#6b96b8]/35',
     };
   }
   if (quality === 'inaccuracy') {
     return {
       label: 'Неточность',
-      cls: 'bg-amber-500/15 text-amber-300 ring-amber-500/30',
+      cls: 'bg-[#d4a253]/18 text-[#d4a253] ring-[#d4a253]/35',
     };
   }
   return {
     label: 'Ошибка',
-    cls: 'bg-rose-500/15 text-rose-300 ring-rose-500/30',
+    cls: 'bg-[#c95353]/18 text-[#c95353] ring-[#c95353]/35',
   };
 }
 
@@ -119,6 +123,7 @@ export function SparringView({
   );
   const [theoryWarning, setTheoryWarning] = useState<string | null>(null);
   const [sentToFsrs, setSentToFsrs] = useState<boolean>(false);
+  const [mobileSetupOpen, setMobileSetupOpen] = useState<boolean>(false);
 
   const mutedRef = useRef<boolean>(muted);
   const timersRef = useRef<number[]>([]);
@@ -501,10 +506,69 @@ export function SparringView({
     return shapes;
   }, [phase, reviewedMove]);
 
+  const stepReviewPly = (dir: -1 | 1) => {
+    if (moveHistory.length === 0) return;
+    const currentIdx = moveHistory.findIndex((m) => m.ply === selectedReviewPly);
+    const nextIdx =
+      currentIdx === -1
+        ? moveHistory.length - 1
+        : Math.max(0, Math.min(moveHistory.length - 1, currentIdx + dir));
+    setSelectedReviewPly(moveHistory[nextIdx].ply);
+  };
+
   return (
-    <div className="flex flex-col gap-5">
-      {/* Панель настроек спарринга */}
-      <section className="rounded-xl border border-slate-800/90 bg-slate-900/75 p-4 shadow-lg shadow-black/20">
+    <div className="flex flex-col gap-2.5 lg:gap-5">
+      {/* Мобильная 1-строчная панель статуса / запуска спарринга */}
+      <div className="flex h-9 items-center justify-between gap-2 rounded-lg border border-[#ece0cc]/10 bg-[#1c1a17] px-2.5 lg:hidden">
+        <div className="flex min-w-0 items-center gap-2 text-xs">
+          {phase === 'playing' ? (
+            opponentDeviated ? (
+              <span className="inline-flex items-center gap-1 truncate font-semibold text-[#d4a253]">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                Соперник ушёл с теории!
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 font-semibold text-[#67a978]">
+                <span className="h-2 w-2 rounded-full bg-[#67a978]" />
+                {isThinking ? 'Соперник думает...' : 'В теории'}
+              </span>
+            )
+          ) : phase === 'analyzing' ? (
+            <span className="inline-flex items-center gap-1.5 text-[#6b96b8]">
+              <Activity className="h-3.5 w-3.5 animate-pulse" />
+              Анализ {analysisProgress.done}/{analysisProgress.total}
+            </span>
+          ) : (
+            <span className="font-semibold text-[#d4a253]">Разбор партии</span>
+          )}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          {phase === 'playing' && moveHistory.length > 0 && (
+            <button
+              type="button"
+              onClick={() =>
+                void runPostGameAnalysis(moveHistory, sessionTokenRef.current)
+              }
+              className="inline-flex items-center gap-1 rounded-md border border-[#ece0cc]/12 bg-[#25221d] px-2 py-1 text-[11px] font-semibold text-[#f2ece1]"
+            >
+              <Flag className="h-3 w-3 text-[#d4a253]" />
+              Завершить
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setMobileSetupOpen(true)}
+            className="inline-flex items-center gap-1 rounded-md border border-[#ece0cc]/12 bg-[#25221d] px-2 py-1 text-[11px] font-medium text-[#a89e8e]"
+          >
+            <SlidersHorizontal className="h-3 w-3" />
+            Настройки
+          </button>
+        </div>
+      </div>
+
+      {/* Десктоп-панель настроек спарринга */}
+      <section className="hidden rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-4 lg:block">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -512,8 +576,8 @@ export function SparringView({
               onClick={() => setStyle('deviate')}
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 style === 'deviate'
-                  ? 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/40'
-                  : 'border border-slate-800 bg-slate-950/60 text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#d4a253]/16 text-[#d4a253] ring-1 ring-[#d4a253]/35'
+                  : 'border border-[#ece0cc]/10 bg-[#161411] text-[#a89e8e] hover:text-[#f2ece1]'
               }`}
             >
               Реальная партия (с отклонениями)
@@ -523,8 +587,8 @@ export function SparringView({
               onClick={() => setStyle('book_only')}
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 style === 'book_only'
-                  ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40'
-                  : 'border border-slate-800 bg-slate-950/60 text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#528c62]/20 text-[#67a978] ring-1 ring-[#528c62]/40'
+                  : 'border border-[#ece0cc]/10 bg-[#161411] text-[#a89e8e] hover:text-[#f2ece1]'
               }`}
             >
               Строго по теории
@@ -534,7 +598,7 @@ export function SparringView({
               aria-label="Фильтр веток для спарринга"
               value={focus}
               onChange={(e) => setFocus(e.target.value as SparringFocus)}
-              className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200 focus:border-amber-500/50 focus:outline-none"
+              className="rounded-lg border border-[#ece0cc]/12 bg-[#161411] px-2.5 py-1.5 text-xs text-[#f2ece1] focus:border-[#d4a253]/50 focus:outline-none"
             >
               {FOCUS_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -548,7 +612,7 @@ export function SparringView({
             <button
               type="button"
               onClick={startNewGame}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-amber-400"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#d4a253] px-3.5 py-1.5 text-xs font-semibold text-[#131210] transition hover:bg-[#e0b268]"
             >
               <Play className="h-3.5 w-3.5" />
               Новая партия
@@ -559,22 +623,22 @@ export function SparringView({
                 onClick={() =>
                   void runPostGameAnalysis(moveHistory, sessionTokenRef.current)
                 }
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-slate-600 hover:bg-slate-700"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#ece0cc]/12 bg-[#25221d] px-3 py-1.5 text-xs font-semibold text-[#f2ece1] transition hover:border-[#ece0cc]/25"
               >
-                <Flag className="h-3.5 w-3.5" />
+                <Flag className="h-3.5 w-3.5 text-[#d4a253]" />
                 Завершить и разобрать
               </button>
             )}
           </div>
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center gap-4 border-t border-slate-800/80 pt-3 text-xs text-slate-400">
+        <div className="mt-3 flex flex-wrap items-center gap-4 border-t border-[#ece0cc]/8 pt-3 text-xs text-[#a89e8e]">
           <label className="inline-flex cursor-pointer items-center gap-2">
             <input
               type="checkbox"
               checked={startFromMoveOne}
               onChange={(e) => setStartFromMoveOne(e.target.checked)}
-              className="rounded border-slate-700 bg-slate-950 text-amber-500 focus:ring-amber-500/40"
+              className="rounded border-[#ece0cc]/20 bg-[#161411] accent-[#d4a253]"
             />
             Начинать с 1-го хода
           </label>
@@ -583,12 +647,12 @@ export function SparringView({
               type="checkbox"
               checked={instantTheoryCheck}
               onChange={(e) => setInstantTheoryCheck(e.target.checked)}
-              className="rounded border-slate-700 bg-slate-950 text-amber-500 focus:ring-amber-500/40"
+              className="rounded border-[#ece0cc]/20 bg-[#161411] accent-[#d4a253]"
             />
             Мгновенная проверка теории
           </label>
-          <span className="ml-auto inline-flex items-center gap-1.5 font-mono text-[11px] text-slate-400">
-            <Cpu className="h-3.5 w-3.5 text-sky-400" />
+          <span className="ml-auto inline-flex items-center gap-1.5 font-mono text-[11px] text-[#a89e8e]">
+            <Cpu className="h-3.5 w-3.5 text-[#6b96b8]" />
             {engineStatus === 'ready'
               ? 'Stockfish 19 (локальный Worker)'
               : engineStatus === 'initializing'
@@ -598,10 +662,10 @@ export function SparringView({
         </div>
       </section>
 
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,540px)_1fr] lg:gap-8">
+      <div className="grid grid-cols-1 items-start gap-2.5 lg:grid-cols-[minmax(0,520px)_1fr] lg:gap-7">
         {/* Доска */}
-        <div className="mx-auto w-full max-w-[540px]">
-          <div className="rounded-xl border border-slate-800/90 bg-slate-900/60 p-2.5 shadow-2xl shadow-black/40 sm:p-3">
+        <div className="mx-auto w-[min(100%,calc(100dvh-315px))] min-w-[236px] lg:w-full lg:max-w-[520px]">
+          <div className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-1.5 sm:p-2 lg:p-2.5">
             <ChessBoard
               fen={displayedFen}
               orientation="white"
@@ -614,7 +678,7 @@ export function SparringView({
               onMove={handleWhiteMove}
             />
 
-            <div className="mt-2.5 flex items-center justify-between px-1 text-xs text-slate-400">
+            <div className="mt-2 hidden items-center justify-between px-1 text-xs text-[#a89e8e] lg:flex">
               <span>
                 {phase === 'review'
                   ? 'Режим разбора партии'
@@ -622,20 +686,20 @@ export function SparringView({
                     ? 'Соперник думает...'
                     : 'Ваш ход за белых'}
               </span>
-              <span className="font-mono text-[11px] text-slate-500">
+              <span className="font-mono text-[11px] text-[#a89e8e]">
                 Ходов в партии: {Math.ceil(moveHistory.length / 2)}
               </span>
             </div>
           </div>
         </div>
 
-        {/* Правая панель спарринга / разбора */}
-        <div className="flex flex-col gap-4">
-          <section className="rounded-xl border border-slate-800/90 bg-slate-900/75 p-5 shadow-lg shadow-black/20">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        {/* Правая / нижняя панель спарринга и разбора */}
+        <div className="flex flex-col gap-3">
+          <section className="rounded-xl border border-[#ece0cc]/10 bg-[#1c1a17] p-3 lg:p-5">
+            <div className="mb-3 hidden flex-wrap items-center justify-between gap-2 lg:flex">
               <div className="flex items-center gap-2">
-                <Swords className="h-4 w-4 text-amber-400" />
-                <h2 className="text-sm font-semibold text-slate-100">
+                <Swords className="h-4 w-4 text-[#d4a253]" />
+                <h2 className="font-serif-title text-sm font-semibold text-[#f2ece1]">
                   {phase === 'review'
                     ? 'Разбор партии (Stockfish)'
                     : phase === 'analyzing'
@@ -646,44 +710,59 @@ export function SparringView({
 
               {phase === 'playing' &&
                 (opponentDeviated ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-300 ring-1 ring-amber-500/35">
+                  <span className="inline-flex items-center gap-1.5 rounded-md bg-[#d4a253]/14 px-2.5 py-0.5 text-xs font-semibold text-[#d4a253] ring-1 ring-[#d4a253]/30">
                     <AlertTriangle className="h-3.5 w-3.5" />
                     Соперник ушёл с теории!
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-300 ring-1 ring-emerald-500/35">
-                    <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                  <span className="inline-flex items-center gap-1.5 rounded-md bg-[#528c62]/16 px-2.5 py-0.5 text-xs font-semibold text-[#67a978] ring-1 ring-[#528c62]/35">
+                    <span className="h-2 w-2 rounded-full bg-[#67a978]" />
                     В теории
                   </span>
                 ))}
             </div>
 
             {phase === 'playing' && (
-              <p className="text-sm leading-relaxed text-slate-300">
-                {opponentDeviated
-                  ? 'Соперник отклонился от основных линий ферзевого гамбита. Оцените позицию и накажите за неточность самостоятельно!'
-                  : 'Сыграйте партию по памяти без подсказок. Если соперник уйдёт в сторону, перехватите инициативу.'}
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs leading-snug text-[#a89e8e] lg:text-sm">
+                  {opponentDeviated
+                    ? 'Соперник отклонился от теории. Накажите за неточность самостоятельно!'
+                    : moveHistory.length === 0
+                      ? 'Сыграйте партию по памяти без подсказок (начните с 1. d4 или выберите «Новая партия»).'
+                      : 'Продолжайте игру по памяти без подсказок.'}
+                </p>
+
+                {moveHistory.length === 0 && (
+                  <button
+                    type="button"
+                    onClick={startNewGame}
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#d4a253] px-3.5 py-2 text-xs font-semibold text-[#131210] lg:hidden"
+                  >
+                    <Play className="h-3.5 w-3.5" />
+                    Новая партия ({startFromMoveOne ? 'с 1-го хода' : 'с 3-го хода'})
+                  </button>
+                )}
+              </div>
             )}
 
             {theoryWarning && phase === 'playing' && (
-              <div className="mt-3 rounded-lg border border-amber-500/35 bg-amber-950/35 px-3 py-2 text-xs text-amber-200">
+              <div className="mt-2 rounded-lg border border-[#d4a253]/35 bg-[#d4a253]/12 px-3 py-1.5 text-xs text-[#d4a253]">
                 {theoryWarning}
               </div>
             )}
 
             {phase === 'analyzing' && (
-              <div className="mt-2 space-y-2">
-                <div className="flex items-center gap-2 text-xs text-sky-300">
+              <div className="mt-1 space-y-2">
+                <div className="flex items-center gap-2 text-xs text-[#6b96b8]">
                   <Activity className="h-4 w-4 animate-pulse" />
                   <span>
                     Оцениваем ходы белых ({analysisProgress.done}/
                     {analysisProgress.total})...
                   </span>
                 </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#25221d]">
                   <div
-                    className="h-full rounded-full bg-sky-400 transition-all duration-200"
+                    className="h-full rounded-full bg-[#6b96b8] transition-all duration-200"
                     style={{
                       width: `${
                         analysisProgress.total > 0
@@ -699,9 +778,105 @@ export function SparringView({
               </div>
             )}
 
-            {/* Список ходов и разбор */}
+            {/* Мобильная горизонтальная лента ходов при разборе партии */}
+            {phase === 'review' && moveHistory.length > 0 && (
+              <div className="space-y-2 lg:hidden">
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => stepReviewPly(-1)}
+                    aria-label="Предыдущий ход разбора"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#ece0cc]/12 bg-[#161411] text-[#a89e8e]"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+
+                  <div className="flex flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto rounded-lg border border-[#ece0cc]/10 bg-[#161411] px-2 py-1.5 font-mono text-xs whitespace-nowrap">
+                    {moveHistory.map((rec) => {
+                      const isSelected = selectedReviewPly === rec.ply;
+                      const dotColor =
+                        rec.color === 'b'
+                          ? rec.isDeviation
+                            ? 'bg-[#d4a253]'
+                            : 'bg-[#a89e8e]/30'
+                          : rec.quality === 'mistake'
+                            ? 'bg-[#c95353]'
+                            : rec.quality === 'inaccuracy'
+                              ? 'bg-[#d4a253]'
+                              : 'bg-[#67a978]';
+
+                      return (
+                        <button
+                          key={rec.ply}
+                          type="button"
+                          onClick={() => setSelectedReviewPly(rec.ply)}
+                          className={`inline-flex items-center gap-1 rounded px-2 py-1 transition ${
+                            isSelected
+                              ? 'bg-[#d4a253]/20 font-semibold text-[#d4a253] ring-1 ring-[#d4a253]/40'
+                              : 'text-[#f2ece1]'
+                          }`}
+                        >
+                          <span className={`h-1.5 w-1.5 rounded-full ${dotColor}`} />
+                          <span>
+                            {rec.moveNumber}
+                            {rec.color === 'w' ? '.' : '...'}
+                            {rec.san}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => stepReviewPly(1)}
+                    aria-label="Следующий ход разбора"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#ece0cc]/12 bg-[#161411] text-[#a89e8e]"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </div>
+
+                {reviewedMove && (
+                  <div className="rounded-lg border border-[#ece0cc]/10 bg-[#161411] px-3 py-2 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono font-semibold text-[#f2ece1]">
+                        {reviewedMove.moveNumber}
+                        {reviewedMove.color === 'w' ? '.' : '...'}
+                        {reviewedMove.san}
+                      </span>
+                      {reviewedMove.color === 'w' && reviewedMove.quality && (
+                        <span
+                          className={`rounded px-2 py-0.5 text-[10px] font-semibold ring-1 ${
+                            qualityBadge(reviewedMove.quality).cls
+                          }`}
+                        >
+                          {qualityBadge(reviewedMove.quality).label}
+                        </span>
+                      )}
+                    </div>
+                    {reviewedMove.evalBeforeCp !== undefined &&
+                      reviewedMove.evalAfterCp !== undefined && (
+                        <div className="mt-1 font-mono text-[11px] text-[#a89e8e]">
+                          Оценка: {formatCp(reviewedMove.evalBeforeCp)} →{' '}
+                          {formatCp(reviewedMove.evalAfterCp)}
+                          {reviewedMove.bestMoveSan &&
+                            (reviewedMove.quality === 'inaccuracy' ||
+                              reviewedMove.quality === 'mistake') && (
+                              <span className="ml-2 text-[#67a978]">
+                                · Лучший: {reviewedMove.bestMoveSan}
+                              </span>
+                            )}
+                        </div>
+                      )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Десктоп-список ходов и разбор */}
             {moveHistory.length > 0 && (
-              <div className="mt-4 max-h-72 space-y-1.5 overflow-y-auto pr-1">
+              <div className="mt-4 hidden max-h-72 space-y-1.5 overflow-y-auto pr-1 lg:block">
                 {moveHistory.map((rec) => {
                   const isSelected =
                     phase === 'review' && selectedReviewPly === rec.ply;
@@ -718,20 +893,20 @@ export function SparringView({
                       onClick={() => setSelectedReviewPly(rec.ply)}
                       className={`flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs transition ${
                         isSelected
-                          ? 'border-amber-500/60 bg-amber-500/10 text-slate-100'
-                          : 'border-slate-800/80 bg-slate-950/50 text-slate-300 hover:border-slate-700'
+                          ? 'border-[#d4a253]/55 bg-[#d4a253]/12 text-[#f2ece1]'
+                          : 'border-[#ece0cc]/10 bg-[#161411] text-[#f2ece1] hover:border-[#ece0cc]/25'
                       }`}
                     >
                       <div className="flex items-center gap-2 font-mono">
-                        <span className="text-slate-500">
+                        <span className="text-[#a89e8e]">
                           {rec.moveNumber}
                           {rec.color === 'w' ? '.' : '...'}
                         </span>
-                        <span className="font-semibold text-slate-100">
+                        <span className="font-semibold text-[#f2ece1]">
                           {rec.san}
                         </span>
                         {rec.isDeviation && rec.color === 'b' && (
-                          <span className="rounded bg-amber-500/15 px-1.5 py-0.5 font-sans text-[10px] font-medium text-amber-300">
+                          <span className="rounded bg-[#d4a253]/16 px-1.5 py-0.5 font-sans text-[10px] font-medium text-[#d4a253]">
                             отклонение
                           </span>
                         )}
@@ -741,14 +916,14 @@ export function SparringView({
                         {phase === 'review' &&
                           rec.evalBeforeCp !== undefined &&
                           rec.evalAfterCp !== undefined && (
-                            <span className="font-mono text-[11px] text-slate-400">
+                            <span className="font-mono text-[11px] text-[#a89e8e]">
                               {formatCp(rec.evalBeforeCp)} →{' '}
                               {formatCp(rec.evalAfterCp)}
                             </span>
                           )}
                         {badge && (
                           <span
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ${badge.cls}`}
+                            className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ring-1 ${badge.cls}`}
                           >
                             {badge.label}
                           </span>
@@ -765,13 +940,13 @@ export function SparringView({
               reviewedMove.bestMoveSan &&
               (reviewedMove.quality === 'inaccuracy' ||
                 reviewedMove.quality === 'mistake') && (
-                <div className="mt-3 rounded-lg border border-slate-800 bg-slate-950/70 px-3.5 py-2.5 text-xs text-slate-300">
+                <div className="mt-3 hidden rounded-lg border border-[#ece0cc]/10 bg-[#161411] px-3.5 py-2.5 text-xs text-[#a89e8e] lg:block">
                   Сильнейший ход движка:{' '}
-                  <strong className="font-mono text-emerald-300">
+                  <strong className="font-mono text-[#67a978]">
                     {reviewedMove.bestMoveSan}
                   </strong>{' '}
                   (зелёная стрелка) вместо{' '}
-                  <strong className="font-mono text-rose-300">
+                  <strong className="font-mono text-[#c95353]">
                     {reviewedMove.san}
                   </strong>{' '}
                   (красная стрелка).
@@ -779,23 +954,23 @@ export function SparringView({
               )}
 
             {phase === 'review' && (
-              <div className="mt-4 flex flex-wrap items-center gap-2.5">
+              <div className="mt-3 flex flex-wrap items-center gap-2 lg:mt-4">
                 {missedRepertoireIds.length > 0 && (
                   <button
                     type="button"
                     disabled={sentToFsrs}
                     onClick={handleSendMistakesToFsrs}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-rose-500/90 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-rose-400 disabled:bg-emerald-600/80"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#c95353] px-3 py-2 text-xs font-semibold text-[#f2ece1] transition hover:opacity-90 disabled:bg-[#528c62]"
                   >
                     {sentToFsrs ? (
                       <>
                         <CheckCircle2 className="h-3.5 w-3.5" />
-                        Отправлено в Zero-Echo ({missedRepertoireIds.length})
+                        В Zero-Echo ({missedRepertoireIds.length})
                       </>
                     ) : (
                       <>
                         <Send className="h-3.5 w-3.5" />
-                        Отправить ошибки в повторение (FSRS)
+                        Ошибки в FSRS ({missedRepertoireIds.length})
                       </>
                     )}
                   </button>
@@ -804,9 +979,9 @@ export function SparringView({
                 <button
                   type="button"
                   onClick={startNewGame}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:border-slate-600 hover:bg-slate-700"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#ece0cc]/12 bg-[#25221d] px-3 py-2 text-xs font-semibold text-[#f2ece1] transition hover:border-[#ece0cc]/25"
                 >
-                  <RotateCcw className="h-3.5 w-3.5" />
+                  <RotateCcw className="h-3.5 w-3.5 text-[#d4a253]" />
                   Сыграть ещё
                 </button>
               </div>
@@ -814,6 +989,115 @@ export function SparringView({
           </section>
         </div>
       </div>
+
+      {/* Мобильная шторка настроек спарринга */}
+      {mobileSetupOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-xs lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Настройки спарринга"
+        >
+          <div className="w-full rounded-t-2xl border-t border-[#ece0cc]/15 bg-[#1c1a17] p-4 pb-8 shadow-2xl">
+            <div className="mb-3 flex items-center justify-between border-b border-[#ece0cc]/10 pb-2.5">
+              <h3 className="font-serif-title text-base font-semibold text-[#f2ece1]">
+                Настройки спарринга
+              </h3>
+              <button
+                type="button"
+                onClick={() => setMobileSetupOpen(false)}
+                aria-label="Закрыть настройки спарринга"
+                className="rounded-lg p-1.5 text-[#a89e8e]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3.5 text-xs">
+              <div>
+                <div className="mb-1.5 font-semibold text-[#a89e8e]">
+                  Стиль соперника
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-[#ece0cc]/10 bg-[#161411] p-1">
+                  <button
+                    type="button"
+                    onClick={() => setStyle('deviate')}
+                    className={`rounded-md py-2 font-semibold ${
+                      style === 'deviate'
+                        ? 'bg-[#d4a253]/20 text-[#d4a253]'
+                        : 'text-[#a89e8e]'
+                    }`}
+                  >
+                    С отклонениями
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStyle('book_only')}
+                    className={`rounded-md py-2 font-semibold ${
+                      style === 'book_only'
+                        ? 'bg-[#528c62]/25 text-[#67a978]'
+                        : 'text-[#a89e8e]'
+                    }`}
+                  >
+                    Строго теория
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-1.5 font-semibold text-[#a89e8e]">
+                  Фокус дебюта
+                </div>
+                <select
+                  aria-label="Фильтр веток для спарринга"
+                  value={focus}
+                  onChange={(e) => setFocus(e.target.value as SparringFocus)}
+                  className="w-full rounded-lg border border-[#ece0cc]/12 bg-[#161411] px-3 py-2 text-xs text-[#f2ece1]"
+                >
+                  {FOCUS_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex flex-col gap-2 text-[#f2ece1]">
+                <label className="inline-flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={startFromMoveOne}
+                    onChange={(e) => setStartFromMoveOne(e.target.checked)}
+                    className="accent-[#d4a253]"
+                  />
+                  Начинать с 1-го хода
+                </label>
+                <label className="inline-flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={instantTheoryCheck}
+                    onChange={(e) => setInstantTheoryCheck(e.target.checked)}
+                    className="accent-[#d4a253]"
+                  />
+                  Мгновенная проверка теории
+                </label>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileSetupOpen(false);
+                  startNewGame();
+                }}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#d4a253] py-2.5 text-xs font-semibold text-[#131210]"
+              >
+                <Play className="h-4 w-4" />
+                Начать новую партию
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -122,7 +122,7 @@ export function ChessBoard({
   }, [fen, orientation, turnColor, movableColor, dests, lastMove, check, autoShapes]);
 
   return (
-    <div className="gambit-board relative aspect-square w-full select-none">
+    <div className="gambit-board relative aspect-square w-full select-none rounded-xl ring-1 ring-[#ece0cc]/12 overflow-hidden">
       <div ref={containerRef} className="h-full w-full" />
     </div>
   );
