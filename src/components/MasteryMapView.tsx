@@ -13,11 +13,12 @@ import {
 } from 'lucide-react';
 import { ActivityStatsView } from './ActivityStatsView';
 import { GameLeaksView } from './GameLeaksView';
+import { OpeningFamilyFilterBar } from './OpeningFamilyFilterBar';
 import {
   getAllBranches,
   getAllDecisionIds,
   getNodeById,
-  OPENINGS_REGISTRY,
+  resolveFilterOpeningIds,
 } from '../data/openingsRegistry';
 import {
   formatIntervalRussian,
@@ -32,7 +33,7 @@ import { saveProgress } from '../engine/progressStore';
 import type {
   ExternalPlatform,
   FsrsStatus,
-  OpeningId,
+  OpeningFilterValue,
   ProgressMap,
   UserProfile,
 } from '../types/opening';
@@ -140,9 +141,9 @@ export function MasteryMapView({
   onStartWeakSpotDrill,
 }: MasteryMapViewProps) {
   const [subTab, setSubTab] = useState<'heatmap' | 'games' | 'stats'>('heatmap');
-  const [selectedOpeningId, setSelectedOpeningId] = useState<'all' | OpeningId>(
-    'all'
-  );
+  const [openingFilter, setOpeningFilter] = useState<OpeningFilterValue>({
+    kind: 'all',
+  });
   const [nowSnapshot] = useState<Date>(() => new Date());
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [backupNotice, setBackupNotice] = useState<{
@@ -151,8 +152,8 @@ export function MasteryMapView({
   } | null>(null);
 
   const scopeOpeningIds = useMemo(
-    () => (selectedOpeningId === 'all' ? undefined : [selectedOpeningId]),
-    [selectedOpeningId]
+    () => resolveFilterOpeningIds(openingFilter),
+    [openingFilter]
   );
   const visibleBranches = useMemo(
     () => getAllBranches(scopeOpeningIds),
@@ -278,40 +279,18 @@ export function MasteryMapView({
           {/* Тепловая карта по веткам и ходам */}
           <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <MapIcon className="h-4 w-4 text-[var(--accent)]" />
-                <h2 className="font-serif-title text-base font-semibold text-[var(--text-primary)]">
-                  Карта знаний по веткам (ходы 3–10)
-                </h2>
-                {OPENINGS_REGISTRY.length > 1 && (
-                  <div className="flex flex-wrap gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedOpeningId('all')}
-                      className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${
-                        selectedOpeningId === 'all'
-                          ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                          : 'border-[var(--border-subtle)] bg-[var(--bg-deep)] text-[var(--text-muted)]'
-                      }`}
-                    >
-                      Все дебюты
-                    </button>
-                    {OPENINGS_REGISTRY.map((deck) => (
-                      <button
-                        key={deck.id}
-                        type="button"
-                        onClick={() => setSelectedOpeningId(deck.id)}
-                        className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${
-                          selectedOpeningId === deck.id
-                            ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                            : 'border-[var(--border-subtle)] bg-[var(--bg-deep)] text-[var(--text-muted)]'
-                        }`}
-                      >
-                        {deck.playerColor === 'white' ? '♔' : '♚'} {deck.shortTitle}
-                      </button>
-                    ))}
-                  </div>
-                )}
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center gap-2">
+                  <MapIcon className="h-4 w-4 text-[var(--accent)]" />
+                  <h2 className="font-serif-title text-base font-semibold text-[var(--text-primary)]">
+                    Карта знаний по веткам (ходы 3–10)
+                  </h2>
+                </div>
+                <OpeningFamilyFilterBar
+                  value={openingFilter}
+                  onChange={setOpeningFilter}
+                  compact
+                />
               </div>
 
               <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium text-[var(--text-secondary)]">

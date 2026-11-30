@@ -942,6 +942,7 @@ export const SICILIAN_NAJDORF_PLANS: Record<string, MiddlegamePlan> = {
 
 export const SICILIAN_NAJDORF_DECK: OpeningDeck = {
   id: 'sicilian-najdorf',
+  familyId: 'sicilian-defense',
   title: 'Сицилианская: Найдорф',
   shortTitle: 'Найдорф (5... a6)',
   subtitle: '1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6 5. Nc3 a6',

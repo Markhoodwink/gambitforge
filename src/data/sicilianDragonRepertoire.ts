@@ -725,6 +725,7 @@ export const SICILIAN_DRAGON_PLANS: Record<string, MiddlegamePlan> = {
 
 export const SICILIAN_DRAGON_DECK: OpeningDeck = {
   id: 'sicilian-dragon',
+  familyId: 'sicilian-defense',
   title: 'Сицилианская: Дракон',
   shortTitle: 'Дракон (5... g6)',
   subtitle: '1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6 5. Nc3 g6',

@@ -807,6 +807,7 @@ export const SICILIAN_ACC_DRAGON_PLANS: Record<string, MiddlegamePlan> = {
 
 export const SICILIAN_ACCELERATED_DRAGON_DECK: OpeningDeck = {
   id: 'sicilian-accelerated-dragon',
+  familyId: 'sicilian-defense',
   title: 'Сицилианская: Ускоренный дракон',
   shortTitle: 'Уск. дракон (2... Nc6)',
   subtitle: '1. e4 c5 2. Nf3 Nc6 3. d4 cxd4 4. Nxd4 g6',

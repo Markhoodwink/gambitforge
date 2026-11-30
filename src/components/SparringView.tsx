@@ -21,6 +21,9 @@ import { Rating } from 'ts-fsrs';
 import { ChessBoard } from './ChessBoard';
 import {
   OPENINGS_REGISTRY,
+  OPENING_FAMILIES,
+  getDecksInFamily,
+  getFamilyForDeck,
   getNodeInDeck,
   getOpeningById,
 } from '../data/openingsRegistry';
@@ -107,6 +110,14 @@ export function SparringView({
   const activeDeck = useMemo(
     () => getOpeningById(selectedOpeningId) ?? OPENINGS_REGISTRY[0],
     [selectedOpeningId]
+  );
+  const activeFamily = useMemo(
+    () => getFamilyForDeck(activeDeck.id) ?? OPENING_FAMILIES[0],
+    [activeDeck.id]
+  );
+  const familyDecks = useMemo(
+    () => getDecksInFamily(activeFamily.id),
+    [activeFamily.id]
   );
   const playerColor: PlayerColor = activeDeck?.playerColor ?? 'white';
   const playerTurnChar = playerColor === 'white' ? 'w' : 'b';
@@ -766,22 +777,45 @@ export function SparringView({
               Строго по теории
             </button>
 
-            {OPENINGS_REGISTRY.length > 1 && (
-              <select
-                aria-label="Дебют для спарринга"
-                value={selectedOpeningId}
-                onChange={(e) => {
-                  setSelectedOpeningId(e.target.value as OpeningId);
-                  setFocus('all');
-                }}
-                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:outline-none"
-              >
-                {OPENINGS_REGISTRY.map((deck) => (
-                  <option key={deck.id} value={deck.id}>
-                    {deck.playerColor === 'white' ? '♔' : '♚'} {deck.title}
-                  </option>
-                ))}
-              </select>
+            {OPENING_FAMILIES.length > 1 && (
+              <>
+                <select
+                  aria-label="Дебют для спарринга"
+                  value={activeFamily.id}
+                  onChange={(e) => {
+                    const nextDecks = getDecksInFamily(e.target.value);
+                    if (nextDecks[0]) {
+                      setSelectedOpeningId(nextDecks[0].id);
+                      setFocus('all');
+                    }
+                  }}
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:outline-none"
+                >
+                  {OPENING_FAMILIES.map((family) => (
+                    <option key={family.id} value={family.id}>
+                      {family.playerColor === 'white' ? '♔' : '♚'} {family.title}
+                    </option>
+                  ))}
+                </select>
+
+                {familyDecks.length > 1 && (
+                  <select
+                    aria-label="Система для спарринга"
+                    value={selectedOpeningId}
+                    onChange={(e) => {
+                      setSelectedOpeningId(e.target.value as OpeningId);
+                      setFocus('all');
+                    }}
+                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:outline-none"
+                  >
+                    {familyDecks.map((deck) => (
+                      <option key={deck.id} value={deck.id}>
+                        {deck.shortTitle}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </>
             )}
 
             <select
@@ -1284,6 +1318,52 @@ export function SparringView({
                   </button>
                 </div>
               </div>
+
+              {OPENING_FAMILIES.length > 1 && (
+                <div>
+                  <div className="mb-1.5 font-semibold text-[var(--text-muted)]">
+                    Дебют и система
+                  </div>
+                  <div className="space-y-1.5">
+                    <select
+                      aria-label="Дебют для спарринга (мобильный)"
+                      value={activeFamily.id}
+                      onChange={(e) => {
+                        const nextDecks = getDecksInFamily(e.target.value);
+                        if (nextDecks[0]) {
+                          setSelectedOpeningId(nextDecks[0].id);
+                          setFocus('all');
+                        }
+                      }}
+                      className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-3 py-2 text-xs text-[var(--text-primary)]"
+                    >
+                      {OPENING_FAMILIES.map((family) => (
+                        <option key={family.id} value={family.id}>
+                          {family.playerColor === 'white' ? '♔' : '♚'} {family.title}
+                        </option>
+                      ))}
+                    </select>
+
+                    {familyDecks.length > 1 && (
+                      <select
+                        aria-label="Система для спарринга (мобильный)"
+                        value={selectedOpeningId}
+                        onChange={(e) => {
+                          setSelectedOpeningId(e.target.value as OpeningId);
+                          setFocus('all');
+                        }}
+                        className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-3 py-2 text-xs text-[var(--text-primary)]"
+                      >
+                        {familyDecks.map((deck) => (
+                          <option key={deck.id} value={deck.id}>
+                            {deck.shortTitle}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                </div>
+              )}
 
               <div>
                 <div className="mb-1.5 font-semibold text-[var(--text-muted)]">

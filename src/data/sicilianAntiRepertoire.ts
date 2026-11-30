@@ -1344,6 +1344,7 @@ export const SICILIAN_ANTI_PLANS: Record<string, MiddlegamePlan> = {
 
 export const SICILIAN_ANTI_DECK: OpeningDeck = {
   id: 'sicilian-anti',
+  familyId: 'sicilian-defense',
   title: 'Сицилианская: Анти-сицилианки',
   shortTitle: 'Анти-сицилианки',
   subtitle: '1. e4 c5 · против 2. c3, 2. Nc3, 2. d4, 2. Bc4, 2. f4',

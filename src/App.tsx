@@ -39,13 +39,17 @@ import {
 } from './data/appChangelog';
 import {
   OPENINGS_REGISTRY,
+  OPENING_FAMILIES,
   getAllBranchDecisionIds,
   getAllDecisionIds,
   getBranchById,
   getDeckForBranch,
+  getDecksInFamily,
   getEnabledOpenings,
+  getFamilyForDeck,
   getMiddlegamePlan,
   getNodeInDeck,
+  getOpeningFamilyById,
 } from './data/openingsRegistry';
 import {
   BOARD_THEMES,
@@ -234,6 +238,7 @@ export function App() {
   } | null>(null);
 
   const decisionShownAtRef = useRef<number>(0);
+  const lastDeckByFamilyRef = useRef<Record<string, string>>({});
   const timersRef = useRef<number[]>([]);
   const mutedRef = useRef<boolean>(muted);
   const headerFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -496,6 +501,20 @@ export function App() {
     () => getDeckForBranch(activeBranch.id) ?? DEFAULT_DECK,
     [activeBranch.id]
   );
+
+  const activeFamily = useMemo(
+    () => getFamilyForDeck(activeDeck.id) ?? OPENING_FAMILIES[0],
+    [activeDeck.id]
+  );
+
+  const activeFamilyDecks = useMemo(
+    () => getDecksInFamily(activeFamily.id),
+    [activeFamily.id]
+  );
+
+  useEffect(() => {
+    lastDeckByFamilyRef.current[activeDeck.familyId] = activeDeck.id;
+  }, [activeDeck.familyId, activeDeck.id]);
 
   const scheduleBranchReply = useCallback(
     (branchId: string) => {
@@ -1025,6 +1044,19 @@ export function App() {
     [progress, enabledDecisionIds, profile]
   );
 
+  const handleSelectExploreFamily = useCallback(
+    (familyId: string) => {
+      if (familyId === activeFamily.id) return;
+      const familyDecks = getDecksInFamily(familyId);
+      if (familyDecks.length === 0) return;
+      const rememberedDeckId = lastDeckByFamilyRef.current[familyId];
+      const targetDeck =
+        familyDecks.find((d) => d.id === rememberedDeckId) ?? familyDecks[0];
+      startBranchLine(targetDeck.branches[0].id);
+    },
+    [activeFamily.id, startBranchLine]
+  );
+
   const handleToggleEnabledOpening = useCallback(
     (openingId: string) => {
       const current =
@@ -1037,6 +1069,38 @@ export function App() {
       const nextIds = exists
         ? current.filter((id) => id !== openingId)
         : [...current, openingId];
+      updateProfileWithSync({
+        ...profileRef.current,
+        enabledOpeningIds: nextIds,
+      });
+      setTrainSessionKey((k) => k + 1);
+    },
+    [updateProfileWithSync]
+  );
+
+  const handleToggleEnabledFamily = useCallback(
+    (familyId: string) => {
+      const family = getOpeningFamilyById(familyId);
+      if (!family) return;
+      const current =
+        profileRef.current.enabledOpeningIds &&
+        profileRef.current.enabledOpeningIds.length > 0
+          ? profileRef.current.enabledOpeningIds
+          : OPENINGS_REGISTRY.map((d) => d.id);
+      const familySet = new Set(family.deckIds);
+      const allEnabled = family.deckIds.every((id) => current.includes(id));
+
+      let nextIds: string[];
+      if (allEnabled) {
+        const remaining = current.filter((id) => !familySet.has(id));
+        if (remaining.length === 0) return;
+        nextIds = remaining;
+      } else {
+        const merged = new Set(current);
+        for (const id of family.deckIds) merged.add(id);
+        nextIds = Array.from(merged);
+      }
+
       updateProfileWithSync({
         ...profileRef.current,
         enabledOpeningIds: nextIds,
@@ -1695,6 +1759,7 @@ export function App() {
                 trainingScope={trainingScope}
                 onChangeTrainingScope={setTrainingScope}
                 onToggleEnabledOpening={handleToggleEnabledOpening}
+                onToggleEnabledFamily={handleToggleEnabledFamily}
                 muted={muted}
                 targetedWeakIds={targetedWeakIds}
                 onClearTargetedWeak={() => setTargetedWeakIds(null)}
@@ -1730,42 +1795,59 @@ export function App() {
           />
         ) : (
           <div className="grid grid-cols-1 items-start gap-2.5 lg:grid-cols-[minmax(0,520px)_1fr] lg:gap-7">
-            {/* Компактный выбор ветки сверху на мобильных */}
-            {OPENINGS_REGISTRY.length > 1 && (
-              <div className="col-span-full flex flex-wrap items-center gap-1.5">
-                {(['white', 'black'] as const).map((colorGroup) => {
-                  const groupDecks = OPENINGS_REGISTRY.filter(
-                    (d) => d.playerColor === colorGroup
-                  );
-                  if (groupDecks.length === 0) return null;
-                  return (
-                    <div
-                      key={colorGroup}
-                      className="flex flex-wrap items-center gap-1.5"
-                    >
-                      <span className="text-[11px] font-semibold text-[var(--text-muted)]">
-                        {colorGroup === 'white' ? '♔ Белыми:' : '♚ Чёрными:'}
-                      </span>
-                      {groupDecks.map((deck) => {
-                        const isActiveDeck = activeDeck.id === deck.id;
-                        return (
-                          <button
-                            key={deck.id}
-                            type="button"
-                            onClick={() => startBranchLine(deck.branches[0].id)}
-                            className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
-                              isActiveDeck
-                                ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
-                                : 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                            }`}
-                          >
-                            {deck.shortTitle}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  );
-                })}
+            {/* Компактный 2-уровневый выбор: Дебют -> Система */}
+            {OPENING_FAMILIES.length > 1 && (
+              <div className="col-span-full flex flex-col gap-1.5">
+                <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto whitespace-nowrap">
+                  {OPENING_FAMILIES.map((family) => {
+                    const isActiveFamily = activeFamily.id === family.id;
+                    const isMulti = family.deckIds.length > 1;
+                    return (
+                      <button
+                        key={family.id}
+                        type="button"
+                        onClick={() => handleSelectExploreFamily(family.id)}
+                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                          isActiveFamily
+                            ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
+                            : 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        <span>
+                          {family.playerColor === 'white' ? '♔' : '♚'}{' '}
+                          {family.shortTitle}
+                        </span>
+                        {isMulti && (
+                          <span className="rounded bg-[var(--bg-surface-2)] px-1 font-mono text-[10px] font-semibold text-[var(--text-secondary)]">
+                            {family.deckIds.length}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {activeFamilyDecks.length > 1 && (
+                  <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto whitespace-nowrap">
+                    {activeFamilyDecks.map((deck) => {
+                      const isActiveDeck = activeDeck.id === deck.id;
+                      return (
+                        <button
+                          key={deck.id}
+                          type="button"
+                          onClick={() => startBranchLine(deck.branches[0].id)}
+                          className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
+                            isActiveDeck
+                              ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
+                              : 'border border-[var(--border-subtle)] bg-[var(--bg-deep)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {deck.shortTitle}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
 

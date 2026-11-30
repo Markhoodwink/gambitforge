@@ -18,13 +18,17 @@ import {
   type GameLeakReport,
   type WhiteLeakItem,
 } from '../engine/gameLeakAnalyzer';
-import { OPENINGS_REGISTRY } from '../data/openingsRegistry';
+import { OpeningFamilyFilterBar } from './OpeningFamilyFilterBar';
+import {
+  OPENINGS_REGISTRY,
+  resolveFilterOpeningIds,
+} from '../data/openingsRegistry';
 import { diagnoseUnexpectedMove } from '../engine/moveDiagnostics';
 import { gradeNodeWithFsrs } from '../engine/progressStore';
 import type {
   ExternalGame,
   ExternalPlatform,
-  OpeningId,
+  OpeningFilterValue,
   ProgressMap,
   UserProfile,
 } from '../types/opening';
@@ -74,7 +78,9 @@ export function GameLeaksView({
   const [games, setGames] = useState<ExternalGame[] | null>(null);
   const [sentAll, setSentAll] = useState<boolean>(false);
   const [showAlternatives, setShowAlternatives] = useState<boolean>(true);
-  const [selectedOpeningId, setSelectedOpeningId] = useState<'all' | OpeningId>('all');
+  const [openingFilter, setOpeningFilter] = useState<OpeningFilterValue>({
+    kind: 'all',
+  });
 
   const [verifying, setVerifying] = useState<boolean>(false);
   const [verifyProgress, setVerifyProgress] = useState<{
@@ -105,8 +111,13 @@ export function GameLeaksView({
     const remainingLeaks: WhiteLeakItem[] = [];
     const downgradedAlts: EngineAlternativeItem[] = [];
 
+    const allowedOpeningIds = resolveFilterOpeningIds(openingFilter);
+
     for (const leak of baseReport.leaks) {
-      if (selectedOpeningId !== 'all' && leak.openingId !== selectedOpeningId) {
+      if (
+        allowedOpeningIds &&
+        (!leak.openingId || !allowedOpeningIds.includes(leak.openingId))
+      ) {
         continue;
       }
       const key = `${leak.gameId}:${leak.plyCount}`;
@@ -142,7 +153,7 @@ export function GameLeaksView({
       activeLeaks: remainingLeaks,
       engineAlternatives: downgradedAlts,
     };
-  }, [baseReport, verifiedOverrides, selectedOpeningId]);
+  }, [baseReport, verifiedOverrides, openingFilter]);
 
   const handleSelectPlatform = (nextPlat: ExternalPlatform) => {
     setPlatform(nextPlat);
@@ -354,35 +365,10 @@ export function GameLeaksView({
             </div>
           </section>
 
-          {OPENINGS_REGISTRY.length > 1 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setSelectedOpeningId('all')}
-                className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
-                  selectedOpeningId === 'all'
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
-                    : 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                Все дебюты
-              </button>
-              {OPENINGS_REGISTRY.map((deck) => (
-                <button
-                  key={deck.id}
-                  type="button"
-                  onClick={() => setSelectedOpeningId(deck.id)}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
-                    selectedOpeningId === deck.id
-                      ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
-                      : 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  {deck.playerColor === 'white' ? '♔' : '♚'} {deck.title}
-                </button>
-              ))}
-            </div>
-          )}
+          <OpeningFamilyFilterBar
+            value={openingFilter}
+            onChange={setOpeningFilter}
+          />
 
           {baseReport.totalGames === 0 ? (
             <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 text-sm text-[var(--text-muted)]">

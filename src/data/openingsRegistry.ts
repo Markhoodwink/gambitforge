@@ -21,6 +21,9 @@ import type {
   MiddlegamePlan,
   OpeningBranch,
   OpeningDeck,
+  OpeningFamily,
+  OpeningFamilyId,
+  OpeningFilterValue,
   OpeningId,
   OpeningNode,
   ProgressMap,
@@ -29,6 +32,7 @@ import type {
 
 export const QUEENS_GAMBIT_DECK: OpeningDeck = {
   id: 'queens-gambit',
+  familyId: 'queens-gambit',
   title: 'Ферзевый гамбит',
   shortTitle: 'Ферзевый гамбит',
   subtitle: '1. d4 d5 2. c4',
@@ -61,6 +65,65 @@ export const OPENINGS_REGISTRY: OpeningDeck[] = [
   SICILIAN_ACCELERATED_DRAGON_DECK,
   SICILIAN_TAIMANOV_DECK,
 ];
+
+export const OPENING_FAMILIES: OpeningFamily[] = [
+  {
+    id: 'queens-gambit',
+    title: 'Ферзевый гамбит',
+    shortTitle: 'Ферзевый гамбит',
+    playerColor: 'white',
+    rootHint: '1. d4 d5 2. c4',
+    deckIds: ['queens-gambit'],
+  },
+  {
+    id: 'sicilian-defense',
+    title: 'Сицилианская защита',
+    shortTitle: 'Сицилианская',
+    playerColor: 'black',
+    rootHint: '1. e4 c5',
+    deckIds: [
+      'sicilian-anti',
+      'sicilian-najdorf',
+      'sicilian-dragon',
+      'sicilian-accelerated-dragon',
+      'sicilian-taimanov',
+    ],
+  },
+];
+
+export function getOpeningFamilyById(
+  familyId: OpeningFamilyId
+): OpeningFamily | undefined {
+  return OPENING_FAMILIES.find((family) => family.id === familyId);
+}
+
+export function resolveFilterOpeningIds(
+  filter: OpeningFilterValue
+): OpeningId[] | undefined {
+  if (filter.kind === 'all') return undefined;
+  if (filter.kind === 'family') {
+    return getOpeningFamilyById(filter.familyId)?.deckIds;
+  }
+  return [filter.openingId];
+}
+
+export function getFamilyForDeck(
+  openingId: OpeningId
+): OpeningFamily | undefined {
+  return OPENING_FAMILIES.find((family) => family.deckIds.includes(openingId));
+}
+
+export function getDecksInFamily(
+  familyId: OpeningFamilyId,
+  registry: OpeningDeck[] = OPENINGS_REGISTRY
+): OpeningDeck[] {
+  const family = getOpeningFamilyById(familyId);
+  if (!family) return [];
+  const orderMap = new Map(family.deckIds.map((id, idx) => [id, idx]));
+  return registry
+    .filter((deck) => orderMap.has(deck.id))
+    .sort((a, b) => (orderMap.get(a.id) ?? 0) - (orderMap.get(b.id) ?? 0));
+}
 
 export function getOpeningById(id: OpeningId): OpeningDeck | undefined {
   return OPENINGS_REGISTRY.find((deck) => deck.id === id);
@@ -242,6 +305,62 @@ export function getOpeningMasteryStats(
 
   return {
     openingId,
+    learned: ids.length - unseenCount,
+    mastered,
+    dueNow,
+    newRemaining,
+    total: ids.length,
+  };
+}
+
+export interface FamilyMasteryStats {
+  familyId: OpeningFamilyId;
+  learned: number;
+  mastered: number;
+  dueNow: number;
+  newRemaining: number;
+  total: number;
+}
+
+export function getFamilyMasteryStats(
+  familyId: OpeningFamilyId,
+  progressMap: ProgressMap,
+  now: Date = new Date(),
+  profile?: UserProfile,
+  registry: OpeningDeck[] = OPENINGS_REGISTRY
+): FamilyMasteryStats {
+  const decks = getDecksInFamily(familyId, registry);
+  if (decks.length === 0) {
+    return {
+      familyId,
+      learned: 0,
+      mastered: 0,
+      dueNow: 0,
+      newRemaining: 0,
+      total: 0,
+    };
+  }
+
+  const ids = getAllDecisionIds(
+    decks.map((d) => d.id),
+    registry
+  );
+  const dueNow = getDueNodes(progressMap, ids, now).length;
+  const unseenCount = getNewNodes(progressMap, ids).length;
+  let mastered = 0;
+
+  for (const id of ids) {
+    if (progressMap[id]?.status === 'mastered') {
+      mastered += 1;
+    }
+  }
+
+  const newRemaining = profile
+    ? Math.min(unseenCount, getRemainingNewToday(profile, now))
+    : unseenCount;
+
+  return {
+    familyId,
     learned: ids.length - unseenCount,
     mastered,
     dueNow,

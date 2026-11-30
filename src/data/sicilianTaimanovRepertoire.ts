@@ -766,6 +766,7 @@ export const SICILIAN_TAIMANOV_PLANS: Record<string, MiddlegamePlan> = {
 
 export const SICILIAN_TAIMANOV_DECK: OpeningDeck = {
   id: 'sicilian-taimanov',
+  familyId: 'sicilian-defense',
   title: 'Сицилианская: Тайманов',
   shortTitle: 'Тайманов (2... e6)',
   subtitle: '1. e4 c5 2. Nf3 e6 3. d4 cxd4 4. Nxd4 Nc6',

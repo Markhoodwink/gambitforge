@@ -7,6 +7,7 @@ import type {
   TrainingScope,
   UserProfile,
 } from '../types/opening';
+import { getOpeningFamilyById } from '../data/openingsRegistry';
 import { getDateKey, getRemainingNewToday } from './profileStore';
 import { getDueNodes, getNewNodes } from './progressStore';
 
@@ -96,16 +97,22 @@ export function resolveScopeNodeIds({
     };
   }
 
-  const targetBranches =
-    scope.kind === 'opening'
-      ? branches.filter((b) => b.openingId === scope.openingId)
-      : scope.kind === 'group'
-        ? branches.filter(
-            (b) =>
-              b.defenseGroup === scope.group &&
-              (!scope.openingId || b.openingId === scope.openingId)
-          )
-        : branches.filter((b) => b.id === scope.branchId);
+  let targetBranches: OpeningBranch[];
+  if (scope.kind === 'family') {
+    const family = getOpeningFamilyById(scope.familyId);
+    const familyDeckIds = new Set(family?.deckIds ?? []);
+    targetBranches = branches.filter((b) => familyDeckIds.has(b.openingId));
+  } else if (scope.kind === 'opening') {
+    targetBranches = branches.filter((b) => b.openingId === scope.openingId);
+  } else if (scope.kind === 'group') {
+    targetBranches = branches.filter(
+      (b) =>
+        b.defenseGroup === scope.group &&
+        (!scope.openingId || b.openingId === scope.openingId)
+    );
+  } else {
+    targetBranches = branches.filter((b) => b.id === scope.branchId);
+  }
 
   const scopeBranchIds = targetBranches.map((b) => b.id);
   const focusedSet = new Set<string>();

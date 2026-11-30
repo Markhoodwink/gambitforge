@@ -1,6 +1,19 @@
 import { Chess } from 'chess.js';
 import { describe, expect, it } from 'vitest';
-import { QUEENS_GAMBIT_DECK } from '../data/openingsRegistry';
+import { Rating } from 'ts-fsrs';
+import {
+  OPENINGS_REGISTRY,
+  OPENING_FAMILIES,
+  QUEENS_GAMBIT_DECK,
+  getAllBranchDecisionIds,
+  getAllBranches,
+  getAllColdStartMap,
+  getAllDecisionIds,
+  getDecksInFamily,
+  getFamilyForDeck,
+  getFamilyMasteryStats,
+} from '../data/openingsRegistry';
+import { gradeNodeWithFsrs } from './progressStore';
 import {
   QG_ALL_DECISION_IDS,
   QG_COLD_START_MAP,
@@ -208,6 +221,7 @@ function buildSicilianTestDeck(): {
 
   const deck: OpeningDeck = {
     id: 'sicilian-test',
+    familyId: 'sicilian-test',
     title: 'Сицилианская защита (тест)',
     shortTitle: 'Сицилианская',
     subtitle: '1. e4 c5',
@@ -353,5 +367,81 @@ describe('Multi-opening & color-agnostic engine (Sprint 12)', () => {
       expectedSan: 'cxd4',
       verificationStatus: 'curated_mistake',
     });
+  });
+
+  it('covers 100% of registered decks in OPENING_FAMILIES, aggregates family stats, and builds family-scoped queues', () => {
+    const familyDeckIds = OPENING_FAMILIES.flatMap((f) => f.deckIds);
+    expect(new Set(familyDeckIds).size).toBe(OPENINGS_REGISTRY.length);
+    for (const deck of OPENINGS_REGISTRY) {
+      expect(familyDeckIds).toContain(deck.id);
+      const family = getFamilyForDeck(deck.id);
+      expect(family).toBeDefined();
+      expect(family?.id).toBe(deck.familyId);
+    }
+
+    const sicilianDecks = getDecksInFamily('sicilian-defense');
+    expect(sicilianDecks).toHaveLength(5);
+
+    const sicilianUniqueIds = getAllDecisionIds(
+      sicilianDecks.map((d) => d.id)
+    );
+    expect(sicilianUniqueIds).toHaveLength(196);
+
+    const now = new Date('2026-11-30T10:00:00.000Z');
+    const past = new Date('2026-11-29T10:00:00.000Z');
+    let progress: ProgressMap = {};
+    // Learn 2 Sicilian cards (1 mastered-like / easy, 1 lapsed) and 1 Queen's Gambit card
+    progress = gradeNodeWithFsrs(progress, sicilianUniqueIds[0], Rating.Easy, 1200, now).nextProgress;
+    progress = gradeNodeWithFsrs(progress, sicilianUniqueIds[1], Rating.Again, 3500, past).nextProgress;
+    progress = gradeNodeWithFsrs(progress, QG_ALL_DECISION_IDS[0], Rating.Easy, 1200, now).nextProgress;
+
+    const familyStats = getFamilyMasteryStats('sicilian-defense', progress, now);
+    expect(familyStats.total).toBe(196);
+    expect(familyStats.learned).toBe(2);
+    expect(familyStats.dueNow).toBe(1);
+    expect(familyStats.newRemaining).toBe(194);
+
+    // Build family-scoped session containing ONLY Sicilian cards (zero Queen's Gambit cards)
+    const allIds = getAllDecisionIds();
+    const allBranches = getAllBranches();
+    const allBranchDecisions = getAllBranchDecisionIds();
+    const allColdStart = getAllColdStartMap();
+
+    const familyScope = resolveScopeNodeIds({
+      scope: { kind: 'family', familyId: 'sicilian-defense' },
+      allNodeIds: allIds,
+      branches: allBranches,
+      branchDecisionIds: allBranchDecisions,
+    });
+
+    const sicilianSet = new Set(sicilianUniqueIds);
+    const qgSet = new Set(QG_ALL_DECISION_IDS);
+    expect(familyScope.focusedNodeIds.every((id) => sicilianSet.has(id))).toBe(true);
+    expect(familyScope.focusedNodeIds.some((id) => qgSet.has(id))).toBe(false);
+
+    const queue = buildSmartSessionQueue({
+      allNodeIds: allIds,
+      progress,
+      coldStartMap: allColdStart,
+      remainingNewToday: 8,
+      now,
+      scopeNodeIds: familyScope.focusedNodeIds,
+      otherNodeIds: familyScope.otherNodeIds,
+      interleaveFocused: false,
+      trainingFormat: 'single',
+      branchDecisionIds: allBranchDecisions,
+      scopeBranchIds: familyScope.scopeBranchIds,
+    });
+
+    expect(queue.length).toBeGreaterThan(0);
+    for (const card of queue) {
+      if (card.nodeId) {
+        expect(sicilianSet.has(card.nodeId)).toBe(true);
+        expect(qgSet.has(card.nodeId)).toBe(false);
+      }
+      if (card.exerciseType === 'plan_check') {
+        expect(familyScope.scopeBranchIds).toContain(card.branchId);
+      }
+    }
   });
 });

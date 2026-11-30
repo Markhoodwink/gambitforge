@@ -170,6 +170,15 @@
   scrollbar-color: var(--border-strong) transparent;
 }
 
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Chessboard themes (100% independent from site theme) */
 .gambit-board {
   touch-action: none;

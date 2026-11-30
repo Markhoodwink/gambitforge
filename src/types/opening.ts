@@ -1,6 +1,21 @@
 export type BrushColor = 'green' | 'red' | 'yellow' | 'blue';
 export type PlayerColor = 'white' | 'black';
 export type OpeningId = string;
+export type OpeningFamilyId = string;
+
+export type OpeningFilterValue =
+  | { kind: 'all' }
+  | { kind: 'family'; familyId: OpeningFamilyId }
+  | { kind: 'opening'; openingId: OpeningId };
+
+export interface OpeningFamily {
+  id: OpeningFamilyId;
+  title: string;
+  shortTitle: string;
+  playerColor: PlayerColor;
+  rootHint: string;
+  deckIds: OpeningId[];
+}
 
 export interface BoardArrow {
   orig: string;
@@ -73,6 +88,7 @@ export type TrainingFormat =
 
 export type TrainingScope =
   | { kind: 'all' }
+  | { kind: 'family'; familyId: OpeningFamilyId }
   | { kind: 'opening'; openingId: OpeningId }
   | { kind: 'group'; openingId?: OpeningId; group: string }
   | { kind: 'branch'; openingId?: OpeningId; branchId: string };
@@ -234,6 +250,7 @@ export interface OpeningDefenseGroup {
 
 export interface OpeningDeck {
   id: OpeningId;
+  familyId: OpeningFamilyId;
   title: string;
   shortTitle: string;
   subtitle: string;

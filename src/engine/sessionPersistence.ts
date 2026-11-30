@@ -43,6 +43,7 @@ export interface SessionSnapshotKey {
 
 export function serializeScopeKey(scope: TrainingScope): string {
   if (scope.kind === 'all') return 'all';
+  if (scope.kind === 'family') return `family:${scope.familyId}`;
   if (scope.kind === 'opening') return `opening:${scope.openingId}`;
   if (scope.kind === 'group') {
     return `group:${scope.openingId ?? 'all'}:${scope.group}`;

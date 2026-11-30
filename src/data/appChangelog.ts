@@ -1,5 +1,5 @@
-export const APP_VERSION = '0.14.6';
-export const APP_VERSION_SHORT = 'v0.14.6';
+export const APP_VERSION = '0.15.0';
+export const APP_VERSION_SHORT = 'v0.15.0';
 export const SEEN_VERSION_STORAGE_KEY = 'gambitforge_seen_version_v1';
 
 export interface ChangelogEntry {
@@ -11,6 +11,17 @@ export interface ChangelogEntry {
 }
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.15.0',
+    shortVersion: 'v0.15.0',
+    date: '30 ноября 2026',
+    title: 'Иерархия дебютов «Дебют → Система» во всех разделах',
+    highlights: [
+      'Введена двухуровневая структура (OpeningFamily → OpeningDeck): 5 сицилианских систем сгруппированы в папку «Сицилианская защита» рядом с «Ферзевым гамбитом».',
+      'В «Ветках» верхняя панель занимает одну строку, а строка систем появляется только при выборе многосистемного дебюта — больше места на доску и объяснения на мобильных.',
+      'В «Тренировке» добавлены сворачиваемые папки Anki с общим прогрессом и возможностью запустить тренировку всей сицилианской целиком; 2-уровневый выбор также внедрён в «Карту», «Мои партии», «Спарринг» и «Блиц».',
+    ],
+  },
   {
     version: '0.14.6',
     shortVersion: 'v0.14.6',

@@ -15,16 +15,21 @@ import {
 } from 'lucide-react';
 import { Rating } from 'ts-fsrs';
 import { ChessBoard } from './ChessBoard';
+import { OpeningFamilyFilterBar } from './OpeningFamilyFilterBar';
 import {
   getAllColdStartMap,
   getAllDecisionIds,
   getNodeById,
-  OPENINGS_REGISTRY,
+  resolveFilterOpeningIds,
 } from '../data/openingsRegistry';
 import { formatLatencySeconds, playMoveSound } from '../engine/cognitiveEngine';
 import { evaluatePlayerMove, getLegalDests } from '../engine/openingGraph';
 import { gradeNodeWithFsrs } from '../engine/progressStore';
-import type { OpeningId, ProgressMap, UserProfile } from '../types/opening';
+import type {
+  OpeningFilterValue,
+  ProgressMap,
+  UserProfile,
+} from '../types/opening';
 
 export interface BlitzDrillViewProps {
   progress: ProgressMap;
@@ -38,10 +43,9 @@ export interface BlitzDrillViewProps {
 
 function buildBlitzPool(
   progress: ProgressMap,
-  openingId: 'all' | OpeningId = 'all'
+  filter: OpeningFilterValue = { kind: 'all' }
 ): string[] {
-  const scopeIds =
-    openingId === 'all' ? undefined : [openingId];
+  const scopeIds = resolveFilterOpeningIds(filter);
   const allIds = getAllDecisionIds(scopeIds);
   const coldMap = getAllColdStartMap(scopeIds);
   const seen = allIds.filter((id) => (progress[id]?.attempts ?? 0) > 0);
@@ -69,12 +73,12 @@ export function BlitzDrillView({
   onSwitchToFsrs,
   muted,
 }: BlitzDrillViewProps) {
-  const [selectedOpeningId, setSelectedOpeningId] = useState<'all' | OpeningId>(
-    'all'
-  );
+  const [openingFilter, setOpeningFilter] = useState<OpeningFilterValue>({
+    kind: 'all',
+  });
   const [phase, setPhase] = useState<'ready' | 'running' | 'finished'>('ready');
   const [pool, setPool] = useState<string[]>(() =>
-    buildBlitzPool(progress, 'all')
+    buildBlitzPool(progress, { kind: 'all' })
   );
   const [poolIdx, setPoolIdx] = useState<number>(0);
 
@@ -109,11 +113,8 @@ export function BlitzDrillView({
   }, []);
 
   const coldStartMap = useMemo(
-    () =>
-      getAllColdStartMap(
-        selectedOpeningId === 'all' ? undefined : [selectedOpeningId]
-      ),
-    [selectedOpeningId]
+    () => getAllColdStartMap(resolveFilterOpeningIds(openingFilter)),
+    [openingFilter]
   );
   const currentNodeId = pool[poolIdx % Math.max(1, pool.length)];
   const currentNode = currentNodeId ? getNodeById(currentNodeId) : undefined;
@@ -159,7 +160,7 @@ export function BlitzDrillView({
     for (const id of timersRef.current) window.clearTimeout(id);
     timersRef.current = [];
 
-    const nextPool = buildBlitzPool(progress, selectedOpeningId);
+    const nextPool = buildBlitzPool(progress, openingFilter);
     setPool(nextPool);
     setPoolIdx(0);
     setTimeLeftMs(60000);
@@ -183,7 +184,7 @@ export function BlitzDrillView({
     setPoolIdx((idx) => {
       const next = idx + 1;
       if (next >= pool.length) {
-        setPool(buildBlitzPool(progress, selectedOpeningId));
+        setPool(buildBlitzPool(progress, openingFilter));
         return 0;
       }
       return next;
@@ -193,7 +194,7 @@ export function BlitzDrillView({
     setFlash('none');
     setLocked(false);
     cardShownAtRef.current = Date.now();
-  }, [pool.length, progress, selectedOpeningId]);
+  }, [pool.length, progress, openingFilter]);
 
   const handleMove = useCallback(
     (orig: cg.Key, dest: cg.Key) => {
@@ -344,35 +345,12 @@ export function BlitzDrillView({
           <li>• Быстрые ответы (&lt; 2.5с) разгоняют множитель очков до x4</li>
         </ul>
 
-        {OPENINGS_REGISTRY.length > 1 && (
-          <div className="mt-4 flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              onClick={() => setSelectedOpeningId('all')}
-              className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
-                selectedOpeningId === 'all'
-                  ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                  : 'border-[var(--border-subtle)] bg-[var(--bg-deep)] text-[var(--text-muted)]'
-              }`}
-            >
-              Все дебюты
-            </button>
-            {OPENINGS_REGISTRY.map((deck) => (
-              <button
-                key={deck.id}
-                type="button"
-                onClick={() => setSelectedOpeningId(deck.id)}
-                className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
-                  selectedOpeningId === deck.id
-                    ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-deep)] text-[var(--text-muted)]'
-                }`}
-              >
-                {deck.playerColor === 'white' ? '♔' : '♚'} {deck.shortTitle}
-              </button>
-            ))}
-          </div>
-        )}
+        <div className="mt-4">
+          <OpeningFamilyFilterBar
+            value={openingFilter}
+            onChange={setOpeningFilter}
+          />
+        </div>
 
         <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-4 py-3">
           <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
