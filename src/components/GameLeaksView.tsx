@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  BarChart3,
   BookOpen,
   CheckCircle2,
   ChevronDown,
@@ -24,6 +25,7 @@ import {
   type InitialGameReviewRequest,
 } from './GameReviewView';
 import { OpeningFamilyFilterBar } from './OpeningFamilyFilterBar';
+import { ProfileAnalyticsView } from './ProfileAnalyticsView';
 import {
   OPENINGS_REGISTRY,
   resolveFilterOpeningIds,
@@ -34,6 +36,7 @@ import { gradeNodeWithFsrs } from '../engine/progressStore';
 import type {
   ExternalGame,
   ExternalPlatform,
+  ExternalPlayerProfile,
   OpeningFilterValue,
   ProgressMap,
   UserProfile,
@@ -65,9 +68,14 @@ export function GameLeaksView({
   onSaveLinkedAccount,
   onJumpToBranchPly,
 }: GameLeaksViewProps) {
-  const [gamesSubTab, setGamesSubTab] = useState<'review' | 'leaks'>('review');
+  const [gamesSubTab, setGamesSubTab] = useState<'analytics' | 'review' | 'leaks'>(
+    'analytics'
+  );
   const [reviewRequest, setReviewRequest] =
     useState<InitialGameReviewRequest | null>(null);
+  const [sampleLimit, setSampleLimit] = useState<30 | 60 | 100>(60);
+  const [externalProfile, setExternalProfile] =
+    useState<ExternalPlayerProfile | null>(null);
   const [platform, setPlatform] = useState<ExternalPlatform>(() =>
     profile.linkedAccounts.chesscom && !profile.linkedAccounts.lichess
       ? 'chesscom'
@@ -187,11 +195,12 @@ export function GameLeaksView({
 
     try {
       const res = await fetch(
-        `./api/external/games?platform=${encodeURIComponent(
+        `./api/games/profile?platform=${encodeURIComponent(
           platform
-        )}&username=${encodeURIComponent(trimmed)}&limit=60`
+        )}&username=${encodeURIComponent(trimmed)}&limit=${sampleLimit}`
       );
       const data = (await res.json()) as {
+        profile?: ExternalPlayerProfile;
         games?: ExternalGame[];
         totalScanned?: number;
         error?: string;
@@ -202,6 +211,7 @@ export function GameLeaksView({
         return;
       }
 
+      setExternalProfile(data.profile ?? null);
       setGames(data.games ?? []);
       setTotalScanned(data.totalScanned ?? 0);
     } catch {
@@ -301,9 +311,26 @@ export function GameLeaksView({
     setGamesSubTab('review');
   };
 
+  const leakGameIds = useMemo(() => {
+    if (!baseReport) return undefined;
+    return new Set(baseReport.leaks.map((l) => l.gameId));
+  }, [baseReport]);
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 sm:w-fit">
+        <button
+          type="button"
+          onClick={() => setGamesSubTab('analytics')}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+            gamesSubTab === 'analytics'
+              ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
+              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          <BarChart3 className="h-3.5 w-3.5" />
+          Анализ профиля
+        </button>
         <button
           type="button"
           onClick={() => setGamesSubTab('review')}
@@ -330,80 +357,106 @@ export function GameLeaksView({
         </button>
       </div>
 
-      {gamesSubTab === 'review' ? (
+      {gamesSubTab !== 'review' && (
+        <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5">
+          <h2 className="font-serif-title text-base font-semibold text-[var(--text-primary)]">
+            Подключение аккаунта Lichess / Chess.com
+          </h2>
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
+            Одна загрузка сразу обновляет и статистику профиля (рейтинги, дебюты,
+            тильт), и детектор пробоин репертуара.
+          </p>
+
+          <form
+            onSubmit={handleFetch}
+            className="mt-4 flex flex-wrap items-center gap-2.5"
+          >
+            <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-0.5">
+              <button
+                type="button"
+                onClick={() => handleSelectPlatform('lichess')}
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                  platform === 'lichess'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                Lichess
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSelectPlatform('chesscom')}
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                  platform === 'chesscom'
+                    ? 'bg-[var(--success-soft)] text-[var(--success)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                Chess.com
+              </button>
+            </div>
+
+            <input
+              type="text"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="Никнейм игрока"
+              className="min-w-[160px] flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--accent-border)] focus:outline-none"
+            />
+
+            <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-0.5 text-xs">
+              {([30, 60, 100] as const).map((lim) => (
+                <button
+                  key={lim}
+                  type="button"
+                  onClick={() => setSampleLimit(lim)}
+                  className={`rounded-md px-2 py-1 font-mono font-medium transition ${
+                    sampleLimit === lim
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                      : 'text-[var(--text-muted)]'
+                  }`}
+                >
+                  {lim}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-contrast)] transition hover:bg-[var(--accent-hover)] disabled:opacity-60"
+            >
+              {loading ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Search className="h-3.5 w-3.5" />
+              )}
+              Загрузить и проанализировать
+            </button>
+          </form>
+
+          {error && (
+            <div className="mt-3 rounded-lg border border-[var(--danger-border)] bg-[var(--danger-soft)] px-3 py-2 text-xs text-[var(--danger)]">
+              {error}
+            </div>
+          )}
+        </section>
+      )}
+
+      {gamesSubTab === 'analytics' ? (
+        <ProfileAnalyticsView
+          profileData={externalProfile}
+          games={games}
+          leakGameIds={leakGameIds}
+          onOpenFullReview={handleOpenFullReview}
+        />
+      ) : gamesSubTab === 'review' ? (
         <GameReviewView
           key={reviewRequest?.id ?? 'default'}
           initialRequest={reviewRequest}
         />
       ) : (
         <div className="flex flex-col gap-5">
-      {/* Поиск игрока */}
-      <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5">
-        <h2 className="font-serif-title text-base font-semibold text-[var(--text-primary)]">
-          Детектор пробоин по реальным партиям
-        </h2>
-        <p className="mt-1 text-xs text-[var(--text-muted)]">
-          Загрузите до 60 последних партий белыми с Lichess или Chess.com —
-          анализатор учитывает перестановки ходов и книжные альтернативы.
-        </p>
-
-        <form
-          onSubmit={handleFetch}
-          className="mt-4 flex flex-wrap items-center gap-2.5"
-        >
-          <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-0.5">
-            <button
-              type="button"
-              onClick={() => handleSelectPlatform('lichess')}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
-                platform === 'lichess'
-                  ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              Lichess
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSelectPlatform('chesscom')}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
-                platform === 'chesscom'
-                  ? 'bg-[var(--success-soft)] text-[var(--success)]'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              Chess.com
-            </button>
-          </div>
-
-          <input
-            type="text"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            placeholder="Никнейм игрока"
-            className="min-w-[180px] flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--accent-border)] focus:outline-none"
-          />
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-contrast)] transition hover:bg-[var(--accent-hover)] disabled:opacity-60"
-          >
-            {loading ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Search className="h-3.5 w-3.5" />
-            )}
-            Проверить партии
-          </button>
-        </form>
-
-        {error && (
-          <div className="mt-3 rounded-lg border border-[var(--danger-border)] bg-[var(--danger-soft)] px-3 py-2 text-xs text-[var(--danger)]">
-            {error}
-          </div>
-        )}
-      </section>
 
       {baseReport && (
         <>

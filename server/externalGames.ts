@@ -3,16 +3,46 @@ import { Chess } from 'chess.js';
 export type ExternalPlatform = 'lichess' | 'chesscom';
 export type PlayerColor = 'white' | 'black';
 
+export type GameTermination =
+  | 'checkmate'
+  | 'resignation'
+  | 'timeout'
+  | 'draw'
+  | 'abandoned'
+  | 'other';
+
+export interface ExternalRatings {
+  bullet?: number;
+  blitz?: number;
+  rapid?: number;
+  classical?: number;
+}
+
+export interface ExternalPlayerProfile {
+  username: string;
+  platform: ExternalPlatform;
+  ratings: ExternalRatings;
+  avatarUrl?: string;
+}
+
 export interface ExternalGame {
   id: string;
   platform: ExternalPlatform;
   url: string;
   date: string;
   opponent: string;
+  opponentName?: string;
   opponentRating: number | null;
+  userRating?: number;
   timeClass: string;
   result: 'win' | 'draw' | 'loss';
+  termination?: GameTermination;
   userColor: PlayerColor;
+  eco?: string;
+  openingName?: string;
+  playedAt?: number;
+  moveCount?: number;
+  platformAccuracy?: number;
   movesSan: string[];
 }
 
@@ -63,14 +93,46 @@ async function fetchWithTimeout(
 interface LichessGameJson {
   id?: string;
   speed?: string;
+  status?: string;
   createdAt?: number;
   winner?: 'white' | 'black';
   moves?: string;
   pgn?: string;
+  opening?: { eco?: string; name?: string };
   players?: {
-    white?: { user?: { name?: string }; rating?: number };
-    black?: { user?: { name?: string }; rating?: number };
+    white?: {
+      user?: { name?: string };
+      rating?: number;
+      analysis?: { accuracy?: number };
+    };
+    black?: {
+      user?: { name?: string };
+      rating?: number;
+      analysis?: { accuracy?: number };
+    };
   };
+}
+
+function mapLichessTermination(
+  status: string | undefined,
+  result: 'win' | 'draw' | 'loss'
+): GameTermination {
+  if (result === 'draw') return 'draw';
+  if (status === 'mate') return 'checkmate';
+  if (status === 'resign') return 'resignation';
+  if (status === 'outoftime') return 'timeout';
+  if (status === 'timeout') return 'abandoned';
+  return 'other';
+}
+
+function normalizeTimeClass(raw: string | undefined): string {
+  if (raw === 'bullet' || raw === 'ultraBullet') return 'bullet';
+  if (raw === 'blitz') return 'blitz';
+  if (raw === 'rapid') return 'rapid';
+  if (raw === 'classical' || raw === 'correspondence' || raw === 'daily') {
+    return 'classical';
+  }
+  return 'other';
 }
 
 async function fetchLichessGames(
@@ -79,7 +141,7 @@ async function fetchLichessGames(
 ): Promise<{ games: ExternalGame[]; totalScanned: number }> {
   const url = `https://lichess.org/api/games/user/${encodeURIComponent(
     username
-  )}?max=${limit}&perfType=blitz,rapid,classical&opening=true&pgnInJson=true`;
+  )}?max=${limit}&perfType=bullet,blitz,rapid,classical&opening=true&pgnInJson=true&accuracy=true`;
 
   const res = await fetchWithTimeout(url, {
     headers: {
@@ -131,6 +193,7 @@ async function fetchLichessGames(
     const isBlack =
       raw.players?.black?.user?.name?.toLowerCase() === lowerUser;
     const userColor: PlayerColor = isBlack ? 'black' : 'white';
+    const userPlayer = isBlack ? raw.players?.black : raw.players?.white;
     const oppPlayer = isBlack ? raw.players?.white : raw.players?.black;
 
     const id = raw.id ?? `lichess-${games.length}`;
@@ -139,19 +202,27 @@ async function fetchLichessGames(
       : raw.winner === userColor
         ? 'win'
         : 'loss';
+    const playedAt = raw.createdAt ?? Date.now();
+    const oppName = oppPlayer?.user?.name ?? 'Аноним';
 
     games.push({
       id,
       platform: 'lichess',
       url: `https://lichess.org/${id}`,
-      date: raw.createdAt
-        ? new Date(raw.createdAt).toISOString()
-        : new Date().toISOString(),
-      opponent: oppPlayer?.user?.name ?? 'Аноним',
+      date: new Date(playedAt).toISOString(),
+      opponent: oppName,
+      opponentName: oppName,
       opponentRating: oppPlayer?.rating ?? null,
-      timeClass: raw.speed ?? 'rapid',
+      userRating: userPlayer?.rating,
+      timeClass: normalizeTimeClass(raw.speed),
       result,
+      termination: mapLichessTermination(raw.status, result),
       userColor,
+      eco: raw.opening?.eco,
+      openingName: raw.opening?.name,
+      playedAt,
+      moveCount: Math.ceil(movesSan.length / 2),
+      platformAccuracy: userPlayer?.analysis?.accuracy,
       movesSan,
     });
   }
@@ -165,6 +236,7 @@ interface ChessComGame {
   end_time?: number;
   time_class?: string;
   rules?: string;
+  accuracies?: { white?: number; black?: number };
   white?: { username?: string; rating?: number; result?: string };
   black?: { username?: string; rating?: number; result?: string };
 }
@@ -181,6 +253,35 @@ function mapChessComWhiteResult(res: string | undefined): 'win' | 'draw' | 'loss
     return 'loss';
   }
   return 'draw';
+}
+
+function mapChessComTermination(
+  userRes: string | undefined,
+  oppRes: string | undefined,
+  result: 'win' | 'draw' | 'loss'
+): GameTermination {
+  if (result === 'draw') return 'draw';
+  const relevant = result === 'win' ? oppRes : userRes;
+  if (relevant === 'checkmated') return 'checkmate';
+  if (relevant === 'resigned') return 'resignation';
+  if (relevant === 'timeout') return 'timeout';
+  if (relevant === 'abandoned') return 'abandoned';
+  return 'other';
+}
+
+function extractPgnTag(pgn: string, tag: string): string | undefined {
+  const m = new RegExp(`\\[${tag}\\s+"([^"]*)"\\]`).exec(pgn);
+  return m?.[1]?.trim() || undefined;
+}
+
+function extractChessComOpeningFromEcoUrl(ecoUrl?: string): string | undefined {
+  if (!ecoUrl) return undefined;
+  const slug = ecoUrl.split('/').filter(Boolean).at(-1);
+  if (!slug) return undefined;
+  return slug
+    .replace(/-/g, ' ')
+    .replace(/\b\w/g, (ch) => ch.toUpperCase())
+    .slice(0, 64);
 }
 
 async function fetchChessComGames(
@@ -214,7 +315,7 @@ async function fetchChessComGames(
   }
 
   const archivesJson = (await archivesRes.json()) as { archives?: string[] };
-  const recentArchives = (archivesJson.archives ?? []).slice(-3).reverse();
+  const recentArchives = (archivesJson.archives ?? []).slice(-4).reverse();
 
   const lowerUser = username.toLowerCase();
   const games: ExternalGame[] = [];
@@ -246,19 +347,37 @@ async function fetchChessComGames(
 
       const gameId =
         g.url?.split('/').filter(Boolean).at(-1) ?? `chesscom-${games.length}`;
+      const result = mapChessComWhiteResult(userObj?.result);
+      const playedAt = g.end_time ? g.end_time * 1000 : Date.now();
+      const oppName = oppObj?.username ?? 'Соперник';
+      const eco = extractPgnTag(g.pgn, 'ECO');
+      const openingName =
+        extractPgnTag(g.pgn, 'Opening') ??
+        extractChessComOpeningFromEcoUrl(extractPgnTag(g.pgn, 'ECOUrl'));
 
       games.push({
         id: gameId,
         platform: 'chesscom',
         url: g.url ?? 'https://www.chess.com',
-        date: g.end_time
-          ? new Date(g.end_time * 1000).toISOString()
-          : new Date().toISOString(),
-        opponent: oppObj?.username ?? 'Соперник',
+        date: new Date(playedAt).toISOString(),
+        opponent: oppName,
+        opponentName: oppName,
         opponentRating: oppObj?.rating ?? null,
-        timeClass: g.time_class ?? 'rapid',
-        result: mapChessComWhiteResult(userObj?.result),
+        userRating: userObj?.rating,
+        timeClass: normalizeTimeClass(g.time_class),
+        result,
+        termination: mapChessComTermination(
+          userObj?.result,
+          oppObj?.result,
+          result
+        ),
         userColor,
+        eco,
+        openingName,
+        playedAt,
+        moveCount: Math.ceil(movesSan.length / 2),
+        platformAccuracy:
+          userColor === 'white' ? g.accuracies?.white : g.accuracies?.black,
         movesSan,
       });
     }
@@ -267,12 +386,95 @@ async function fetchChessComGames(
   return { games, totalScanned };
 }
 
+export async function fetchExternalPlayerProfile(
+  platform: ExternalPlatform,
+  username: string
+): Promise<ExternalPlayerProfile> {
+  const cleanUser = username.trim();
+  if (platform === 'lichess') {
+    const res = await fetchWithTimeout(
+      `https://lichess.org/api/user/${encodeURIComponent(cleanUser)}`,
+      {
+        headers: {
+          Accept: 'application/json',
+          'User-Agent': 'GambitForge/1.0',
+        },
+      }
+    );
+    if (!res.ok) {
+      return { username: cleanUser, platform, ratings: {} };
+    }
+    const data = (await res.json()) as {
+      username?: string;
+      perfs?: {
+        bullet?: { rating?: number };
+        blitz?: { rating?: number };
+        rapid?: { rating?: number };
+        classical?: { rating?: number };
+      };
+    };
+    return {
+      username: data.username ?? cleanUser,
+      platform,
+      ratings: {
+        bullet: data.perfs?.bullet?.rating,
+        blitz: data.perfs?.blitz?.rating,
+        rapid: data.perfs?.rapid?.rating,
+        classical: data.perfs?.classical?.rating,
+      },
+    };
+  }
+
+  const headers = {
+    Accept: 'application/json',
+    'User-Agent': 'GambitForge/1.0 (https://chess.mark-kun.ru)',
+  };
+  const [statsRes, profileRes] = await Promise.all([
+    fetchWithTimeout(
+      `https://api.chess.com/pub/player/${encodeURIComponent(
+        cleanUser.toLowerCase()
+      )}/stats`,
+      { headers }
+    ).catch(() => null),
+    fetchWithTimeout(
+      `https://api.chess.com/pub/player/${encodeURIComponent(
+        cleanUser.toLowerCase()
+      )}`,
+      { headers }
+    ).catch(() => null),
+  ]);
+
+  const statsJson = statsRes?.ok
+    ? ((await statsRes.json()) as {
+        chess_bullet?: { last?: { rating?: number } };
+        chess_blitz?: { last?: { rating?: number } };
+        chess_rapid?: { last?: { rating?: number } };
+        chess_daily?: { last?: { rating?: number } };
+      })
+    : {};
+  const profileJson = profileRes?.ok
+    ? ((await profileRes.json()) as { username?: string; avatar?: string })
+    : {};
+
+  return {
+    username: profileJson.username ?? cleanUser,
+    platform,
+    avatarUrl: profileJson.avatar,
+    ratings: {
+      bullet: statsJson.chess_bullet?.last?.rating,
+      blitz: statsJson.chess_blitz?.last?.rating,
+      rapid: statsJson.chess_rapid?.last?.rating,
+      classical: statsJson.chess_daily?.last?.rating,
+    },
+  };
+}
+
 export async function fetchExternalQueenGambitGames(
   platform: ExternalPlatform,
   username: string,
   limit = 60
 ): Promise<{ games: ExternalGame[]; totalScanned: number }> {
-  const safeLimit = Math.max(10, Math.min(80, Math.floor(limit)));
+  const safeLimit = Math.max(1, Math.min(100, Math.floor(limit)));
   const cleanUser = username.trim();
   if (!/^[a-zA-Z0-9_-]{2,32}$/.test(cleanUser)) {
     throw new ExternalGamesError(
@@ -285,6 +487,39 @@ export async function fetchExternalQueenGambitGames(
     return fetchLichessGames(cleanUser, safeLimit);
   }
   return fetchChessComGames(cleanUser, safeLimit);
+}
+
+export async function fetchExternalProfileAndGames(
+  platform: ExternalPlatform,
+  username: string,
+  limit = 60
+): Promise<{
+  profile: ExternalPlayerProfile;
+  games: ExternalGame[];
+  totalScanned: number;
+}> {
+  const cleanUser = username.trim();
+  if (!/^[a-zA-Z0-9_-]{2,32}$/.test(cleanUser)) {
+    throw new ExternalGamesError(
+      'Некорректное имя игрока. Используйте 2–32 латинских символа, цифры, _ или -.',
+      400
+    );
+  }
+
+  const [gamesRes, profile] = await Promise.all([
+    fetchExternalQueenGambitGames(platform, cleanUser, limit),
+    fetchExternalPlayerProfile(platform, cleanUser).catch(() => ({
+      username: cleanUser,
+      platform,
+      ratings: {},
+    })),
+  ]);
+
+  return {
+    profile,
+    games: gamesRes.games,
+    totalScanned: gamesRes.totalScanned,
+  };
 }
 
 export async function fetchLichessGamePgn(gameId: string): Promise<string> {

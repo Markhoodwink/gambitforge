@@ -13,6 +13,7 @@ import {
 } from './merge.js';
 import {
   ExternalGamesError,
+  fetchExternalProfileAndGames,
   fetchExternalQueenGambitGames,
   fetchLichessGamePgn,
   type ExternalPlatform,
@@ -313,6 +314,32 @@ export function createApp(options: CreateAppOptions = {}): {
         return;
       }
       res.status(500).json({ error: 'Не удалось загрузить партии.' });
+    }
+  });
+
+  app.get('/api/games/profile', authRateLimiter, async (req, res) => {
+    const platformRaw = String(req.query.platform ?? '').toLowerCase();
+    const username = String(req.query.username ?? '');
+    const limit = Number(req.query.limit ?? 60) || 60;
+
+    if (platformRaw !== 'lichess' && platformRaw !== 'chesscom') {
+      res.status(400).json({ error: 'Укажите платформу: lichess или chesscom.' });
+      return;
+    }
+
+    try {
+      const result = await fetchExternalProfileAndGames(
+        platformRaw as ExternalPlatform,
+        username,
+        limit
+      );
+      res.json(result);
+    } catch (err) {
+      if (err instanceof ExternalGamesError) {
+        res.status(err.status).json({ error: err.message });
+        return;
+      }
+      res.status(500).json({ error: 'Не удалось загрузить профиль и партии.' });
     }
   });
 

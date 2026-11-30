@@ -1,5 +1,5 @@
-export const APP_VERSION = '0.16.0';
-export const APP_VERSION_SHORT = 'v0.16.0';
+export const APP_VERSION = '0.17.0';
+export const APP_VERSION_SHORT = 'v0.17.0';
 export const SEEN_VERSION_STORAGE_KEY = 'gambitforge_seen_version_v1';
 
 export interface ChangelogEntry {
@@ -11,6 +11,17 @@ export interface ChangelogEntry {
 }
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.17.0',
+    shortVersion: 'v0.17.0',
+    date: '30 ноября 2026',
+    title: 'Полноценный анализ профиля Lichess / Chess.com',
+    highlights: [
+      'В «Карта → Мои партии» добавлена вкладка «Анализ профиля» с единой загрузкой до 100 партий и официальных рейтингов (Пуля, Блиц, Рапид, Классика).',
+      'Интерактивный график динамики рейтинга, статистика по дебютам с разбивкой Белые/Чёрные и пометкой «Есть в GambitForge», диагностика причин поражений, детектор тильта и выводы тренера.',
+      'Топ-5 приоритетных партий для разбора и фильтр по всем играм с переходом в Stockfish «Разбор партии» в 1 клик.',
+    ],
+  },
   {
     version: '0.16.0',
     shortVersion: 'v0.16.0',

@@ -206,16 +206,53 @@ export interface UserProfile {
 
 export type ExternalPlatform = 'lichess' | 'chesscom';
 
+export type GameTermination =
+  | 'checkmate'
+  | 'resignation'
+  | 'timeout'
+  | 'draw'
+  | 'abandoned'
+  | 'other';
+
+export type TimeControlClass =
+  | 'bullet'
+  | 'blitz'
+  | 'rapid'
+  | 'classical'
+  | 'other';
+
+export interface ExternalRatings {
+  bullet?: number;
+  blitz?: number;
+  rapid?: number;
+  classical?: number;
+}
+
+export interface ExternalPlayerProfile {
+  username: string;
+  platform: ExternalPlatform;
+  ratings: ExternalRatings;
+  avatarUrl?: string;
+}
+
 export interface ExternalGame {
   id: string;
   platform: ExternalPlatform;
   url: string;
   date: string;
   opponent: string;
+  opponentName?: string;
   opponentRating: number | null;
+  userRating?: number;
   timeClass: string;
   result: 'win' | 'draw' | 'loss';
+  termination?: GameTermination;
   userColor?: PlayerColor;
+  eco?: string;
+  openingName?: string;
+  playedAt?: number;
+  moveCount?: number;
+  platformAccuracy?: number;
   movesSan: string[];
 }
 
