@@ -770,8 +770,8 @@ export const SICILIAN_NAJDORF_PLANS: Record<string, MiddlegamePlan> = {
             explanation: 'На d7 слон стоит слишком пассивно.',
           },
           {
-            label: 'На a6',
-            explanation: 'Поле a6 занято пешкой.',
+            label: 'На g4 для связки коня f3',
+            explanation: 'В варианте Созина на g4 часто попадает под h3 — гораздо активнее диагональ a8–h1.',
           },
         ],
         correctIndex: 0,
@@ -823,8 +823,8 @@ export const SICILIAN_NAJDORF_PLANS: Record<string, MiddlegamePlan> = {
             explanation: 'Пешка e5 защищена, но позиция рассыпается позиционно.',
           },
           {
-            label: 'Королю грозит мат в 2 хода',
-            explanation: 'Прямого мата нет, но стратегия полностью проиграна.',
+            label: 'Белые форсированно забирают пешку b7 ходом Qxb7',
+            explanation: 'Пешка b7 не провисает сразу, но стратегически позиция после 7. Bxf6 и Nd5 рассыпается.',
           },
         ],
         correctIndex: 0,
@@ -890,12 +890,12 @@ export const SICILIAN_NAJDORF_PLANS: Record<string, MiddlegamePlan> = {
             explanation: 'Верно! Белые забирают коня e4 на следующем ходу.',
           },
           {
-            label: 'Белые ставят мат ходом Bc4',
-            explanation: 'Мата нет, но теряется целый конь.',
+            label: 'Чёрные теряют право на рокировку после Bb5+',
+            explanation: 'Главная беда — немедленная потеря коня e4 после двойного удара 5. Qa4+.',
           },
           {
-            label: 'Конь теряет возможность вернуться на f6',
-            explanation: 'Он гибнет под шахом Qa4+.',
+            label: 'Белые захватывают центр ходом d4–d5 с темпом',
+            explanation: 'Точное опровержение — именно шах 5. Qa4+ с выигрышем фигуры на e4.',
           },
         ],
         correctIndex: 0,

@@ -2551,9 +2551,9 @@ export function SmartTrainingView({
                               !answered
                                 ? 'border-[var(--border-subtle)] bg-[var(--bg-deep)] text-[var(--text-primary)] hover:border-[var(--accent-border)] hover:bg-[var(--bg-surface-2)]'
                                 : isCorrect
-                                  ? 'border-[var(--success-border)] bg-[var(--success-bg)]/18 text-[var(--success-contrast)]'
+                                  ? 'border-[var(--success-border)] bg-[var(--success-soft)] text-[var(--success)]'
                                   : isPicked
-                                    ? 'border-[var(--danger-border)] bg-[var(--danger-bg)]/18 text-[var(--danger-contrast)]'
+                                    ? 'border-[var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger)]'
                                     : 'border-[var(--border-subtle)] bg-[var(--bg-deep)]/70 text-[var(--text-muted)]/60'
                             }`}
                           >
@@ -3034,7 +3034,7 @@ export function SmartTrainingView({
                 <div>
                   {cardState.kind === 'solved' &&
                     cardState.flexibleAccepted && (
-                      <div className="mb-2.5 rounded-lg border border-[var(--success-border)] bg-[var(--success-bg)]/12 px-3 py-2 text-xs leading-snug text-[var(--success-contrast)]">
+                      <div className="mb-2.5 rounded-lg border border-[var(--success-border)] bg-[var(--success-soft)] px-3 py-2 text-xs leading-snug text-[var(--text-primary)]">
                         <strong className="text-[var(--success)]">Засчитано!</strong>{' '}
                         Ход{' '}
                         <span className="font-mono font-semibold">

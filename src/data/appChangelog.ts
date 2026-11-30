@@ -1,5 +1,5 @@
-export const APP_VERSION = '0.14.5';
-export const APP_VERSION_SHORT = 'v0.14.5';
+export const APP_VERSION = '0.14.6';
+export const APP_VERSION_SHORT = 'v0.14.6';
 export const SEEN_VERSION_STORAGE_KEY = 'gambitforge_seen_version_v1';
 
 export interface ChangelogEntry {
@@ -11,6 +11,17 @@ export interface ChangelogEntry {
 }
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.14.6',
+    shortVersion: 'v0.14.6',
+    date: '30 ноября 2026',
+    title: 'Полировка UI: координаты доски, контраст тепловой карты и квизы плана',
+    highlights: [
+      'Буквы вертикалей (a–h) и цифры горизонталей (1–8) выровнены строго внутри углов крайних клеток и больше не обрезаются рамкой доски.',
+      'Переработана палитра тепловой карты и всех 3 тем сайта (Ателье, Оксфорд, Оксфорд-Ночь): убрано слияние синих точек «Изучается»/«На повторении», а плитки «Закреплено» получили чёткий высококонтрастный текст.',
+      'Проведён шахматный аудит всех 129 квизов плана: слабые и нелогичные неверные варианты переписаны в правдоподобные позиционные дилеммы уровня 1500–2000.',
+    ],
+  },
   {
     version: '0.14.5',
     shortVersion: 'v0.14.5',

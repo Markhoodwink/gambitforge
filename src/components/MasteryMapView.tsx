@@ -119,15 +119,15 @@ function getBranchCells(
 
 function cellClasses(status: FsrsStatus): string {
   if (status === 'mastered') {
-    return 'border-[var(--success-border)] bg-[var(--success-bg)]/22 text-[var(--success-contrast)] hover:bg-[var(--success)]/28';
+    return 'border-[var(--success-border)] bg-[var(--success-soft)] text-[var(--success)] hover:brightness-95';
   }
   if (status === 'review') {
-    return 'border-[var(--info-border)] bg-[var(--info-soft)] text-[var(--text-primary)] hover:bg-[var(--info)]/25';
+    return 'border-[var(--info-border)] bg-[var(--info-soft)] text-[var(--info)] hover:brightness-95';
   }
   if (status === 'learning') {
-    return 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--text-primary)] hover:bg-[var(--accent)]/25';
+    return 'border-[var(--warning-border)] bg-[var(--warning-soft)] text-[var(--warning)] hover:brightness-95';
   }
-  return 'border-[var(--border-subtle)] bg-[var(--bg-deep)] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]';
+  return 'border-[var(--border-subtle)] bg-[var(--bg-deep)] text-[var(--text-primary)] hover:border-[var(--border-strong)]';
 }
 
 export function MasteryMapView({
@@ -314,25 +314,25 @@ export function MasteryMapView({
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--text-muted)]">
+              <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium text-[var(--text-secondary)]">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-sm bg-[var(--bg-surface-2)] ring-1 ring-[var(--border-strong)]" />
                   Новая
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-sm bg-[var(--accent)]/75" />
+                  <span className="h-2.5 w-2.5 rounded-sm bg-[var(--warning-dot)]" />
                   Изучается
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-sm bg-[var(--info)]/75" />
+                  <span className="h-2.5 w-2.5 rounded-sm bg-[var(--info-dot)]" />
                   На повторении
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-sm bg-[var(--success-bg)]" />
+                  <span className="h-2.5 w-2.5 rounded-sm bg-[var(--success-dot)]" />
                   Закреплено
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-[var(--danger-bg)]" />
+                  <span className="h-2 w-2 rounded-full bg-[var(--danger-dot)]" />
                   Риск / медленно
                 </span>
               </div>
@@ -365,7 +365,7 @@ export function MasteryMapView({
                         <span className="font-mono text-[11px] text-[var(--accent)]">
                           ~{branch.poolShare}%
                         </span>
-                        <span className="rounded bg-[var(--bg-surface-2)] px-1.5 py-0.5 text-[10px] text-[var(--text-muted)]">
+                        <span className="rounded bg-[var(--bg-surface-2)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-secondary)]">
                           {branch.playerColor === 'white' ? '♔ Белые' : '♚ Чёрные'}
                         </span>
                       </div>
@@ -389,20 +389,18 @@ export function MasteryMapView({
                             )} ${
                               cell.isDueNow
                                 ? 'ring-2 ring-[var(--accent-border)]'
-                                : cell.isLocked
-                                  ? 'opacity-85'
-                                  : ''
+                                : ''
                             }`}
                           >
-                            <span className="text-[9px] opacity-65">
+                            <span className="text-[9px] opacity-85">
                               {cell.moveNumber}.
                             </span>
                             <span>{cell.san}</span>
                             {cell.isLocked && (
-                              <Lock className="absolute top-1 left-1 h-2.5 w-2.5 opacity-60" />
+                              <Lock className="absolute top-1 left-1 h-2.5 w-2.5 opacity-80" />
                             )}
                             {cell.hasWarning && (
-                              <span className="absolute -top-1 -right-1 h-2 w-2 rounded-full bg-[var(--danger-bg)] ring-2 ring-[var(--bg-deep)]" />
+                              <span className="absolute -top-1 -right-1 h-2 w-2 rounded-full bg-[var(--danger-dot)] ring-2 ring-[var(--bg-deep)]" />
                             )}
                           </button>
                         ))}

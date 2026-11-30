@@ -633,9 +633,9 @@ export function ConceptPanel({
                                 !answered
                                   ? 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-border)]'
                                   : isCorrect
-                                    ? 'border-[var(--success-border)] bg-[var(--success-bg)]/18 text-[var(--success-contrast)]'
+                                    ? 'border-[var(--success-border)] bg-[var(--success-soft)] text-[var(--success)]'
                                     : isPicked
-                                      ? 'border-[var(--danger-border)] bg-[var(--danger-bg)]/18 text-[var(--danger-contrast)]'
+                                      ? 'border-[var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger)]'
                                       : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 text-[var(--text-muted)]/60'
                               }`}
                             >

@@ -63,9 +63,15 @@ describe('Sicilian Defense full suite (5 decks, 29 branches, 87 quizzes)', () =>
         expect(plan).toBeDefined();
         expect(plan.planQuizzes).toHaveLength(3);
         for (const quiz of plan.planQuizzes!) {
+          expect(quiz.question.trim().length).toBeGreaterThan(0);
           expect(quiz.options).toHaveLength(3);
-          expect(quiz.correctIndex).toBeGreaterThanOrEqual(0);
-          expect(quiz.correctIndex).toBeLessThan(3);
+          expect([0, 1, 2]).toContain(quiz.correctIndex);
+          const uniqueLabels = new Set(quiz.options.map((o) => o.label.trim()));
+          expect(uniqueLabels.size).toBe(3);
+          for (const opt of quiz.options) {
+            expect(opt.label.trim().length).toBeGreaterThan(0);
+            expect(opt.explanation.trim().length).toBeGreaterThan(0);
+          }
         }
       }
     }

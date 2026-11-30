@@ -316,7 +316,7 @@ export function GameLeaksView({
         </form>
 
         {error && (
-          <div className="mt-3 rounded-lg border border-[var(--danger-border)] bg-[var(--danger-bg)]/12 px-3 py-2 text-xs text-[var(--danger-contrast)]">
+          <div className="mt-3 rounded-lg border border-[var(--danger-border)] bg-[var(--danger-soft)] px-3 py-2 text-xs text-[var(--danger)]">
             {error}
           </div>
         )}
