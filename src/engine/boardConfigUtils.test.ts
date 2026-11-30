@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildAutoShapesSignature,
   buildBoardStateSignature,
+  getSquareBadgePosition,
 } from './boardConfigUtils';
 import { getLegalDests, getTurnColorFromFen } from './openingGraph';
 
@@ -98,5 +99,17 @@ describe('boardConfigUtils (v0.14.5)', () => {
     });
     expect(blackLockedSig).not.toBe(blackUnlockedSig);
     expect(blackDests.get('d7')).toContain('d6');
+  });
+
+  it('computes accurate on-square badge percentages for white and black orientations', () => {
+    expect(getSquareBadgePosition('a1', 'white')).toEqual({ rightPct: 12.5, topPct: 87.5 });
+    expect(getSquareBadgePosition('h8', 'white')).toEqual({ rightPct: 100, topPct: 0 });
+    expect(getSquareBadgePosition('g4', 'white')).toEqual({ rightPct: 87.5, topPct: 50 });
+    expect(getSquareBadgePosition('b5', 'white')).toEqual({ rightPct: 25, topPct: 37.5 });
+
+    expect(getSquareBadgePosition('a1', 'black')).toEqual({ rightPct: 100, topPct: 0 });
+    expect(getSquareBadgePosition('h8', 'black')).toEqual({ rightPct: 12.5, topPct: 87.5 });
+    expect(getSquareBadgePosition('g4', 'black')).toEqual({ rightPct: 25, topPct: 37.5 });
+    expect(getSquareBadgePosition('b5', 'black')).toEqual({ rightPct: 87.5, topPct: 50 });
   });
 });

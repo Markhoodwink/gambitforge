@@ -117,7 +117,7 @@ describe('gameReviewEngine math, PGN parsing, classifications & Russian coach', 
 
     // Brilliant: genuine sacrifice (Bxf7+ sacrificing bishop on f7) retaining strong eval
     const sacBefore = 'r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4';
-    const sacAfter = 'r1bqk1nr/pppp1Bpp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 0 4';
+    const sacAfter = 'r1bqk1nr/pppp1Bpp/2n5/2b1p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 0 4';
     const brilliantRes = classifyMove({
       ply: 15,
       side: 'w',
@@ -129,6 +129,22 @@ describe('gameReviewEngine math, PGN parsing, classifications & Russian coach', 
       evalAfter: { bestMoveUci: 'e8f7', evalCpWhite: 140, mateWhite: null, pvUci: ['e8f7'] },
     });
     expect(brilliantRes.classification).toBe('brilliant');
+
+    // Ordinary equal recapture (Rxb1 followed by Bxb1) must NEVER be classified as brilliant
+    const recapBefore = '6k1/5ppp/8/8/8/8/2b2PPP/1r2R1K1 w - - 0 19';
+    const recapAfter = '6k1/5ppp/8/8/8/8/2b2PPP/1R4K1 b - - 0 19';
+    const recapRes = classifyMove({
+      ply: 37,
+      side: 'w',
+      fenBefore: recapBefore,
+      fenAfter: recapAfter,
+      playedUci: 'e1b1',
+      toSquare: 'b1',
+      evalBefore: { bestMoveUci: 'e1b1', evalCpWhite: 90, mateWhite: null, pvUci: ['e1b1', 'c2b1'] },
+      evalAfter: { bestMoveUci: 'c2b1', evalCpWhite: 90, mateWhite: null, pvUci: ['c2b1'] },
+    });
+    expect(recapRes.classification).not.toBe('brilliant');
+    expect(recapRes.classification).toBe('best');
   });
 
   it('generates contextual Russian coach comments', () => {

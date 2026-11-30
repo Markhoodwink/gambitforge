@@ -1,7 +1,8 @@
-import { Chess, type Move } from 'chess.js';
+import { Chess, type Move, type PieceSymbol } from 'chess.js';
 import { getNodeById } from '../data/openingsRegistry';
 import { DEFAULT_START_FEN, safeCreateChess } from './chessUtils';
 import { normalizeFen, toUci } from './openingGraph';
+import { analyzeTacticalMove } from './tacticalExplainer';
 
 export type MoveClassification =
   | 'book'
@@ -69,8 +70,11 @@ export interface ReviewedMove extends ParsedPgnFrame {
   bestMoveUci: string;
   bestMoveSan: string;
   pvSan: string[];
+  refutationPvSan?: string[];
   phase: GamePhase;
+  coachHeadline?: string;
   coachComment: string;
+  pvDisplay?: string;
 }
 
 export interface SideSummary {
@@ -320,30 +324,58 @@ export function detectGamePhase(ply: number, fen: string): GamePhase {
   return 'middlegame';
 }
 
-function isMaterialSacrifice(
+export function getGenuineSacrificedPiece(
   fenBefore: string,
   fenAfter: string,
   toSquare: string,
   side: 'w' | 'b'
-): boolean {
-  const chessAfter = safeCreateChess(fenAfter);
-  const movedPiece = chessAfter.get(toSquare as Parameters<Chess['get']>[0]);
-  if (!movedPiece || movedPiece.type === 'p' || movedPiece.type === 'k') {
-    return false;
+): PieceSymbol | null {
+  const chessBefore = safeCreateChess(fenBefore);
+  if (chessBefore.moves().length < 2) {
+    return null;
   }
-  const pieceValue = PIECE_VALUES_CP[movedPiece.type] ?? 0;
+
+  const chessAfter = safeCreateChess(fenAfter);
   const opp: 'w' | 'b' = side === 'w' ? 'b' : 'w';
   const beforeBalance =
     getTotalMaterialCp(fenBefore, side) - getTotalMaterialCp(fenBefore, opp);
-  const afterBalance =
-    getTotalMaterialCp(fenAfter, side) - getTotalMaterialCp(fenAfter, opp);
 
-  // Either moved onto an attacked square with a high-value piece or gave up material on the exchange
-  const isAttacked = chessAfter.isAttacked(
-    toSquare as Parameters<Chess['isAttacked']>[0],
-    opp
-  );
-  return (isAttacked && pieceValue >= 320) || afterBalance - beforeBalance <= -200;
+  const oppCaptures = chessAfter
+    .moves({ verbose: true })
+    .filter((m) => Boolean(m.captured) && m.captured !== 'p');
+
+  if (oppCaptures.length === 0) {
+    // Check if the move itself already gave up >= 200cp of material without capture reply
+    const afterBalance =
+      getTotalMaterialCp(fenAfter, side) - getTotalMaterialCp(fenAfter, opp);
+    if (afterBalance - beforeBalance <= -200) {
+      const moved = chessAfter.get(toSquare as Parameters<Chess['get']>[0]);
+      return moved && moved.type !== 'p' && moved.type !== 'k' ? moved.type : 'n';
+    }
+    return null;
+  }
+
+  let worstBalance =
+    getTotalMaterialCp(fenAfter, side) - getTotalMaterialCp(fenAfter, opp);
+  let worstCapturedPiece: PieceSymbol | null = null;
+
+  for (const cap of oppCaptures) {
+    const sim = safeCreateChess(fenAfter);
+    const res = sim.move(cap);
+    if (!res || !res.captured) continue;
+    const bal = getTotalMaterialCp(sim.fen(), side) - getTotalMaterialCp(sim.fen(), opp);
+    if (bal < worstBalance) {
+      worstBalance = bal;
+      worstCapturedPiece = res.captured;
+    }
+  }
+
+  // Must leave mover at least 2 pawn-points (200cp) down after opponent's best capture
+  if (worstBalance - beforeBalance <= -200 && worstCapturedPiece) {
+    return worstCapturedPiece;
+  }
+
+  return null;
 }
 
 export function classifyMove(params: {
@@ -403,6 +435,7 @@ export function classifyMove(params: {
   }
 
   const sign = side === 'w' ? 1 : -1;
+  const evalBeforeMoverCp = evalBefore.evalCpWhite * sign;
   const evalAfterMoverCp = evalAfter.evalCpWhite * sign;
   const mateBeforeMover =
     evalBefore.mateWhite !== null ? evalBefore.mateWhite * sign : null;
@@ -436,12 +469,15 @@ export function classifyMove(params: {
   const isTopMove =
     playedUci === evalBefore.bestMoveUci || winDrop <= 0.8;
 
-  // Brilliant: genuine sacrifice that keeps >= -50cp and wasn't already completely won
+  // Brilliant: genuine non-pawn sacrifice that maintains at least +50cp (or saves a lost position)
+  const brilliantEvalOk =
+    evalAfterMoverCp >= 50 ||
+    (evalBeforeMoverCp < -250 && evalAfterMoverCp >= -50);
   if (
-    winDrop <= 2.5 &&
-    winPctBefore < 92 &&
-    evalAfterMoverCp >= -50 &&
-    isMaterialSacrifice(fenBefore, fenAfter, toSquare, side)
+    winDrop <= 2.0 &&
+    winPctBefore < 86 &&
+    brilliantEvalOk &&
+    getGenuineSacrificedPiece(fenBefore, fenAfter, toSquare, side) !== null
   ) {
     return {
       classification: 'brilliant',
@@ -792,21 +828,35 @@ export function buildGameReviewReport(
         ? 100
         : Math.round(computeMoveAccuracy(winPctBefore, winPctAfter) * 10) / 10;
     const bestMoveSan = uciToSanSafe(frame.fenBefore, evalBefore.bestMoveUci);
-    const pvSan = pvUciToSan(frame.fenBefore, evalBefore.pvUci, 5);
+    const pvSan = pvUciToSan(frame.fenBefore, evalBefore.pvUci, 6);
+    const refutationPvSan = pvUciToSan(frame.fenAfter, evalAfter.pvUci, 6);
     const phase = detectGamePhase(frame.ply, frame.fenBefore);
-    const coachComment = generateCoachComment({
+    const sacrificedPiece =
+      classification === 'brilliant'
+        ? getGenuineSacrificedPiece(
+            frame.fenBefore,
+            frame.fenAfter,
+            frame.to,
+            frame.side
+          )
+        : null;
+    const tactical = analyzeTacticalMove({
       moveNumber: frame.moveNumber,
       side: frame.side,
       san: frame.san,
-      classification,
+      from: frame.from,
+      to: frame.to,
+      fenBefore: frame.fenBefore,
+      fenAfter: frame.fenAfter,
       bestMoveSan,
+      playedRefutationPvSan: refutationPvSan,
+      bestPvSan: pvSan,
       evalBeforeWhiteCp: evalBefore.evalCpWhite,
       evalAfterWhiteCp: evalAfter.evalCpWhite,
       mateBeforeWhite: evalBefore.mateWhite,
       mateAfterWhite: evalAfter.mateWhite,
-      pvSan,
-      fenBefore: frame.fenBefore,
-      fenAfter: frame.fenAfter,
+      classification,
+      sacrificedPiece,
     });
 
     reviewedMoves.push({
@@ -823,8 +873,11 @@ export function buildGameReviewReport(
       bestMoveUci: evalBefore.bestMoveUci,
       bestMoveSan,
       pvSan,
+      refutationPvSan,
       phase,
-      coachComment,
+      coachHeadline: tactical.headline,
+      coachComment: tactical.reason,
+      pvDisplay: tactical.pvDisplay,
     });
 
     prevOpponentWinDrop = winDrop;

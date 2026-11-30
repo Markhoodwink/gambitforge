@@ -7,9 +7,18 @@ import type * as cg from 'chessground/types';
 import {
   buildAutoShapesSignature,
   buildBoardStateSignature,
+  getSquareBadgePosition,
 } from '../engine/boardConfigUtils';
 import { normalizeToSixFieldFen } from '../engine/chessUtils';
 import { getTurnColorFromFen } from '../engine/openingGraph';
+
+export interface BoardMoveBadge {
+  square: cg.Key;
+  symbol: string;
+  bgColor: string;
+  textColor?: string;
+  title?: string;
+}
 
 export interface ChessBoardProps {
   fen: string;
@@ -22,6 +31,7 @@ export interface ChessBoardProps {
   lastMove?: cg.Key[];
   check?: cg.Color | boolean;
   autoShapes?: DrawShape[];
+  moveBadge?: BoardMoveBadge | null;
   onMove: (orig: cg.Key, dest: cg.Key) => void;
 }
 
@@ -54,6 +64,7 @@ export const ChessBoard = memo(function ChessBoard({
   lastMove,
   check = false,
   autoShapes = [],
+  moveBadge = null,
   onMove,
 }: ChessBoardProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -314,12 +325,38 @@ export const ChessBoard = memo(function ChessBoard({
     syncBoundsIfNeeded,
   ]);
 
+  const badgePos = useMemo(
+    () =>
+      moveBadge ? getSquareBadgePosition(moveBadge.square, orientation) : null,
+    [moveBadge, orientation]
+  );
+
   return (
     <div className="gambit-board relative aspect-square w-full select-none overflow-hidden rounded-xl">
       <div
         ref={containerRef}
         className="relative aspect-square h-full w-full border-0 p-0"
       />
+      {moveBadge && badgePos && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-10"
+        >
+          <span
+            title={moveBadge.title}
+            className="absolute flex h-[23px] min-w-[23px] items-center justify-center rounded-full px-1 font-mono text-[11px] leading-none font-extrabold shadow-md ring-2 ring-white/90"
+            style={{
+              left: `${badgePos.rightPct}%`,
+              top: `${badgePos.topPct}%`,
+              transform: 'translate(-88%, 8%)',
+              backgroundColor: moveBadge.bgColor,
+              color: moveBadge.textColor ?? '#ffffff',
+            }}
+          >
+            {moveBadge.symbol}
+          </span>
+        </div>
+      )}
     </div>
   );
 });

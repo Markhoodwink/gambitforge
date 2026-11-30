@@ -9,22 +9,27 @@ import {
 import type { DrawShape } from 'chessground/draw';
 import type * as cg from 'chessground/types';
 import {
+  ArrowLeft,
   ArrowLeftRight,
   ChevronLeft,
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
   Cpu,
+  Eye,
+  EyeOff,
   FileUp,
+  Lightbulb,
   Loader2,
   Play,
   RotateCcw,
   Sparkles,
   Target,
+  Undo2,
   X,
   Zap,
 } from 'lucide-react';
-import { ChessBoard } from './ChessBoard';
+import { ChessBoard, type BoardMoveBadge } from './ChessBoard';
 import { EvalBar } from './EvalBar';
 import { EvalGraph } from './EvalGraph';
 import { safeCreateChess } from '../engine/chessUtils';
@@ -34,16 +39,19 @@ import {
   formatEvalLabel,
   type GameReviewReport,
   type MoveClassification,
+  type PositionEval,
   type ReviewedMove,
 } from '../engine/gameReviewEngine';
 import {
+  evaluateSingleExplorationMove,
   fetchLichessGamePgnById,
   REVIEW_DEPTH_BY_PRESET,
   runFullGameReview,
+  type ExplorationStep,
   type ReviewProgress,
   type ReviewSpeedPreset,
 } from '../engine/gameReviewRunner';
-import { getLegalDests, toUci } from '../engine/openingGraph';
+import { getLegalDests, getTurnColorFromFen, toUci } from '../engine/openingGraph';
 import { stockfishEngine } from '../engine/stockfishWorker';
 import type { PlayerColor } from '../types/opening';
 
@@ -66,6 +74,19 @@ export interface GameReviewViewProps {
   initialRequest?: InitialGameReviewRequest | null;
 }
 
+interface ExplorationBranch {
+  anchorPly: number;
+  moves: ExplorationStep[];
+  activeIndex: number;
+  pendingMove: {
+    fenAfter: string;
+    lastMove: [cg.Key, cg.Key];
+    san: string;
+    side: 'w' | 'b';
+    moveNumber: number;
+  } | null;
+}
+
 const BREAKDOWN_ORDER: MoveClassification[] = [
   'brilliant',
   'great',
@@ -79,8 +100,46 @@ const BREAKDOWN_ORDER: MoveClassification[] = [
   'blunder',
 ];
 
-function playedArrowBrush(cls: MoveClassification): 'green' | 'blue' | 'yellow' | 'red' {
-  if (cls === 'brilliant' || cls === 'great' || cls === 'best' || cls === 'excellent') {
+const BADGE_PALETTE: Record<
+  MoveClassification,
+  { bgColor: string; textColor?: string }
+> = {
+  brilliant: { bgColor: '#1BA9B5' },
+  great: { bgColor: '#3B82F6' },
+  best: { bgColor: '#81B64C' },
+  book: { bgColor: '#A88865' },
+  excellent: { bgColor: '#81B64C' },
+  good: { bgColor: '#6b7280' },
+  inaccuracy: { bgColor: '#F0C15C', textColor: '#18181b' },
+  mistake: { bgColor: '#E68A2E' },
+  miss: { bgColor: '#EE6B5B' },
+  blunder: { bgColor: '#CA3431' },
+};
+
+function makeBoardBadge(
+  square: string,
+  cls: MoveClassification
+): BoardMoveBadge {
+  const meta = CLASSIFICATION_META[cls];
+  const palette = BADGE_PALETTE[cls];
+  return {
+    square: square as cg.Key,
+    symbol: meta.shortBadge,
+    bgColor: palette.bgColor,
+    textColor: palette.textColor,
+    title: meta.label,
+  };
+}
+
+function playedArrowBrush(
+  cls: MoveClassification
+): 'green' | 'blue' | 'yellow' | 'red' {
+  if (
+    cls === 'brilliant' ||
+    cls === 'great' ||
+    cls === 'best' ||
+    cls === 'excellent'
+  ) {
     return 'green';
   }
   if (cls === 'book' || cls === 'good') return 'blue';
@@ -103,11 +162,16 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
   const [showInputPanel, setShowInputPanel] = useState<boolean>(true);
 
   const [activePly, setActivePly] = useState<number>(0);
-  const [rightTab, setRightTab] = useState<'overview' | 'moves'>('overview');
+  const [rightTab, setRightTab] = useState<'overview' | 'moves'>('moves');
+  const [showBestArrow, setShowBestArrow] = useState<boolean>(true);
 
   // PV line stepper state
   const [pvMode, setPvMode] = useState<boolean>(false);
   const [pvStep, setPvStep] = useState<number>(0);
+
+  // Free What-If exploration branch
+  const [explorationBranch, setExplorationBranch] =
+    useState<ExplorationBranch | null>(null);
 
   // Interactive Retry state
   const [retryMode, setRetryMode] = useState<boolean>(false);
@@ -121,10 +185,15 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
   } | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
+  const explorationAbortRef = useRef<AbortController | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const lastHandledRequestIdRef = useRef<string | null>(null);
+  const mobileRibbonRef = useRef<HTMLDivElement | null>(null);
 
   const resetSubModes = useCallback(() => {
+    explorationAbortRef.current?.abort();
+    explorationAbortRef.current = null;
+    setExplorationBranch(null);
     setPvMode(false);
     setPvStep(0);
     setRetryMode(false);
@@ -133,7 +202,11 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
   }, []);
 
   const startReview = useCallback(
-    async (rawInput: string, presetOverride?: ReviewSpeedPreset) => {
+    async (
+      rawInput: string,
+      presetOverride?: ReviewSpeedPreset,
+      orientationOverride?: PlayerColor
+    ) => {
       const trimmed = rawInput.trim();
       if (!trimmed) {
         setError('Вставьте PGN, список ходов или ссылку на партию Lichess.');
@@ -169,15 +242,22 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
         });
 
         setReport(result);
+        if (orientationOverride) {
+          setOrientation(orientationOverride);
+        }
         setShowInputPanel(false);
-        setActivePly(result.keyMomentPlies[0] ?? (result.moves.length > 0 ? 1 : 0));
-        setRightTab('overview');
+        setActivePly(
+          result.keyMomentPlies[0] ?? (result.moves.length > 0 ? 1 : 0)
+        );
+        setRightTab('moves');
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') {
           return;
         }
         setError(
-          err instanceof Error ? err.message : 'Не удалось выполнить разбор партии.'
+          err instanceof Error
+            ? err.message
+            : 'Не удалось выполнить разбор партии.'
         );
       } finally {
         if (abortRef.current === controller) {
@@ -190,16 +270,20 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
   );
 
   useEffect(() => {
-    if (!initialRequest || initialRequest.id === lastHandledRequestIdRef.current) {
+    if (
+      !initialRequest ||
+      initialRequest.id === lastHandledRequestIdRef.current
+    ) {
       return;
     }
     lastHandledRequestIdRef.current = initialRequest.id;
-    void startReview(initialRequest.pgn);
+    void startReview(initialRequest.pgn, undefined, initialRequest.orientation);
   }, [initialRequest, startReview]);
 
   useEffect(() => {
     return () => {
       abortRef.current?.abort();
+      explorationAbortRef.current?.abort();
     };
   }, []);
 
@@ -208,7 +292,28 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
     return report.moves[activePly - 1] ?? null;
   }, [report, activePly]);
 
-  // Keyboard navigation on desktop when report is open
+  const activeExplorationStep: ExplorationStep | null = useMemo(() => {
+    if (!explorationBranch || explorationBranch.moves.length === 0) return null;
+    return explorationBranch.moves[explorationBranch.activeIndex] ?? null;
+  }, [explorationBranch]);
+
+  // Auto-scroll active move in mobile horizontal ribbon
+  useEffect(() => {
+    const ribbon = mobileRibbonRef.current;
+    if (!ribbon) return;
+    const activeBtn = ribbon.querySelector<HTMLElement>(
+      `[data-ply="${activePly}"]`
+    );
+    if (activeBtn && typeof activeBtn.scrollIntoView === 'function') {
+      activeBtn.scrollIntoView({
+        behavior: 'smooth',
+        inline: 'center',
+        block: 'nearest',
+      });
+    }
+  }, [activePly, rightTab]);
+
+  // Keyboard navigation
   useEffect(() => {
     if (!report) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -237,28 +342,67 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
     setError(null);
   };
 
-  const jumpToPly = (ply: number) => {
-    if (!report) return;
-    resetSubModes();
-    setActivePly(Math.max(0, Math.min(report.moves.length, ply)));
-    setRightTab('moves');
-  };
+  const jumpToPly = useCallback(
+    (ply: number) => {
+      if (!report) return;
+      resetSubModes();
+      setActivePly(Math.max(0, Math.min(report.moves.length, ply)));
+      setRightTab('moves');
+    },
+    [report, resetSubModes]
+  );
 
-  const jumpToNextKeyMoment = () => {
+  const jumpToNextKeyMoment = useCallback(() => {
     if (!report || report.keyMomentPlies.length === 0) return;
     const next =
       report.keyMomentPlies.find((p) => p > activePly) ??
       report.keyMomentPlies[0];
     jumpToPly(next);
-  };
+  }, [report, activePly, jumpToPly]);
 
   // Compute PV frames when pvMode is active
+  const activePvSource = useMemo(() => {
+    if (activeExplorationStep) {
+      return {
+        fenStart: activeExplorationStep.fenAfter,
+        pvSan: activeExplorationStep.refutationPvSan,
+        evalCpWhite: activeExplorationStep.evalAfter.evalCpWhite,
+        mateWhite: activeExplorationStep.evalAfter.mateWhite,
+      };
+    }
+    if (activeMove) {
+      const isBadMove = ['inaccuracy', 'mistake', 'miss', 'blunder'].includes(
+        activeMove.classification
+      );
+      const pv = isBadMove
+        ? activeMove.pvSan
+        : activeMove.refutationPvSan ?? activeMove.pvSan;
+      const fenStart = isBadMove ? activeMove.fenBefore : activeMove.fenAfter;
+      return {
+        fenStart,
+        pvSan: pv,
+        evalCpWhite: isBadMove
+          ? activeMove.evalBeforeWhiteCp
+          : activeMove.evalAfterWhiteCp,
+        mateWhite: isBadMove
+          ? activeMove.mateBeforeWhite
+          : activeMove.mateAfterWhite,
+      };
+    }
+    return null;
+  }, [activeExplorationStep, activeMove]);
+
   const pvFrames = useMemo(() => {
-    if (!pvMode || !activeMove || activeMove.pvSan.length === 0) return [];
-    const chess = safeCreateChess(activeMove.fenBefore);
-    const list: Array<{ fen: string; san: string; lastMove: [cg.Key, cg.Key] }> =
-      [];
-    for (const san of activeMove.pvSan) {
+    if (!pvMode || !activePvSource || activePvSource.pvSan.length === 0) {
+      return [];
+    }
+    const chess = safeCreateChess(activePvSource.fenStart);
+    const list: Array<{
+      fen: string;
+      san: string;
+      lastMove: [cg.Key, cg.Key];
+    }> = [];
+    for (const san of activePvSource.pvSan) {
       try {
         const res = chess.move(san);
         if (!res) break;
@@ -272,7 +416,7 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
       }
     }
     return list;
-  }, [pvMode, activeMove]);
+  }, [pvMode, activePvSource]);
 
   const currentBoardState = useMemo(() => {
     if (!report) {
@@ -296,7 +440,10 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
       return {
         fen: activeMove.fenBefore,
         lastMove: prevMove
-          ? ([prevMove.from as cg.Key, prevMove.to as cg.Key] as [cg.Key, cg.Key])
+          ? ([prevMove.from as cg.Key, prevMove.to as cg.Key] as [
+              cg.Key,
+              cg.Key,
+            ])
           : undefined,
         evalCpWhite: activeMove.evalBeforeWhiteCp,
         mateWhite: activeMove.mateBeforeWhite,
@@ -307,9 +454,30 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
       return {
         fen: frame.fen,
         lastMove: frame.lastMove,
-        evalCpWhite: activeMove?.evalBeforeWhiteCp ?? 0,
-        mateWhite: activeMove?.mateBeforeWhite ?? null,
+        evalCpWhite: activePvSource?.evalCpWhite ?? 0,
+        mateWhite: activePvSource?.mateWhite ?? null,
       };
+    }
+    if (explorationBranch) {
+      if (explorationBranch.pendingMove) {
+        return {
+          fen: explorationBranch.pendingMove.fenAfter,
+          lastMove: explorationBranch.pendingMove.lastMove,
+          evalCpWhite: activeExplorationStep?.evalAfter.evalCpWhite ?? activeMove?.evalAfterWhiteCp ?? 0,
+          mateWhite: activeExplorationStep?.evalAfter.mateWhite ?? activeMove?.mateAfterWhite ?? null,
+        };
+      }
+      if (activeExplorationStep) {
+        return {
+          fen: activeExplorationStep.fenAfter,
+          lastMove: [
+            activeExplorationStep.from as cg.Key,
+            activeExplorationStep.to as cg.Key,
+          ] as [cg.Key, cg.Key],
+          evalCpWhite: activeExplorationStep.evalAfter.evalCpWhite,
+          mateWhite: activeExplorationStep.evalAfter.mateWhite,
+        };
+      }
     }
     if (!activeMove) {
       return {
@@ -328,10 +496,46 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
       evalCpWhite: activeMove.evalAfterWhiteCp,
       mateWhite: activeMove.mateAfterWhite,
     };
-  }, [report, activeMove, activePly, pvMode, pvFrames, pvStep, retryMode, retryMoveResult]);
+  }, [
+    report,
+    activeMove,
+    activePly,
+    pvMode,
+    pvFrames,
+    pvStep,
+    activePvSource,
+    retryMode,
+    retryMoveResult,
+    explorationBranch,
+    activeExplorationStep,
+  ]);
 
   const boardArrows = useMemo<DrawShape[]>(() => {
-    if (!activeMove || pvMode || retryMode) return [];
+    if (retryMode || pvMode) return [];
+    if (explorationBranch) {
+      if (explorationBranch.pendingMove || !activeExplorationStep) return [];
+      const shapes: DrawShape[] = [
+        {
+          orig: activeExplorationStep.from as cg.Key,
+          dest: activeExplorationStep.to as cg.Key,
+          brush: playedArrowBrush(activeExplorationStep.classification),
+        },
+      ];
+      if (
+        showBestArrow &&
+        activeExplorationStep.bestMoveUci.length >= 4 &&
+        activeExplorationStep.bestMoveUci !== activeExplorationStep.uci
+      ) {
+        shapes.push({
+          orig: activeExplorationStep.bestMoveUci.slice(0, 2) as cg.Key,
+          dest: activeExplorationStep.bestMoveUci.slice(2, 4) as cg.Key,
+          brush: 'green',
+        });
+      }
+      return shapes;
+    }
+
+    if (!activeMove) return [];
     const shapes: DrawShape[] = [
       {
         orig: activeMove.from as cg.Key,
@@ -340,11 +544,17 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
       },
     ];
     if (
+      showBestArrow &&
       activeMove.bestMoveUci.length >= 4 &&
       activeMove.bestMoveUci !== activeMove.uci &&
-      ['inaccuracy', 'mistake', 'miss', 'blunder', 'good', 'excellent'].includes(
-        activeMove.classification
-      )
+      [
+        'inaccuracy',
+        'mistake',
+        'miss',
+        'blunder',
+        'good',
+        'excellent',
+      ].includes(activeMove.classification)
     ) {
       shapes.push({
         orig: activeMove.bestMoveUci.slice(0, 2) as cg.Key,
@@ -353,19 +563,60 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
       });
     }
     return shapes;
-  }, [activeMove, pvMode, retryMode]);
+  }, [
+    activeMove,
+    pvMode,
+    retryMode,
+    explorationBranch,
+    activeExplorationStep,
+    showBestArrow,
+  ]);
 
-  const retryDests = useMemo(() => {
-    if (
-      !retryMode ||
-      !activeMove ||
-      retryFeedback?.kind === 'success' ||
-      retryFeedback?.kind === 'checking'
-    ) {
-      return new Map<cg.Key, cg.Key[]>();
+  const activeBoardBadge = useMemo<BoardMoveBadge | null>(() => {
+    if (retryMode || pvMode) return null;
+    if (explorationBranch) {
+      if (explorationBranch.pendingMove || !activeExplorationStep) return null;
+      return makeBoardBadge(
+        activeExplorationStep.to,
+        activeExplorationStep.classification
+      );
     }
-    return getLegalDests(activeMove.fenBefore);
-  }, [retryMode, activeMove, retryFeedback?.kind]);
+    if (!activeMove || activeMove.classification === 'good') return null;
+    return makeBoardBadge(activeMove.to, activeMove.classification);
+  }, [
+    retryMode,
+    pvMode,
+    explorationBranch,
+    activeExplorationStep,
+    activeMove,
+  ]);
+
+  const boardDests = useMemo(() => {
+    if (!report || analyzing) return new Map<cg.Key, cg.Key[]>();
+    if (retryMode) {
+      if (
+        !activeMove ||
+        retryFeedback?.kind === 'success' ||
+        retryFeedback?.kind === 'checking'
+      ) {
+        return new Map<cg.Key, cg.Key[]>();
+      }
+      return getLegalDests(activeMove.fenBefore);
+    }
+    return getLegalDests(currentBoardState.fen);
+  }, [
+    report,
+    analyzing,
+    retryMode,
+    activeMove,
+    retryFeedback?.kind,
+    currentBoardState.fen,
+  ]);
+
+  const boardTurnColor = useMemo(
+    () => getTurnColorFromFen(currentBoardState.fen),
+    [currentBoardState.fen]
+  );
 
   const handleRetryMove = useCallback(
     async (orig: cg.Key, dest: cg.Key) => {
@@ -427,20 +678,162 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
       } catch {
         setRetryFeedback({
           kind: 'try_again',
-          text: `Есть более сильный ход. Попробуйте снова или посмотрите ответ.`,
+          text: 'Есть более сильный ход. Попробуйте снова или посмотрите ответ.',
         });
       }
     },
     [retryMode, activeMove]
   );
 
+  const handleExplorationMove = useCallback(
+    async (orig: cg.Key, dest: cg.Key) => {
+      if (!report || analyzing) return;
+      const fenBefore = currentBoardState.fen;
+      const chess = safeCreateChess(fenBefore);
+      const isPromo =
+        chess.get(orig as Parameters<typeof chess.get>[0])?.type === 'p' &&
+        (dest[1] === '8' || dest[1] === '1');
+      const moveRes = chess.move({
+        from: orig,
+        to: dest,
+        promotion: isPromo ? 'q' : undefined,
+      });
+      if (!moveRes) return;
+
+      const playedUci = toUci(moveRes);
+
+      // Case A: Matches the next move of the actual game while on the main line
+      if (!explorationBranch && !pvMode) {
+        const nextGameMove = report.moves[activePly];
+        if (nextGameMove && nextGameMove.uci === playedUci) {
+          setActivePly(activePly + 1);
+          return;
+        }
+      }
+
+      // Case B: Custom "What-If" Exploration!
+      setPvMode(false);
+      setPvStep(0);
+
+      explorationAbortRef.current?.abort();
+      const controller = new AbortController();
+      explorationAbortRef.current = controller;
+
+      const baseMoves = explorationBranch
+        ? explorationBranch.moves.slice(0, explorationBranch.activeIndex + 1)
+        : [];
+      const anchorPly = explorationBranch ? explorationBranch.anchorPly : activePly;
+
+      const knownEvalBefore: PositionEval | null =
+        !explorationBranch && !pvMode && activeMove
+          ? {
+              bestMoveUci: activeMove.bestMoveUci,
+              evalCpWhite: activeMove.evalAfterWhiteCp,
+              mateWhite: activeMove.mateAfterWhite,
+              pvUci: [],
+            }
+          : explorationBranch && activeExplorationStep
+            ? activeExplorationStep.evalAfter
+            : null;
+
+      setExplorationBranch({
+        anchorPly,
+        moves: baseMoves,
+        activeIndex: Math.max(0, baseMoves.length - 1),
+        pendingMove: {
+          fenAfter: chess.fen(),
+          lastMove: [orig, dest],
+          san: moveRes.san,
+          side: moveRes.color,
+          moveNumber: chess.moveNumber(),
+        },
+      });
+
+      try {
+        const step = await evaluateSingleExplorationMove({
+          fenBefore,
+          uciMove: playedUci,
+          evalBefore: knownEvalBefore,
+          depth: 11,
+          signal: controller.signal,
+        });
+
+        if (controller.signal.aborted) return;
+
+        setExplorationBranch((prev) => {
+          if (!prev) return null;
+          const updated = [...baseMoves, step];
+          return {
+            anchorPly: prev.anchorPly,
+            moves: updated,
+            activeIndex: updated.length - 1,
+            pendingMove: null,
+          };
+        });
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        setExplorationBranch((prev) =>
+          prev ? { ...prev, pendingMove: null } : null
+        );
+      }
+    },
+    [
+      report,
+      analyzing,
+      currentBoardState.fen,
+      explorationBranch,
+      pvMode,
+      activePly,
+      activeMove,
+      activeExplorationStep,
+    ]
+  );
+
+  const handleBoardMove = useCallback(
+    (orig: cg.Key, dest: cg.Key) => {
+      if (retryMode) {
+        void handleRetryMove(orig, dest);
+      } else {
+        void handleExplorationMove(orig, dest);
+      }
+    },
+    [retryMode, handleRetryMove, handleExplorationMove]
+  );
+
+  const stepBackExploration = useCallback(() => {
+    if (!explorationBranch) return;
+    explorationAbortRef.current?.abort();
+    if (explorationBranch.activeIndex <= 0 && !explorationBranch.pendingMove) {
+      setExplorationBranch(null);
+      return;
+    }
+    if (explorationBranch.pendingMove && explorationBranch.moves.length === 0) {
+      setExplorationBranch(null);
+      return;
+    }
+    const nextIdx = explorationBranch.pendingMove
+      ? explorationBranch.moves.length - 1
+      : explorationBranch.activeIndex - 1;
+    if (nextIdx < 0) {
+      setExplorationBranch(null);
+    } else {
+      setExplorationBranch({
+        anchorPly: explorationBranch.anchorPly,
+        moves: explorationBranch.moves.slice(0, nextIdx + 1),
+        activeIndex: nextIdx,
+        pendingMove: null,
+      });
+    }
+  }, [explorationBranch]);
+
   const canRetryActiveMove =
+    !explorationBranch &&
     Boolean(activeMove) &&
     ['inaccuracy', 'mistake', 'miss', 'blunder'].includes(
       activeMove!.classification
     );
 
-  // Build move pairs for 2-column move list
+  // Build move pairs for 2-column desktop move list
   const movePairs = useMemo(() => {
     if (!report) return [];
     const pairs: Array<{
@@ -458,8 +851,435 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
     return pairs;
   }, [report]);
 
+  // Active coach card model (normal move vs exploration branch vs start position)
+  const coachCard = useMemo(() => {
+    if (explorationBranch?.pendingMove) {
+      const p = explorationBranch.pendingMove;
+      const prefix = p.side === 'w' ? `${p.moveNumber}.` : `${p.moveNumber}...`;
+      return {
+        isPending: true,
+        classification: 'good' as MoveClassification,
+        headline: `${prefix} ${p.san} — свой вариант`,
+        reason: 'Оцениваю ход движком Stockfish...',
+        evalLabel: '...',
+        pvSan: [] as string[],
+      };
+    }
+    if (activeExplorationStep) {
+      return {
+        isPending: false,
+        classification: activeExplorationStep.classification,
+        headline: activeExplorationStep.headline,
+        reason: activeExplorationStep.reason,
+        evalLabel: formatEvalLabel(
+          activeExplorationStep.evalAfter.evalCpWhite,
+          activeExplorationStep.evalAfter.mateWhite
+        ),
+        pvSan: activeExplorationStep.refutationPvSan,
+      };
+    }
+    if (activeMove) {
+      const prefix =
+        activeMove.side === 'w'
+          ? `${activeMove.moveNumber}.`
+          : `${activeMove.moveNumber}...`;
+      const isBad = ['inaccuracy', 'mistake', 'miss', 'blunder'].includes(
+        activeMove.classification
+      );
+      return {
+        isPending: false,
+        classification: activeMove.classification,
+        headline:
+          activeMove.coachHeadline ??
+          `${prefix} ${activeMove.san} — ${
+            CLASSIFICATION_META[activeMove.classification].label.toLowerCase()
+          }`,
+        reason: activeMove.coachComment,
+        evalLabel: formatEvalLabel(
+          activeMove.evalAfterWhiteCp,
+          activeMove.mateAfterWhite
+        ),
+        pvSan: isBad
+          ? activeMove.pvSan
+          : activeMove.refutationPvSan ?? activeMove.pvSan,
+      };
+    }
+    return null;
+  }, [explorationBranch, activeExplorationStep, activeMove]);
+
+  const isInCustomOrPvMode = Boolean(explorationBranch || pvMode);
+
+  const renderCoachBubble = (compact: boolean) => {
+    if (!coachCard) {
+      return (
+        <div
+          className={`rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] ${
+            compact ? 'px-3 py-2' : 'p-3.5'
+          } text-xs text-[var(--text-muted)]`}
+        >
+          Начальная позиция партии. Нажмите «Далее» или сделайте любой ход на доске.
+        </div>
+      );
+    }
+
+    const meta = CLASSIFICATION_META[coachCard.classification];
+    const palette = BADGE_PALETTE[coachCard.classification];
+
+    return (
+      <div
+        className={`rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] ${
+          compact ? 'px-3 py-2' : 'p-3.5'
+        }`}
+      >
+        <div className="flex items-start gap-2.5">
+          {/* Emblem / Spinner */}
+          <div
+            className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-mono text-xs font-extrabold shadow-sm"
+            style={{
+              backgroundColor: coachCard.isPending
+                ? 'var(--bg-surface-2)'
+                : palette.bgColor,
+              color: coachCard.isPending
+                ? 'var(--accent)'
+                : palette.textColor ?? '#ffffff',
+            }}
+            title={meta.label}
+          >
+            {coachCard.isPending ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              meta.shortBadge
+            )}
+          </div>
+
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-2">
+              <div className="truncate text-xs font-bold text-[var(--text-primary)] sm:text-sm">
+                {coachCard.headline}
+              </div>
+              <span className="shrink-0 rounded-md bg-[var(--bg-deep)] px-1.5 py-0.5 font-mono text-[11px] font-bold text-[var(--text-primary)] ring-1 ring-[var(--border-subtle)]">
+                {coachCard.evalLabel}
+              </span>
+            </div>
+
+            <p className="mt-0.5 text-xs leading-snug text-[var(--text-secondary)]">
+              {coachCard.reason}
+            </p>
+
+            {/* Chip for custom What-If branch */}
+            {explorationBranch && (
+              <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1 rounded-md bg-[var(--info-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--info)] ring-1 ring-[var(--info-border)]">
+                  Свой вариант (от хода {Math.max(1, Math.ceil(explorationBranch.anchorPly / 2))})
+                </span>
+                <button
+                  type="button"
+                  onClick={stepBackExploration}
+                  className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-primary)] hover:border-[var(--accent-border)]"
+                >
+                  <Undo2 className="h-3 w-3" />
+                  Шаг назад
+                </button>
+              </div>
+            )}
+
+            {/* Interactive PV moves when "Показать" is active */}
+            {pvMode && pvFrames.length > 0 && (
+              <div className="mt-1.5 flex flex-wrap items-center gap-1 rounded-lg border border-[var(--info-border)] bg-[var(--info-soft)] px-2 py-1 text-[11px]">
+                <span className="mr-1 font-semibold text-[var(--info)]">
+                  Линия:
+                </span>
+                {pvFrames.map((f, idx) => (
+                  <button
+                    key={`${f.san}-${idx}`}
+                    type="button"
+                    onClick={() => setPvStep(idx + 1)}
+                    className={`rounded px-1.5 py-0.5 font-mono transition ${
+                      pvStep === idx + 1
+                        ? 'bg-[var(--info)] font-bold text-white'
+                        : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface)]'
+                    }`}
+                  >
+                    {f.san}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Retry feedback */}
+            {retryMode && retryFeedback && (
+              <div
+                className={`mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs ${
+                  retryFeedback.kind === 'success'
+                    ? 'border-[var(--success-border)] bg-[var(--success-soft)] text-[var(--success)]'
+                    : retryFeedback.kind === 'try_again'
+                      ? 'border-[var(--warning-border)] bg-[var(--warning-soft)] text-[var(--warning)]'
+                      : 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                }`}
+              >
+                <span>{retryFeedback.text}</span>
+                {retryFeedback.kind === 'try_again' && activeMove && (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRetryMoveResult(null);
+                        setRetryFeedback({
+                          kind: 'prompt',
+                          text: 'Попробуйте другой ход на доске.',
+                        });
+                      }}
+                      className="inline-flex items-center gap-1 rounded bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-semibold text-[var(--text-primary)]"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      Ещё раз
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRetryMode(false);
+                        setRetryFeedback(null);
+                        setRetryMoveResult(null);
+                      }}
+                      className="text-[11px] font-semibold underline"
+                    >
+                      Ответ ({activeMove.bestMoveSan})
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const renderOverviewPanel = () => {
+    if (!report) return null;
+    return (
+      <div className="space-y-4">
+        <div className="grid grid-cols-2 gap-3">
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-3 text-center">
+            <div className="text-[11px] font-medium text-[var(--text-muted)]">
+              ♔ {report.game.headers.white}
+            </div>
+            <div className="mt-1 font-mono text-2xl font-bold text-[var(--text-primary)]">
+              {report.white.accuracy.toFixed(1)}%
+            </div>
+            <div className="mt-1 flex items-center justify-center gap-2 font-mono text-[11px] text-[var(--text-secondary)]">
+              <span>~{report.white.estimatedElo} Elo</span>
+              <span>·</span>
+              <span>ACPL {report.white.acpl}</span>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-3 text-center">
+            <div className="text-[11px] font-medium text-[var(--text-muted)]">
+              ♚ {report.game.headers.black}
+            </div>
+            <div className="mt-1 font-mono text-2xl font-bold text-[var(--text-primary)]">
+              {report.black.accuracy.toFixed(1)}%
+            </div>
+            <div className="mt-1 flex items-center justify-center gap-2 font-mono text-[11px] text-[var(--text-secondary)]">
+              <span>~{report.black.estimatedElo} Elo</span>
+              <span>·</span>
+              <span>ACPL {report.black.acpl}</span>
+            </div>
+          </div>
+        </div>
+
+        <EvalGraph
+          moves={report.moves}
+          activePly={activePly}
+          onSelectPly={jumpToPly}
+        />
+
+        <div className="space-y-1.5">
+          <div className="text-xs font-semibold text-[var(--text-muted)]">
+            Оценка по стадиям партии
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            {report.phases.map((p) => (
+              <div
+                key={p.phase}
+                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-2.5 text-center text-xs"
+              >
+                <div className="font-semibold text-[var(--text-primary)]">
+                  {p.label}
+                </div>
+                <div className="mt-1 text-[11px] text-[var(--text-secondary)]">
+                  ♔ {p.whiteVerdict}
+                </div>
+                <div className="text-[11px] text-[var(--text-secondary)]">
+                  ♚ {p.blackVerdict}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="space-y-1">
+          <div className="flex items-center justify-between px-2 text-[11px] font-semibold text-[var(--text-muted)]">
+            <span>Категория хода</span>
+            <div className="flex w-24 justify-between font-mono">
+              <span>Белые</span>
+              <span>Чёрные</span>
+            </div>
+          </div>
+          <div className="divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-deep)]">
+            {BREAKDOWN_ORDER.map((cls) => {
+              const meta = CLASSIFICATION_META[cls];
+              const wCount = report.white.counts[cls];
+              const bCount = report.black.counts[cls];
+              if (wCount === 0 && bCount === 0) return null;
+              return (
+                <div
+                  key={cls}
+                  className="flex items-center justify-between px-3 py-1.5 text-xs"
+                >
+                  <span
+                    className="inline-flex items-center gap-2 font-medium"
+                    style={{ color: meta.colorVar }}
+                  >
+                    <span className="inline-flex h-5 w-6 items-center justify-center rounded font-mono text-[11px] font-bold">
+                      {meta.shortBadge}
+                    </span>
+                    {meta.label}
+                  </span>
+                  <div className="flex w-20 justify-between font-mono text-xs font-semibold text-[var(--text-primary)]">
+                    <span>{wCount}</span>
+                    <span>{bCount}</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => jumpToPly(report.keyMomentPlies[0] ?? 1)}
+          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent)] py-2.5 text-xs font-semibold text-[var(--accent-contrast)] transition hover:bg-[var(--accent-hover)]"
+        >
+          <Play className="h-4 w-4" />
+          Начать разбор по ходам
+        </button>
+      </div>
+    );
+  };
+
+  const renderActionButtons = () => {
+    if (!report) return null;
+    const hasPv = Boolean(coachCard && coachCard.pvSan.length > 0 && !retryMode);
+
+    return (
+      <div className="grid grid-cols-4 gap-1.5">
+        {/* Показать / Скрыть линию */}
+        <button
+          type="button"
+          disabled={!hasPv}
+          onClick={() => {
+            if (pvMode) {
+              setPvMode(false);
+              setPvStep(0);
+            } else {
+              setPvMode(true);
+              setPvStep(1);
+            }
+          }}
+          className={`inline-flex items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-xs font-semibold transition disabled:opacity-40 ${
+            pvMode
+              ? 'border-[var(--info-border)] bg-[var(--info-soft)] text-[var(--info)]'
+              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-border)]'
+          }`}
+        >
+          <Lightbulb className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">{pvMode ? 'Скрыть' : 'Показать'}</span>
+        </button>
+
+        {/* Лучшие стрелки */}
+        <button
+          type="button"
+          onClick={() => setShowBestArrow((v) => !v)}
+          className={`inline-flex items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-xs font-semibold transition ${
+            showBestArrow
+              ? 'border-[var(--success-border)] bg-[var(--success-soft)] text-[var(--success)]'
+              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)]'
+          }`}
+        >
+          {showBestArrow ? (
+            <Eye className="h-3.5 w-3.5 shrink-0" />
+          ) : (
+            <EyeOff className="h-3.5 w-3.5 shrink-0" />
+          )}
+          <span className="truncate">Лучшие</span>
+        </button>
+
+        {/* Повтор */}
+        <button
+          type="button"
+          disabled={!canRetryActiveMove && !retryMode}
+          onClick={() => {
+            if (!activeMove) return;
+            if (retryMode) {
+              setRetryMode(false);
+              setRetryFeedback(null);
+              setRetryMoveResult(null);
+            } else {
+              setPvMode(false);
+              setPvStep(0);
+              setRetryMode(true);
+              setRetryMoveResult(null);
+              setRetryFeedback({
+                kind: 'prompt',
+                text: `Найдите лучший ход за ${
+                  activeMove.side === 'w' ? 'белых' : 'чёрных'
+                }!`,
+              });
+            }
+          }}
+          className={`inline-flex items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-xs font-semibold transition disabled:opacity-35 ${
+            retryMode
+              ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--warning-border)]'
+          }`}
+        >
+          <Target className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">{retryMode ? 'Отмена' : 'Повтор'}</span>
+        </button>
+
+        {/* Далее или Возобновить */}
+        {isInCustomOrPvMode ? (
+          <button
+            type="button"
+            onClick={() => {
+              const targetPly = explorationBranch?.anchorPly ?? activePly;
+              resetSubModes();
+              setActivePly(targetPly);
+            }}
+            className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#16a34a] px-2 py-2.5 text-xs font-bold text-white shadow-sm transition hover:brightness-110"
+          >
+            <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">Возобновить</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={activePly >= report.moves.length}
+            onClick={() => jumpToPly(activePly + 1)}
+            className="inline-flex items-center justify-center gap-1 rounded-xl bg-[var(--accent)] px-2 py-2.5 text-xs font-bold text-[var(--accent-contrast)] shadow-sm transition hover:bg-[var(--accent-hover)] disabled:opacity-40"
+          >
+            <span className="truncate">Далее</span>
+            <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+          </button>
+        )}
+      </div>
+    );
+  };
+
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
       {/* Панель загрузки PGN / URL */}
       {(showInputPanel || !report) && (
         <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5">
@@ -598,552 +1418,430 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
 
       {/* Основной интерфейс разбора */}
       {report && (
-        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,540px)_1fr] lg:gap-6">
-          {/* Левая колонка: игроки, EvalBar + доска, навигация, график */}
-          <div className="flex flex-col gap-2.5">
-            <div className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs">
-              <div className="flex items-center gap-2 truncate">
-                <span className="font-semibold text-[var(--text-primary)]">
-                  {orientation === 'white'
-                    ? `♚ ${report.game.headers.black}`
-                    : `♔ ${report.game.headers.white}`}
-                </span>
-                {(orientation === 'white'
-                  ? report.game.headers.blackElo
-                  : report.game.headers.whiteElo) && (
-                  <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                    (
-                    {orientation === 'white'
-                      ? report.game.headers.blackElo
-                      : report.game.headers.whiteElo}
-                    )
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="rounded bg-[var(--bg-surface-2)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-muted)]">
-                  гл. {report.depth}
-                </span>
-                {!showInputPanel && (
-                  <button
-                    type="button"
-                    onClick={() => setShowInputPanel(true)}
-                    className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent)] hover:border-[var(--accent-border)]"
-                  >
-                    Новая партия
-                  </button>
-                )}
-              </div>
-            </div>
+        <>
+          {/* Компактная верхняя панель на мобильном (1 строка) */}
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs lg:hidden">
+            <button
+              type="button"
+              onClick={() => setShowInputPanel((v) => !v)}
+              className="inline-flex items-center gap-1 font-medium text-[var(--accent)]"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Новая
+            </button>
 
-            <div className="flex items-stretch gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2">
-              <EvalBar
-                evalCpWhite={currentBoardState.evalCpWhite}
-                mateWhite={currentBoardState.mateWhite}
-                orientation={orientation}
-              />
-              <div className="min-w-0 flex-1">
-                <ChessBoard
-                  fen={currentBoardState.fen}
-                  orientation={orientation}
-                  playerColor={
-                    retryMode && activeMove
-                      ? activeMove.side === 'w'
-                        ? 'white'
-                        : 'black'
-                      : orientation
-                  }
-                  interactive={retryDests.size > 0}
-                  movableColor={
-                    retryDests.size > 0 && activeMove
-                      ? activeMove.side === 'w'
-                        ? 'white'
-                        : 'black'
-                      : undefined
-                  }
-                  dests={retryDests}
-                  lastMove={currentBoardState.lastMove}
-                  autoShapes={boardArrows}
-                  onMove={(orig, dest) => {
-                    void handleRetryMove(orig, dest);
-                  }}
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs">
-              <div className="flex items-center gap-2 truncate">
-                <span className="font-semibold text-[var(--text-primary)]">
-                  {orientation === 'white'
-                    ? `♔ ${report.game.headers.white}`
-                    : `♚ ${report.game.headers.black}`}
-                </span>
-                {(orientation === 'white'
-                  ? report.game.headers.whiteElo
-                  : report.game.headers.blackElo) && (
-                  <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                    (
-                    {orientation === 'white'
-                      ? report.game.headers.whiteElo
-                      : report.game.headers.blackElo}
-                    )
-                  </span>
-                )}
-              </div>
-              <span className="font-mono text-[11px] text-[var(--accent)]">
-                {report.game.headers.result}
-              </span>
-            </div>
-
-            {/* Навигация */}
-            <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5">
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => jumpToPly(0)}
-                  disabled={activePly === 0}
-                  aria-label="В начало"
-                  className="rounded-lg p-2 text-[var(--text-secondary)] hover:bg-[var(--bg-surface-2)] disabled:opacity-35"
-                >
-                  <ChevronsLeft className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => jumpToPly(activePly - 1)}
-                  disabled={activePly === 0}
-                  aria-label="Предыдущий ход"
-                  className="rounded-lg p-2 text-[var(--text-secondary)] hover:bg-[var(--bg-surface-2)] disabled:opacity-35"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => jumpToPly(activePly + 1)}
-                  disabled={activePly >= report.moves.length}
-                  aria-label="Следующий ход"
-                  className="rounded-lg p-2 text-[var(--text-secondary)] hover:bg-[var(--bg-surface-2)] disabled:opacity-35"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => jumpToPly(report.moves.length)}
-                  disabled={activePly >= report.moves.length}
-                  aria-label="В конец"
-                  className="rounded-lg p-2 text-[var(--text-secondary)] hover:bg-[var(--bg-surface-2)] disabled:opacity-35"
-                >
-                  <ChevronsRight className="h-4 w-4" />
-                </button>
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setOrientation((o) => (o === 'white' ? 'black' : 'white'))
-                  }
-                  title="Повернуть доску"
-                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                >
-                  <ArrowLeftRight className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Перевернуть</span>
-                </button>
-
-                {report.keyMomentPlies.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={jumpToNextKeyMoment}
-                    className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent-soft)] px-2.5 py-1.5 text-xs font-semibold text-[var(--accent)] ring-1 ring-[var(--accent-border)] transition hover:brightness-95"
-                  >
-                    <Zap className="h-3.5 w-3.5" />
-                    Ключевой момент
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <EvalGraph
-              moves={report.moves}
-              activePly={activePly}
-              onSelectPly={jumpToPly}
-            />
-          </div>
-
-          {/* Правая колонка: Обзор / Разбор */}
-          <div className="flex flex-col gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-            <div className="flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-1">
+            <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-0.5">
               <button
                 type="button"
                 onClick={() => setRightTab('overview')}
-                className={`flex-1 rounded-md py-1.5 text-xs font-semibold transition ${
+                className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${
                   rightTab === 'overview'
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'text-[var(--text-muted)]'
                 }`}
               >
-                Обзор партии
+                Обзор
               </button>
               <button
                 type="button"
                 onClick={() => setRightTab('moves')}
-                className={`flex-1 rounded-md py-1.5 text-xs font-semibold transition ${
+                className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${
                   rightTab === 'moves'
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'text-[var(--text-muted)]'
                 }`}
               >
-                Разбор и тренер
+                Разбор
               </button>
             </div>
 
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() =>
+                  setOrientation((o) => (o === 'white' ? 'black' : 'white'))
+                }
+                title="Повернуть доску"
+                className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-1 text-[var(--text-secondary)]"
+              >
+                <ArrowLeftRight className="h-3.5 w-3.5" />
+              </button>
+              <span className="rounded bg-[var(--bg-surface-2)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-muted)]">
+                гл. {report.depth}
+              </span>
+            </div>
+          </div>
+
+          {/* Мобильный режим: Обзор ИЛИ Одноэкранный Разбор */}
+          <div className="flex flex-col gap-2 lg:hidden">
             {rightTab === 'overview' ? (
-              <div className="space-y-4">
-                {/* Карточки точности */}
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-3 text-center">
-                    <div className="text-[11px] font-medium text-[var(--text-muted)]">
-                      ♔ {report.game.headers.white}
-                    </div>
-                    <div className="mt-1 font-mono text-2xl font-bold text-[var(--text-primary)]">
-                      {report.white.accuracy.toFixed(1)}%
-                    </div>
-                    <div className="mt-1 flex items-center justify-center gap-2 font-mono text-[11px] text-[var(--text-secondary)]">
-                      <span>~{report.white.estimatedElo} Elo</span>
-                      <span>·</span>
-                      <span>ACPL {report.white.acpl}</span>
-                    </div>
-                  </div>
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5">
+                {renderOverviewPanel()}
+              </div>
+            ) : (
+              <>
+                {/* 1. Тренер над доской */}
+                {renderCoachBubble(true)}
 
-                  <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-3 text-center">
-                    <div className="text-[11px] font-medium text-[var(--text-muted)]">
-                      ♚ {report.game.headers.black}
-                    </div>
-                    <div className="mt-1 font-mono text-2xl font-bold text-[var(--text-primary)]">
-                      {report.black.accuracy.toFixed(1)}%
-                    </div>
-                    <div className="mt-1 flex items-center justify-center gap-2 font-mono text-[11px] text-[var(--text-secondary)]">
-                      <span>~{report.black.estimatedElo} Elo</span>
-                      <span>·</span>
-                      <span>ACPL {report.black.acpl}</span>
-                    </div>
+                {/* 2. Доска + EvalBar + накладной значок */}
+                <div className="flex items-stretch gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5">
+                  <EvalBar
+                    evalCpWhite={currentBoardState.evalCpWhite}
+                    mateWhite={currentBoardState.mateWhite}
+                    orientation={orientation}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <ChessBoard
+                      fen={currentBoardState.fen}
+                      orientation={orientation}
+                      playerColor={boardTurnColor}
+                      interactive={boardDests.size > 0}
+                      movableColor={boardDests.size > 0 ? boardTurnColor : undefined}
+                      dests={boardDests}
+                      lastMove={currentBoardState.lastMove}
+                      autoShapes={boardArrows}
+                      moveBadge={activeBoardBadge}
+                      onMove={handleBoardMove}
+                    />
                   </div>
                 </div>
 
-                {/* Фазы партии */}
-                <div className="space-y-1.5">
-                  <div className="text-xs font-semibold text-[var(--text-muted)]">
-                    Оценка по стадиям партии
-                  </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    {report.phases.map((p) => (
-                      <div
-                        key={p.phase}
-                        className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-2.5 text-center text-xs"
-                      >
-                        <div className="font-semibold text-[var(--text-primary)]">
-                          {p.label}
-                        </div>
-                        <div className="mt-1 text-[11px] text-[var(--text-secondary)]">
-                          ♔ {p.whiteVerdict}
-                        </div>
-                        <div className="text-[11px] text-[var(--text-secondary)]">
-                          ♚ {p.blackVerdict}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                {/* 3. Горизонтальная лента ходов */}
+                <div className="flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-1">
+                  <button
+                    type="button"
+                    onClick={() => jumpToPly(activePly - 1)}
+                    disabled={activePly === 0}
+                    aria-label="Предыдущий ход"
+                    className="shrink-0 rounded-lg p-1.5 text-[var(--text-secondary)] disabled:opacity-35"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
 
-                {/* Таблица классификаций */}
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between px-2 text-[11px] font-semibold text-[var(--text-muted)]">
-                    <span>Категория хода</span>
-                    <div className="flex w-24 justify-between font-mono">
-                      <span>Белые</span>
-                      <span>Чёрные</span>
-                    </div>
-                  </div>
-                  <div className="divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-deep)]">
-                    {BREAKDOWN_ORDER.map((cls) => {
-                      const meta = CLASSIFICATION_META[cls];
-                      const wCount = report.white.counts[cls];
-                      const bCount = report.black.counts[cls];
-                      if (wCount === 0 && bCount === 0) return null;
+                  <div
+                    ref={mobileRibbonRef}
+                    className="flex flex-1 items-center gap-1 overflow-x-auto py-0.5 font-mono text-xs whitespace-nowrap"
+                  >
+                    {report.moves.map((m) => {
+                      const badge = CLASSIFICATION_META[m.classification];
+                      const showMini = [
+                        'brilliant',
+                        'great',
+                        'inaccuracy',
+                        'mistake',
+                        'miss',
+                        'blunder',
+                      ].includes(m.classification);
                       return (
-                        <div
-                          key={cls}
-                          className="flex items-center justify-between px-3 py-1.5 text-xs"
+                        <button
+                          key={m.ply}
+                          data-ply={m.ply}
+                          type="button"
+                          onClick={() => jumpToPly(m.ply)}
+                          className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 transition ${
+                            activePly === m.ply && !explorationBranch
+                              ? 'bg-[var(--accent-soft)] font-bold text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
+                              : 'text-[var(--text-secondary)]'
+                          }`}
                         >
-                          <span
-                            className="inline-flex items-center gap-2 font-medium"
-                            style={{ color: meta.colorVar }}
-                          >
-                            <span className="inline-flex h-5 w-6 items-center justify-center rounded font-mono text-[11px] font-bold">
-                              {meta.shortBadge}
-                            </span>
-                            {meta.label}
+                          <span className="text-[10px] text-[var(--text-muted)]">
+                            {m.side === 'w' ? `${m.moveNumber}.` : ''}
                           </span>
-                          <div className="flex w-20 justify-between font-mono text-xs font-semibold text-[var(--text-primary)]">
-                            <span>{wCount}</span>
-                            <span>{bCount}</span>
-                          </div>
-                        </div>
+                          <span>{m.san}</span>
+                          {showMini && (
+                            <span
+                              className="text-[10px] font-bold"
+                              style={{ color: badge.colorVar }}
+                            >
+                              {badge.shortBadge}
+                            </span>
+                          )}
+                        </button>
                       );
                     })}
                   </div>
+
+                  {report.keyMomentPlies.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={jumpToNextKeyMoment}
+                      title="Следующий ключевой момент"
+                      className="shrink-0 rounded-lg bg-[var(--accent-soft)] p-1.5 text-[var(--accent)]"
+                    >
+                      <Zap className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => jumpToPly(activePly + 1)}
+                    disabled={activePly >= report.moves.length}
+                    aria-label="Следующий ход"
+                    className="shrink-0 rounded-lg p-1.5 text-[var(--text-secondary)] disabled:opacity-35"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    jumpToPly(report.keyMomentPlies[0] ?? 1);
-                  }}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent)] py-2.5 text-xs font-semibold text-[var(--accent-contrast)] transition hover:bg-[var(--accent-hover)]"
-                >
-                  <Play className="h-4 w-4" />
-                  Начать разбор по ходам
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {/* Карточка тренера */}
-                {activeMove ? (
-                  <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-3.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-xs font-bold"
-                          style={{
-                            color:
-                              CLASSIFICATION_META[activeMove.classification]
-                                .colorVar,
-                            backgroundColor:
-                              CLASSIFICATION_META[activeMove.classification]
-                                .bgVar,
-                            borderColor:
-                              CLASSIFICATION_META[activeMove.classification]
-                                .borderVar,
-                          }}
-                        >
-                          {
-                            CLASSIFICATION_META[activeMove.classification]
-                              .shortBadge
-                          }{' '}
-                          {CLASSIFICATION_META[activeMove.classification].label}
-                        </span>
-                        <span className="font-mono text-sm font-bold text-[var(--text-primary)]">
-                          {activeMove.side === 'w'
-                            ? `${activeMove.moveNumber}.`
-                            : `${activeMove.moveNumber}...`}{' '}
-                          {activeMove.san}
-                        </span>
-                      </div>
-
-                      <span className="font-mono text-xs font-semibold text-[var(--accent)]">
-                        {formatEvalLabel(
-                          activeMove.evalAfterWhiteCp,
-                          activeMove.mateAfterWhite
-                        )}
-                      </span>
-                    </div>
-
-                    <p className="mt-2 text-xs leading-relaxed text-[var(--text-primary)]">
-                      {activeMove.coachComment}
-                    </p>
-
-                    {/* Кнопки лучшей линии и Retry */}
-                    <div className="mt-3 flex flex-wrap items-center gap-2">
-                      {activeMove.pvSan.length > 0 && !retryMode && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (pvMode) {
-                              setPvMode(false);
-                              setPvStep(0);
-                            } else {
-                              setPvMode(true);
-                              setPvStep(1);
-                            }
-                          }}
-                          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
-                            pvMode
-                              ? 'border-[var(--info-border)] bg-[var(--info-soft)] text-[var(--info)]'
-                              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-border)]'
-                          }`}
-                        >
-                          <Play className="h-3.5 w-3.5" />
-                          {pvMode ? 'Выйти из линии' : 'Показать лучшую линию'}
-                        </button>
-                      )}
-
-                      {canRetryActiveMove && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (retryMode) {
-                              setRetryMode(false);
-                              setRetryFeedback(null);
-                              setRetryMoveResult(null);
-                            } else {
-                              setPvMode(false);
-                              setRetryMode(true);
-                              setRetryMoveResult(null);
-                              setRetryFeedback({
-                                kind: 'prompt',
-                                text: `Сделайте на доске лучший ход за ${
-                                  activeMove.side === 'w' ? 'белых' : 'чёрных'
-                                }!`,
-                              });
-                            }
-                          }}
-                          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
-                            retryMode
-                              ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                              : 'border-[var(--warning-border)] bg-[var(--warning-soft)] text-[var(--warning)] hover:brightness-95'
-                          }`}
-                        >
-                          <Target className="h-3.5 w-3.5" />
-                          {retryMode ? 'Отменить повтор' : 'Попробовать снова'}
-                        </button>
-                      )}
-                    </div>
-
-                    {/* Шаги PV-линии */}
-                    {pvMode && pvFrames.length > 0 && (
-                      <div className="mt-2.5 flex items-center justify-between gap-2 rounded-lg border border-[var(--info-border)] bg-[var(--info-soft)] px-2.5 py-1.5 text-xs">
-                        <span className="truncate font-mono text-[var(--info)]">
-                          Линия: {activeMove.pvSan.join(' ')}
-                        </span>
-                        <div className="flex shrink-0 items-center gap-1">
-                          <button
-                            type="button"
-                            disabled={pvStep <= 1}
-                            onClick={() => setPvStep((s) => Math.max(1, s - 1))}
-                            className="rounded p-1 text-[var(--info)] disabled:opacity-35"
-                          >
-                            <ChevronLeft className="h-3.5 w-3.5" />
-                          </button>
-                          <span className="font-mono text-[11px] text-[var(--info)]">
-                            {pvStep}/{pvFrames.length}
-                          </span>
-                          <button
-                            type="button"
-                            disabled={pvStep >= pvFrames.length}
-                            onClick={() =>
-                              setPvStep((s) => Math.min(pvFrames.length, s + 1))
-                            }
-                            className="rounded p-1 text-[var(--info)] disabled:opacity-35"
-                          >
-                            <ChevronRight className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Обратная связь Retry */}
-                    {retryMode && retryFeedback && (
-                      <div
-                        className={`mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
-                          retryFeedback.kind === 'success'
-                            ? 'border-[var(--success-border)] bg-[var(--success-soft)] text-[var(--success)]'
-                            : retryFeedback.kind === 'try_again'
-                              ? 'border-[var(--warning-border)] bg-[var(--warning-soft)] text-[var(--warning)]'
-                              : 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                        }`}
-                      >
-                        <span>{retryFeedback.text}</span>
-                        {retryFeedback.kind === 'try_again' && (
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setRetryMoveResult(null);
-                                setRetryFeedback({
-                                  kind: 'prompt',
-                                  text: 'Попробуйте другой ход на доске.',
-                                });
-                              }}
-                              className="inline-flex items-center gap-1 rounded bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-semibold text-[var(--text-primary)]"
-                            >
-                              <RotateCcw className="h-3 w-3" />
-                              Ещё раз
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setRetryMode(false);
-                                setRetryFeedback(null);
-                                setRetryMoveResult(null);
-                              }}
-                              className="text-[11px] font-semibold underline"
-                            >
-                              Показать ответ ({activeMove.bestMoveSan})
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-3.5 text-xs text-[var(--text-muted)]">
-                    Начальная позиция партии. Нажмите «▶» или выберите ход ниже.
-                  </div>
-                )}
-
-                {/* 2-колоночный список ходов */}
-                <div className="max-h-72 overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-2">
-                  <div className="space-y-0.5 font-mono text-xs">
-                    {movePairs.map((pair) => (
-                      <div
-                        key={pair.moveNumber}
-                        className="grid grid-cols-[2.2rem_1fr_1fr] items-center gap-1"
-                      >
-                        <span className="text-right text-[11px] text-[var(--text-muted)]">
-                          {pair.moveNumber}.
-                        </span>
-                        {[pair.white, pair.black].map((m, idx) =>
-                          m ? (
-                            <button
-                              key={m.ply}
-                              type="button"
-                              onClick={() => jumpToPly(m.ply)}
-                              className={`flex items-center justify-between gap-1 rounded-md px-2 py-1 text-left transition ${
-                                activePly === m.ply
-                                  ? 'bg-[var(--accent-soft)] font-bold text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
-                                  : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface)]'
-                              }`}
-                            >
-                              <span className="truncate">{m.san}</span>
-                              {['brilliant', 'great', 'inaccuracy', 'mistake', 'miss', 'blunder'].includes(
-                                m.classification
-                              ) && (
-                                <span
-                                  className="shrink-0 text-[10px] font-bold"
-                                  style={{
-                                    color:
-                                      CLASSIFICATION_META[m.classification]
-                                        .colorVar,
-                                  }}
-                                >
-                                  {
-                                    CLASSIFICATION_META[m.classification]
-                                      .shortBadge
-                                  }
-                                </span>
-                              )}
-                            </button>
-                          ) : (
-                            <span key={`empty-${pair.moveNumber}-${idx}`} />
-                          )
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
+                {/* 4. Нижняя панель действий */}
+                {renderActionButtons()}
+              </>
             )}
           </div>
-        </div>
+
+          {/* Десктопный 2-колоночный режим */}
+          <div className="hidden grid-cols-[minmax(0,540px)_1fr] items-start gap-6 lg:grid">
+            {/* Левая колонка: игроки, EvalBar + доска, навигация, график */}
+            <div className="flex flex-col gap-2.5">
+              <div className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs">
+                <div className="flex items-center gap-2 truncate">
+                  <span className="font-semibold text-[var(--text-primary)]">
+                    {orientation === 'white'
+                      ? `♚ ${report.game.headers.black}`
+                      : `♔ ${report.game.headers.white}`}
+                  </span>
+                  {(orientation === 'white'
+                    ? report.game.headers.blackElo
+                    : report.game.headers.whiteElo) && (
+                    <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                      (
+                      {orientation === 'white'
+                        ? report.game.headers.blackElo
+                        : report.game.headers.whiteElo}
+                      )
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="rounded bg-[var(--bg-surface-2)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-muted)]">
+                    гл. {report.depth}
+                  </span>
+                  {!showInputPanel && (
+                    <button
+                      type="button"
+                      onClick={() => setShowInputPanel(true)}
+                      className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent)] hover:border-[var(--accent-border)]"
+                    >
+                      Новая партия
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-stretch gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2">
+                <EvalBar
+                  evalCpWhite={currentBoardState.evalCpWhite}
+                  mateWhite={currentBoardState.mateWhite}
+                  orientation={orientation}
+                />
+                <div className="min-w-0 flex-1">
+                  <ChessBoard
+                    fen={currentBoardState.fen}
+                    orientation={orientation}
+                    playerColor={boardTurnColor}
+                    interactive={boardDests.size > 0}
+                    movableColor={boardDests.size > 0 ? boardTurnColor : undefined}
+                    dests={boardDests}
+                    lastMove={currentBoardState.lastMove}
+                    autoShapes={boardArrows}
+                    moveBadge={activeBoardBadge}
+                    onMove={handleBoardMove}
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs">
+                <div className="flex items-center gap-2 truncate">
+                  <span className="font-semibold text-[var(--text-primary)]">
+                    {orientation === 'white'
+                      ? `♔ ${report.game.headers.white}`
+                      : `♚ ${report.game.headers.black}`}
+                  </span>
+                  {(orientation === 'white'
+                    ? report.game.headers.whiteElo
+                    : report.game.headers.blackElo) && (
+                    <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                      (
+                      {orientation === 'white'
+                        ? report.game.headers.whiteElo
+                        : report.game.headers.blackElo}
+                      )
+                    </span>
+                  )}
+                </div>
+                <span className="font-mono text-[11px] text-[var(--accent)]">
+                  {report.game.headers.result}
+                </span>
+              </div>
+
+              {/* Навигация */}
+              <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5">
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => jumpToPly(0)}
+                    disabled={activePly === 0}
+                    aria-label="В начало"
+                    className="rounded-lg p-2 text-[var(--text-secondary)] hover:bg-[var(--bg-surface-2)] disabled:opacity-35"
+                  >
+                    <ChevronsLeft className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => jumpToPly(activePly - 1)}
+                    disabled={activePly === 0}
+                    aria-label="Предыдущий ход"
+                    className="rounded-lg p-2 text-[var(--text-secondary)] hover:bg-[var(--bg-surface-2)] disabled:opacity-35"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => jumpToPly(activePly + 1)}
+                    disabled={activePly >= report.moves.length}
+                    aria-label="Следующий ход"
+                    className="rounded-lg p-2 text-[var(--text-secondary)] hover:bg-[var(--bg-surface-2)] disabled:opacity-35"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => jumpToPly(report.moves.length)}
+                    disabled={activePly >= report.moves.length}
+                    aria-label="В конец"
+                    className="rounded-lg p-2 text-[var(--text-secondary)] hover:bg-[var(--bg-surface-2)] disabled:opacity-35"
+                  >
+                    <ChevronsRight className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setOrientation((o) => (o === 'white' ? 'black' : 'white'))
+                    }
+                    title="Повернуть доску"
+                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  >
+                    <ArrowLeftRight className="h-3.5 w-3.5" />
+                    Перевернуть
+                  </button>
+
+                  {report.keyMomentPlies.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={jumpToNextKeyMoment}
+                      className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent-soft)] px-2.5 py-1.5 text-xs font-semibold text-[var(--accent)] ring-1 ring-[var(--accent-border)] transition hover:brightness-95"
+                    >
+                      <Zap className="h-3.5 w-3.5" />
+                      Ключевой момент
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <EvalGraph
+                moves={report.moves}
+                activePly={activePly}
+                onSelectPly={jumpToPly}
+              />
+            </div>
+
+            {/* Правая колонка: Обзор / Разбор */}
+            <div className="flex flex-col gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+              <div className="flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-1">
+                <button
+                  type="button"
+                  onClick={() => setRightTab('overview')}
+                  className={`flex-1 rounded-md py-1.5 text-xs font-semibold transition ${
+                    rightTab === 'overview'
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  Обзор партии
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRightTab('moves')}
+                  className={`flex-1 rounded-md py-1.5 text-xs font-semibold transition ${
+                    rightTab === 'moves'
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  Разбор и тренер
+                </button>
+              </div>
+
+              {rightTab === 'overview' ? (
+                renderOverviewPanel()
+              ) : (
+                <div className="space-y-3">
+                  {renderCoachBubble(false)}
+                  {renderActionButtons()}
+
+                  {/* 2-колоночный список ходов */}
+                  <div className="max-h-72 overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-2">
+                    <div className="space-y-0.5 font-mono text-xs">
+                      {movePairs.map((pair) => (
+                        <div
+                          key={pair.moveNumber}
+                          className="grid grid-cols-[2.2rem_1fr_1fr] items-center gap-1"
+                        >
+                          <span className="text-right text-[11px] text-[var(--text-muted)]">
+                            {pair.moveNumber}.
+                          </span>
+                          {[pair.white, pair.black].map((m, idx) =>
+                            m ? (
+                              <button
+                                key={m.ply}
+                                type="button"
+                                onClick={() => jumpToPly(m.ply)}
+                                className={`flex items-center justify-between gap-1 rounded-md px-2 py-1 text-left transition ${
+                                  activePly === m.ply && !explorationBranch
+                                    ? 'bg-[var(--accent-soft)] font-bold text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
+                                    : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface)]'
+                                }`}
+                              >
+                                <span className="truncate">{m.san}</span>
+                                {[
+                                  'brilliant',
+                                  'great',
+                                  'inaccuracy',
+                                  'mistake',
+                                  'miss',
+                                  'blunder',
+                                ].includes(m.classification) && (
+                                  <span
+                                    className="shrink-0 text-[10px] font-bold"
+                                    style={{
+                                      color:
+                                        CLASSIFICATION_META[m.classification]
+                                          .colorVar,
+                                    }}
+                                  >
+                                    {
+                                      CLASSIFICATION_META[m.classification]
+                                        .shortBadge
+                                    }
+                                  </span>
+                                )}
+                              </button>
+                            ) : (
+                              <span key={`empty-${pair.moveNumber}-${idx}`} />
+                            )
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </>
       )}
     </div>
   );

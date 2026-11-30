@@ -1,5 +1,5 @@
-export const APP_VERSION = '0.17.0';
-export const APP_VERSION_SHORT = 'v0.17.0';
+export const APP_VERSION = '0.18.0';
+export const APP_VERSION_SHORT = 'v0.18.0';
 export const SEEN_VERSION_STORAGE_KEY = 'gambitforge_seen_version_v1';
 
 export interface ChangelogEntry {
@@ -11,6 +11,17 @@ export interface ChangelogEntry {
 }
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.18.0',
+    shortVersion: 'v0.18.0',
+    date: '30 ноября 2026',
+    title: 'Разбор партий уровня Chess.com: свободные ходы и тактический тренер',
+    highlights: [
+      'Свободная проверка любых вариантов («А что если…»): двигайте фигуры на доске на любом ходу партии — Stockfish мгновенно оценит ваш ход, объяснит идею, а кнопка «Возобновить» вернёт обратно к партии.',
+      'Накладные значки классификации (!!, !, ★, 📖, ?!, ?, ??, ✕) прямо в углу целевой клетки на доске и строгая проверка настоящих блестящих жертв (!!).',
+      'Тактические объяснения тренера на русском языке (вилки, висячие фигуры, выигрыш материала, матовые угрозы) и компактный одноэкранный интерфейс на телефоне.',
+    ],
+  },
   {
     version: '0.17.0',
     shortVersion: 'v0.17.0',
