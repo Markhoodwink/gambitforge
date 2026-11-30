@@ -193,8 +193,15 @@ export function loadActiveSessionSnapshot(
       return null;
     }
 
-    const activeCard = parsed.queue[parsed.currentIndex];
-    if (!activeCard) {
+    const activeCard = parsed.queue[parsed.currentIndex] as
+      | Partial<SessionCard>
+      | undefined;
+    if (
+      !activeCard ||
+      typeof activeCard !== 'object' ||
+      typeof activeCard.nodeId !== 'string' ||
+      typeof activeCard.branchId !== 'string'
+    ) {
       return null;
     }
 

@@ -654,12 +654,16 @@ export function App() {
     ) {
       return new Map<cg.Key, cg.Key[]>();
     }
-    const chess = new Chess(boardFen);
-    const expectedTurn = activeBranch.playerColor === 'white' ? 'w' : 'b';
-    if (chess.turn() !== expectedTurn) {
+    try {
+      const chess = new Chess(boardFen);
+      const expectedTurn = activeBranch.playerColor === 'white' ? 'w' : 'b';
+      if (chess.turn() !== expectedTurn) {
+        return new Map<cg.Key, cg.Key[]>();
+      }
+      return getLegalDests(boardFen);
+    } catch {
       return new Map<cg.Key, cg.Key[]>();
     }
-    return getLegalDests(boardFen);
   }, [
     inspectedPly,
     boardFen,
@@ -670,7 +674,11 @@ export function App() {
   ]);
 
   const turnColor: cg.Color = useMemo(() => {
-    return new Chess(displayedFen).turn() === 'w' ? 'white' : 'black';
+    try {
+      return new Chess(displayedFen).turn() === 'w' ? 'white' : 'black';
+    } catch {
+      return 'white';
+    }
   }, [displayedFen]);
 
   const checkColor = useMemo(() => getCheckColor(displayedFen), [displayedFen]);

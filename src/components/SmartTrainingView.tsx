@@ -178,9 +178,13 @@ type CardUiState =
     };
 
 function getCheckColor(fen: string): cg.Color | false {
-  const chess = new Chess(fen);
-  if (!chess.inCheck()) return false;
-  return chess.turn() === 'w' ? 'white' : 'black';
+  try {
+    const chess = new Chess(fen);
+    if (!chess.inCheck()) return false;
+    return chess.turn() === 'w' ? 'white' : 'black';
+  } catch {
+    return false;
+  }
 }
 
 function formatShortCountdown(msRemaining: number): string {
@@ -1329,15 +1333,23 @@ export function SmartTrainingView({
     ) {
       return new Map<cg.Key, cg.Key[]>();
     }
-    const chess = new Chess(boardFen);
-    const expectedTurn = activePlayerColor === 'white' ? 'w' : 'b';
-    if (chess.turn() !== expectedTurn) return new Map<cg.Key, cg.Key[]>();
-    return getLegalDests(boardFen);
+    try {
+      const chess = new Chess(boardFen);
+      const expectedTurn = activePlayerColor === 'white' ? 'w' : 'b';
+      if (chess.turn() !== expectedTurn) return new Map<cg.Key, cg.Key[]>();
+      return getLegalDests(boardFen);
+    } catch {
+      return new Map<cg.Key, cg.Key[]>();
+    }
   }, [isPlanCheckCard, boardFen, currentCard, cardState.kind, activePlayerColor]);
 
   const turnColor: cg.Color = useMemo(() => {
     if (!boardFen) return 'white';
-    return new Chess(boardFen).turn() === 'w' ? 'white' : 'black';
+    try {
+      return new Chess(boardFen).turn() === 'w' ? 'white' : 'black';
+    } catch {
+      return 'white';
+    }
   }, [boardFen]);
 
   const checkColor = useMemo(

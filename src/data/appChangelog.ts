@@ -1,5 +1,5 @@
-export const APP_VERSION = '0.15.0';
-export const APP_VERSION_SHORT = 'v0.15.0';
+export const APP_VERSION = '0.15.1';
+export const APP_VERSION_SHORT = 'v0.15.1';
 export const SEEN_VERSION_STORAGE_KEY = 'gambitforge_seen_version_v1';
 
 export interface ChangelogEntry {
@@ -11,6 +11,17 @@ export interface ChangelogEntry {
 }
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.15.1',
+    shortVersion: 'v0.15.1',
+    date: '30 ноября 2026',
+    title: 'Хотфикс: защита от белого экрана, ErrorBoundary и smoke-тест рендера',
+    highlights: [
+      'Усилена валидация кеша сессии и профиля из localStorage: устаревшие или повреждённые записи от предыдущих версий больше не могут вызвать падение при старте.',
+      'Добавлен экран восстановления AppErrorBoundary: при любой непредвиденной ошибке отображается понятная карточка с кнопками обновления и безопасного сброса временного кэша.',
+      'Добавлен автоматический smoke-тест полного рендера <App /> в Vitest для чистых и мигрированных состояний.',
+    ],
+  },
   {
     version: '0.15.0',
     shortVersion: 'v0.15.0',

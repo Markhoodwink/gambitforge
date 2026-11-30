@@ -150,7 +150,11 @@ export function loadProfile(): UserProfile {
           ? parsed.planQuizHistory
           : {},
       ...(Array.isArray(parsed.enabledOpeningIds)
-        ? { enabledOpeningIds: parsed.enabledOpeningIds }
+        ? {
+            enabledOpeningIds: parsed.enabledOpeningIds.filter(
+              (id): id is string => typeof id === 'string' && id.length > 0
+            ),
+          }
         : {}),
       linkedAccounts:
         parsed.linkedAccounts && typeof parsed.linkedAccounts === 'object'
