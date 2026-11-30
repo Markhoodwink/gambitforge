@@ -1,9 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef } from 'react';
 import { Chessground } from 'chessground';
 import type { Api } from 'chessground/api';
 import type { Config } from 'chessground/config';
 import type { DrawShape } from 'chessground/draw';
 import type * as cg from 'chessground/types';
+import {
+  buildAutoShapesSignature,
+  buildBoardStateSignature,
+} from '../engine/boardConfigUtils';
 import { getTurnColorFromFen } from '../engine/openingGraph';
 
 export interface ChessBoardProps {
@@ -39,7 +43,7 @@ function dedupeHighlightWithArrowDest(shapes: DrawShape[]): DrawShape[] {
   );
 }
 
-export function ChessBoard({
+export const ChessBoard = memo(function ChessBoard({
   fen,
   orientation = 'white',
   playerColor,
@@ -54,6 +58,8 @@ export function ChessBoard({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const apiRef = useRef<Api | null>(null);
   const onMoveRef = useRef(onMove);
+  const lastBoardSigRef = useRef<string>('');
+  const lastShapesSigRef = useRef<string>('');
   const lastRectRef = useRef<{
     top: number;
     left: number;
@@ -119,6 +125,35 @@ export function ChessBoard({
     [autoShapes]
   );
 
+  const boardSig = useMemo(
+    () =>
+      buildBoardStateSignature({
+        fen,
+        orientation,
+        turnColor: resolvedTurnColor,
+        isInteractive,
+        movableColor: resolvedMovableColor,
+        dests,
+        lastMove,
+        check,
+      }),
+    [
+      fen,
+      orientation,
+      resolvedTurnColor,
+      isInteractive,
+      resolvedMovableColor,
+      dests,
+      lastMove,
+      check,
+    ]
+  );
+
+  const shapesSig = useMemo(
+    () => buildAutoShapesSignature(cleanShapes),
+    [cleanShapes]
+  );
+
   useEffect(() => {
     onMoveRef.current = onMove;
   }, [onMove]);
@@ -127,13 +162,15 @@ export function ChessBoard({
     const el = containerRef.current;
     if (!el) return;
 
+    // Always mount with viewOnly: false so chessground attaches touch/mouse
+    // listeners permanently; toggle interactivity via api.set() below.
     const initialConfig: Config = {
       fen,
       orientation,
       turnColor: resolvedTurnColor,
       lastMove,
       check,
-      viewOnly: !isInteractive,
+      viewOnly: false,
       coordinates: true,
       highlight: {
         lastMove: true,
@@ -153,8 +190,8 @@ export function ChessBoard({
       movable: {
         free: false,
         color: resolvedMovableColor,
-        dests,
-        showDests: true,
+        dests: isInteractive ? dests : new Map(),
+        showDests: isInteractive,
         rookCastle: true,
         events: {
           after: (orig, dest) => {
@@ -173,6 +210,11 @@ export function ChessBoard({
 
     const api = Chessground(el, initialConfig);
     apiRef.current = api;
+    if (!isInteractive) {
+      api.set({ viewOnly: true });
+    }
+    lastBoardSigRef.current = boardSig;
+    lastShapesSigRef.current = shapesSig;
     syncBoundsIfNeeded(false);
 
     const observer = new ResizeObserver(() => {
@@ -209,36 +251,52 @@ export function ChessBoard({
     const api = apiRef.current;
     if (!api) return;
 
-    api.set({
-      fen,
-      orientation,
-      turnColor: resolvedTurnColor,
-      lastMove,
-      check,
-      viewOnly: !isInteractive,
-      draggable: {
-        enabled: isInteractive,
-        showGhost: true,
-      },
-      selectable: {
-        enabled: isInteractive,
-      },
-      movable: {
-        free: false,
-        color: resolvedMovableColor,
-        dests,
-        showDests: true,
-      },
-      drawable: {
-        autoShapes: cleanShapes,
-      },
-    });
+    const boardChanged = boardSig !== lastBoardSigRef.current;
+    const shapesChanged = shapesSig !== lastShapesSigRef.current;
 
-    const rafId = window.requestAnimationFrame(() => {
-      syncBoundsIfNeeded(false);
-    });
-    return () => window.cancelAnimationFrame(rafId);
+    if (!boardChanged && !shapesChanged) {
+      return;
+    }
+
+    if (boardChanged) {
+      lastBoardSigRef.current = boardSig;
+      api.set({
+        fen,
+        orientation,
+        turnColor: resolvedTurnColor,
+        lastMove,
+        check,
+        viewOnly: !isInteractive,
+        draggable: {
+          enabled: isInteractive,
+          showGhost: true,
+        },
+        selectable: {
+          enabled: isInteractive,
+        },
+        movable: {
+          free: false,
+          color: resolvedMovableColor,
+          dests: isInteractive ? dests : new Map(),
+          showDests: isInteractive,
+        },
+      });
+    }
+
+    if (shapesChanged) {
+      lastShapesSigRef.current = shapesSig;
+      api.setAutoShapes(cleanShapes);
+    }
+
+    if (boardChanged) {
+      const rafId = window.requestAnimationFrame(() => {
+        syncBoundsIfNeeded(false);
+      });
+      return () => window.cancelAnimationFrame(rafId);
+    }
   }, [
+    boardSig,
+    shapesSig,
     fen,
     orientation,
     resolvedTurnColor,
@@ -255,9 +313,8 @@ export function ChessBoard({
     <div className="gambit-board relative aspect-square w-full select-none overflow-hidden rounded-xl">
       <div
         ref={containerRef}
-        onPointerDownCapture={() => syncBoundsIfNeeded(false)}
         className="relative aspect-square h-full w-full border-0 p-0"
       />
     </div>
   );
-}
+});

@@ -1,5 +1,5 @@
-export const APP_VERSION = '0.14.4';
-export const APP_VERSION_SHORT = 'v0.14.4';
+export const APP_VERSION = '0.14.5';
+export const APP_VERSION_SHORT = 'v0.14.5';
 export const SEEN_VERSION_STORAGE_KEY = 'gambitforge_seen_version_v1';
 
 export interface ChangelogEntry {
@@ -11,6 +11,17 @@ export interface ChangelogEntry {
 }
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.14.5',
+    shortVersion: 'v0.14.5',
+    date: '30 ноября 2026',
+    title: 'Хотфикс: клики по доске в «Тренировке», изоляция таймера и мобильная шапка',
+    highlights: [
+      'Исправлена некликабельная доска в «Тренировке»: chessground всегда монтируется с активными обработчиками касаний/мыши, а переключение viewOnly больше не теряет события.',
+      'Секундомер карточки изолирован, а ChessBoard сравнивает сигнатуру состояния и стрелок — таймер больше не сбрасывает выделение фигур.',
+      'Стрелки подсказок (svg.cg-shapes) теперь прозрачны для кликов, а на узких экранах (< 420px) логотип GambitForge больше не сжимается.',
+    ],
+  },
   {
     version: '0.14.4',
     shortVersion: 'v0.14.4',

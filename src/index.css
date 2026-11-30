@@ -293,8 +293,10 @@
 }
 
 /* Crisp Chess.com-style highlight rings (NEVER filled blobs) and sleek translucent arrows */
-.gambit-board .cg-wrap .cg-shapes {
+.gambit-board .cg-wrap .cg-shapes,
+.gambit-board .cg-wrap svg.cg-shapes {
   opacity: 0.82;
+  pointer-events: none;
 }
 
 .gambit-board .cg-wrap svg.cg-shapes circle {

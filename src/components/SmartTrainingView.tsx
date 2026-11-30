@@ -183,6 +183,34 @@ function formatShortCountdown(msRemaining: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+function LiveStopwatch({
+  active,
+  timerStartRef,
+  pauseStartedAtRef,
+  frozenMs,
+}: {
+  active: boolean;
+  timerStartRef: { current: number };
+  pauseStartedAtRef: { current: number | null };
+  frozenMs: number;
+}) {
+  const [ms, setMs] = useState<number>(frozenMs);
+
+  useEffect(() => {
+    if (!active) return;
+    const tick = () => {
+      if (timerStartRef.current > 0 && pauseStartedAtRef.current === null) {
+        setMs(Date.now() - timerStartRef.current);
+      }
+    };
+    tick();
+    const id = window.setInterval(tick, 200);
+    return () => window.clearInterval(id);
+  }, [active, timerStartRef, pauseStartedAtRef]);
+
+  return <>{formatLatencySeconds(active ? ms : frozenMs)}</>;
+}
+
 function formatLongCountdown(msRemaining: number): string {
   const totalMin = Math.max(1, Math.round(msRemaining / 60000));
   const hours = Math.floor(totalMin / 60);
@@ -664,18 +692,6 @@ export function SmartTrainingView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeCardKey]);
 
-  useEffect(() => {
-    if (cardState.kind !== 'awaiting-move' && cardState.kind !== 'good_alt') {
-      return;
-    }
-    const id = window.setInterval(() => {
-      if (timerStartRef.current > 0 && pauseStartedAtRef.current === null) {
-        setElapsedMs(Date.now() - timerStartRef.current);
-      }
-    }, 200);
-    return () => window.clearInterval(id);
-  }, [cardState.kind]);
-
   const handleToggleStrictness = (next: TrainingStrictness) => {
     setStrictness(next);
     saveTrainingStrictness(next);
@@ -683,7 +699,10 @@ export function SmartTrainingView({
 
   const handleAdvanceNext = useCallback(() => {
     if (cardState.kind !== 'solved' || !currentCard) return;
-    const finalLatency = elapsedMs;
+    const finalLatency =
+      timerStartRef.current > 0
+        ? Math.max(0, Date.now() - timerStartRef.current)
+        : elapsedMs;
     const isTeachStep = cardState.isTeachStep;
     const passedCleanly = isPlanCheckCard
       ? true
@@ -2625,7 +2644,16 @@ export function SmartTrainingView({
               )}
 
               <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                Ход {currentColdCtx!.moveNumber} · {formatLatencySeconds(elapsedMs)}
+                Ход {currentColdCtx!.moveNumber} ·{' '}
+                <LiveStopwatch
+                  active={
+                    cardState.kind === 'awaiting-move' ||
+                    cardState.kind === 'good_alt'
+                  }
+                  timerStartRef={timerStartRef}
+                  pauseStartedAtRef={pauseStartedAtRef}
+                  frozenMs={elapsedMs}
+                />
               </span>
             </div>
 
@@ -2786,7 +2814,15 @@ export function SmartTrainingView({
 
                 <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[var(--text-muted)]">
                   <Clock className="h-3 w-3 opacity-70" />
-                  {formatLatencySeconds(elapsedMs)}
+                  <LiveStopwatch
+                    active={
+                      cardState.kind === 'awaiting-move' ||
+                      cardState.kind === 'good_alt'
+                    }
+                    timerStartRef={timerStartRef}
+                    pauseStartedAtRef={pauseStartedAtRef}
+                    frozenMs={elapsedMs}
+                  />
                 </span>
               </div>
             </div>

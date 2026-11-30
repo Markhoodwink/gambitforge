@@ -1239,8 +1239,14 @@ export function App() {
       <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-header)] backdrop-blur">
         <div className="mx-auto flex h-12 max-w-6xl items-center justify-between gap-2 px-3 lg:h-16 lg:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)] lg:h-9 lg:w-9">
+            <div className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)] lg:h-9 lg:w-9">
               <Crown className="h-4 w-4 lg:h-5 lg:w-5" />
+              {hasUnseenUpdate && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-[var(--accent)] ring-2 ring-[var(--bg-header)] min-[420px]:hidden"
+                />
+              )}
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
@@ -1251,7 +1257,7 @@ export function App() {
                   type="button"
                   onClick={openWhatsNew}
                   title="Что нового"
-                  className="relative inline-flex items-center rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wide text-[var(--accent)] transition hover:border-[var(--accent-border)]"
+                  className="relative hidden items-center rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wide text-[var(--accent)] transition hover:border-[var(--accent-border)] min-[420px]:inline-flex"
                 >
                   {APP_VERSION_SHORT}
                   {hasUnseenUpdate && (
