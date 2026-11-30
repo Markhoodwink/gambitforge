@@ -31,6 +31,7 @@ import { SmartTrainingView } from './components/SmartTrainingView';
 import { SparringView } from './components/SparringView';
 import { WhatsNewModal } from './components/WhatsNewModal';
 import {
+  APP_CHANGELOG,
   APP_VERSION,
   APP_VERSION_SHORT,
   loadSeenAppVersion,
@@ -1617,7 +1618,8 @@ export function App() {
         {hasUnseenUpdate && !bannerDismissed && (
           <div className="mb-2.5 flex items-center justify-between gap-2 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)]/50 px-3 py-1.5 text-xs text-[var(--text-primary)]">
             <span className="truncate">
-              ✨ Вышло обновление <strong>{APP_VERSION_SHORT}</strong>: добавлены Дракон, Ускоренный дракон и Тайманов
+              ✨ Вышло обновление <strong>{APP_VERSION_SHORT}</strong>:{' '}
+              {APP_CHANGELOG[0]?.title}
             </span>
             <div className="flex shrink-0 items-center gap-1.5">
               <button

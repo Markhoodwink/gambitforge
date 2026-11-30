@@ -1,5 +1,5 @@
-export const APP_VERSION = '0.14.3';
-export const APP_VERSION_SHORT = 'v0.14.3';
+export const APP_VERSION = '0.14.4';
+export const APP_VERSION_SHORT = 'v0.14.4';
 export const SEEN_VERSION_STORAGE_KEY = 'gambitforge_seen_version_v1';
 
 export interface ChangelogEntry {
@@ -11,6 +11,17 @@ export interface ChangelogEntry {
 }
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.14.4',
+    shortVersion: 'v0.14.4',
+    date: '30 ноября 2026',
+    title: 'Хотфикс: мгновенный клик по доске, умный возврат и динамический баннер',
+    highlights: [
+      'Устранено «проглатывание» кликов и перетаскиваний белых фигур: синхронизация координат доски очищает кеш без перестройки DOM.',
+      'В Спарринге убрано дублирование баннера отклонения, добавлена подсказка при ходе из другой колоды и точный возврат к ходу первого отклонения («↩ Переиграть ход» / «↩ Вернуться к ходу X»).',
+      'Верхний баннер обновлений теперь автоматически подтягивает заголовок последнего релиза.',
+    ],
+  },
   {
     version: '0.14.3',
     shortVersion: 'v0.14.3',

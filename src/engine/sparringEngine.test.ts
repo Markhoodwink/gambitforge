@@ -8,11 +8,13 @@ import {
   QG_NODES,
   QG_ROOT_ID,
 } from '../data/queensGambitRepertoire';
+import { getLegalDests, getTurnColorFromFen } from './openingGraph';
 import { gradeNodeWithFsrs } from './progressStore';
 import { buildWeakSpotSession, createSessionState, submitSessionCardOutcome } from './sessionQueue';
 import {
   buildSparringBook,
   classifyWhiteMove,
+  findCrossDeckMatchForMove,
   formatMoveLogLabel,
   getSparringBookMoves,
   selectWeightedReply,
@@ -156,5 +158,55 @@ describe('sparringEngine & Stockfish fallback behavior', () => {
     expect(formatMoveLogLabel(1, 'd5')).toBe('1... d5');
     expect(formatMoveLogLabel(2, 'c4')).toBe('2. c4');
     expect(formatMoveLogLabel(3, 'e6')).toBe('2... e6');
+  });
+
+  it('unlocks White legal dests (including c2 -> c4) after 1. d4 d5 and keeps 2. c4 in book', async () => {
+    const qgDeck = OPENINGS_REGISTRY.find((d) => d.id === 'queens-gambit')!;
+    const book = buildSparringBook(qgDeck, 'all');
+
+    const chess = new Chess();
+    chess.move('d4');
+    const opp = await stockfishEngine.getOpponentMove(chess.fen(), 'deviate', {
+      bookMoves: getSparringBookMoves(book, chess.fen()),
+      allowDeviation: false,
+      plyIndex: 1,
+      minDeviationPly: qgDeck.rootMovesSan.length,
+    });
+    expect(opp.san).toBe('d5');
+    chess.move(opp.san);
+
+    const fenBeforeC4 = chess.fen();
+    expect(getTurnColorFromFen(fenBeforeC4)).toBe('white');
+    const dests = getLegalDests(fenBeforeC4);
+    expect(dests.get('c2')).toContain('c4');
+
+    const bookBeforeC4 = getSparringBookMoves(book, fenBeforeC4);
+    expect(bookBeforeC4.some((m) => m.san === 'c4')).toBe(true);
+  });
+
+  it('detects cross-deck match when playing 2... Nc6 in Dragon instead of 2... d6', () => {
+    const dragonDeck = OPENINGS_REGISTRY.find((d) => d.id === 'sicilian-dragon')!;
+    const dragonBook = buildSparringBook(dragonDeck, 'all');
+
+    const chess = new Chess();
+    chess.move('e4');
+    chess.move('c5');
+    chess.move('Nf3');
+    const fenBeforeMove2 = chess.fen();
+
+    const expectedInDragon = getSparringBookMoves(dragonBook, fenBeforeMove2);
+    expect(expectedInDragon.map((m) => m.san)).toEqual(['d6']);
+
+    const crossMatch = findCrossDeckMatchForMove(
+      dragonDeck,
+      fenBeforeMove2,
+      'Nc6',
+      OPENINGS_REGISTRY
+    );
+    expect(crossMatch).not.toBeNull();
+    expect(crossMatch?.playerColor).toBe('black');
+    expect(['sicilian-accelerated-dragon', 'sicilian-taimanov']).toContain(
+      crossMatch?.id
+    );
   });
 });

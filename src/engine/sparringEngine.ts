@@ -204,3 +204,21 @@ export function pickWeightedBookMove(
   }
   return weighted[weighted.length - 1].move;
 }
+
+export function findCrossDeckMatchForMove(
+  activeDeck: OpeningDeck,
+  fenBefore: string,
+  playedSan: string,
+  registry: OpeningDeck[]
+): OpeningDeck | null {
+  for (const deck of registry) {
+    if (deck.id === activeDeck.id) continue;
+    if (deck.playerColor !== activeDeck.playerColor) continue;
+    const book = buildSparringBook(deck, 'all');
+    const moves = getSparringBookMoves(book, fenBefore);
+    if (moves.some((m) => m.san === playedSan)) {
+      return deck;
+    }
+  }
+  return null;
+}

@@ -61,28 +61,51 @@ export function ChessBoard({
     height: number;
   } | null>(null);
 
-  const syncBoundsIfNeeded = useCallback(() => {
-    const el = containerRef.current;
+  const clearBoundsCache = useCallback(() => {
     const api = apiRef.current;
-    if (!el || !api) return;
-    const rect = el.getBoundingClientRect();
-    const prev = lastRectRef.current;
-    if (
-      !prev ||
-      Math.abs(rect.top - prev.top) >= 0.5 ||
-      Math.abs(rect.left - prev.left) >= 0.5 ||
-      Math.abs(rect.width - prev.width) >= 0.5 ||
-      Math.abs(rect.height - prev.height) >= 0.5
-    ) {
-      lastRectRef.current = {
-        top: rect.top,
-        left: rect.left,
-        width: rect.width,
-        height: rect.height,
-      };
-      api.redrawAll();
+    if (!api) return;
+    const cgApi = api as unknown as {
+      state?: { dom?: { bounds?: { clear?: () => void } } };
+    };
+    if (cgApi.state?.dom?.bounds?.clear) {
+      cgApi.state.dom.bounds.clear();
+    } else {
+      window.dispatchEvent(new Event('scroll'));
     }
   }, []);
+
+  const syncBoundsIfNeeded = useCallback(
+    (allowRedraw = false) => {
+      const el = containerRef.current;
+      const api = apiRef.current;
+      if (!el || !api) return;
+      const rect = el.getBoundingClientRect();
+      const prev = lastRectRef.current;
+      const sizeChanged =
+        !prev ||
+        Math.abs(rect.width - prev.width) >= 0.5 ||
+        Math.abs(rect.height - prev.height) >= 0.5;
+      const posChanged =
+        !prev ||
+        Math.abs(rect.top - prev.top) >= 0.5 ||
+        Math.abs(rect.left - prev.left) >= 0.5;
+
+      if (sizeChanged || posChanged) {
+        lastRectRef.current = {
+          top: rect.top,
+          left: rect.left,
+          width: rect.width,
+          height: rect.height,
+        };
+        if (allowRedraw && sizeChanged) {
+          api.redrawAll();
+        } else {
+          clearBoundsCache();
+        }
+      }
+    },
+    [clearBoundsCache]
+  );
 
   const resolvedTurnColor = useMemo(() => getTurnColorFromFen(fen), [fen]);
   const isInteractive =
@@ -150,15 +173,15 @@ export function ChessBoard({
 
     const api = Chessground(el, initialConfig);
     apiRef.current = api;
-    syncBoundsIfNeeded();
+    syncBoundsIfNeeded(false);
 
     const observer = new ResizeObserver(() => {
-      syncBoundsIfNeeded();
+      syncBoundsIfNeeded(true);
     });
     observer.observe(el);
 
     const handlePointerSync = () => {
-      syncBoundsIfNeeded();
+      syncBoundsIfNeeded(false);
     };
     el.addEventListener('pointerdown', handlePointerSync, { capture: true });
     el.addEventListener('touchstart', handlePointerSync, {
@@ -212,7 +235,7 @@ export function ChessBoard({
     });
 
     const rafId = window.requestAnimationFrame(() => {
-      syncBoundsIfNeeded();
+      syncBoundsIfNeeded(false);
     });
     return () => window.cancelAnimationFrame(rafId);
   }, [
@@ -232,7 +255,7 @@ export function ChessBoard({
     <div className="gambit-board relative aspect-square w-full select-none overflow-hidden rounded-xl">
       <div
         ref={containerRef}
-        onPointerDownCapture={syncBoundsIfNeeded}
+        onPointerDownCapture={() => syncBoundsIfNeeded(false)}
         className="relative aspect-square h-full w-full border-0 p-0"
       />
     </div>

@@ -30,6 +30,7 @@ import { gradeNodeWithFsrs } from '../engine/progressStore';
 import {
   buildSparringBook,
   classifyWhiteMove,
+  findCrossDeckMatchForMove,
   getMoveNumberFromPlyIndex,
   getSparringBookMoves,
   type MoveQuality,
@@ -430,9 +431,14 @@ export function SparringView({
     sessionTokenRef.current += 1;
     setIsThinking(false);
 
-    let cutIdx = moveHistory.length - 1;
-    while (cutIdx >= 0 && moveHistory[cutIdx].color !== playerTurnChar) {
-      cutIdx -= 1;
+    let cutIdx = moveHistory.findIndex(
+      (m) => m.color === playerTurnChar && m.isDeviation
+    );
+    if (cutIdx < 0) {
+      cutIdx = moveHistory.length - 1;
+      while (cutIdx >= 0 && moveHistory[cutIdx].color !== playerTurnChar) {
+        cutIdx -= 1;
+      }
     }
     if (cutIdx < 0) return;
 
@@ -494,8 +500,17 @@ export function SparringView({
           setExpectedTheoryMoveLabel(expectedLabel);
           setDeviationMoveNumber(moveNum);
           if (instantTheoryCheck && expectedLabel) {
+            const playedLabel = `${moveNum}${playerTurnChar === 'w' ? '.' : '...'} ${played.san}`;
+            const crossDeck = findCrossDeckMatchForMove(
+              activeDeck,
+              fen,
+              played.san,
+              OPENINGS_REGISTRY
+            );
             setTheoryWarning(
-              `Вы ушли с теории. По теории здесь: ${expectedLabel}`
+              crossDeck
+                ? `Вы сыграли ${playedLabel} (это «${crossDeck.shortTitle}»). В «${activeDeck.shortTitle}» по теории: ${expectedLabel}`
+                : `Вы ушли с теории на ходе ${moveNum}. По теории здесь: ${expectedLabel}`
             );
           } else {
             setTheoryWarning(null);
@@ -913,47 +928,64 @@ export function SparringView({
                 ))}
             </div>
 
-            {phase === 'playing' && (
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs leading-snug text-[var(--text-muted)] lg:text-sm">
-                  {theoryStatus === 'opponent_deviated'
-                    ? 'Соперник ушёл с теории! Накажите за неточность самостоятельно.'
-                    : theoryStatus === 'player_deviated'
-                      ? `Вы ушли с теории.${instantTheoryCheck && expectedTheoryMoveLabel ? ` По теории здесь: ${expectedTheoryMoveLabel}` : ''}`
-                      : theoryStatus === 'book_completed'
-                        ? '✓ Теория пройдена (до 10-го хода)! Играем миттельшпиль против Stockfish.'
-                        : moveHistory.length === 0
-                          ? `Сыграйте партию по памяти без подсказок (${playerColor === 'white' ? 'начните с 1. d4' : 'выберите «Новая партия»'}).`
-                          : 'Продолжайте игру по памяти без подсказок.'}
-                </p>
+            {phase === 'playing' &&
+              !(
+                theoryStatus === 'player_deviated' &&
+                instantTheoryCheck &&
+                theoryWarning
+              ) && (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs leading-snug text-[var(--text-muted)] lg:text-sm">
+                    {theoryStatus === 'opponent_deviated'
+                      ? 'Соперник ушёл с теории! Накажите за неточность самостоятельно.'
+                      : theoryStatus === 'player_deviated'
+                        ? `Вы ушли с теории.${expectedTheoryMoveLabel ? ` По теории здесь: ${expectedTheoryMoveLabel}` : ''}`
+                        : theoryStatus === 'book_completed'
+                          ? '✓ Теория пройдена (до 10-го хода)! Играем миттельшпиль против Stockfish.'
+                          : moveHistory.length === 0
+                            ? `Сыграйте партию по памяти без подсказок (${playerColor === 'white' ? 'начните с 1. d4' : 'выберите «Новая партия»'}).`
+                            : 'Продолжайте игру по памяти без подсказок.'}
+                  </p>
 
-                {moveHistory.length === 0 && (
-                  <button
-                    type="button"
-                    onClick={startNewGame}
-                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[var(--accent)] px-3.5 py-2 text-xs font-semibold text-[var(--accent-contrast)] lg:hidden"
-                  >
-                    <Play className="h-3.5 w-3.5" />
-                    Новая партия ({startFromMoveOne ? 'с 1-го хода' : 'с 3-го хода'})
-                  </button>
-                )}
-              </div>
-            )}
+                  {moveHistory.length === 0 && (
+                    <button
+                      type="button"
+                      onClick={startNewGame}
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[var(--accent)] px-3.5 py-2 text-xs font-semibold text-[var(--accent-contrast)] lg:hidden"
+                    >
+                      <Play className="h-3.5 w-3.5" />
+                      Новая партия ({startFromMoveOne ? 'с 1-го хода' : 'с 3-го хода'})
+                    </button>
+                  )}
+                </div>
+              )}
 
             {theoryWarning && phase === 'playing' && (
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-2 text-xs text-[var(--accent)]">
                 <span>{theoryWarning}</span>
                 {instantTheoryCheck &&
                   theoryStatus === 'player_deviated' &&
-                  moveHistory.some((m) => m.color === playerTurnChar) && (
-                    <button
-                      type="button"
-                      onClick={handleUndoPlayerMove}
-                      className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] ring-1 ring-[var(--border-subtle)] transition hover:border-[var(--accent-border)]"
-                    >
-                      ↩ Переиграть ход
-                    </button>
-                  )}
+                  moveHistory.some((m) => m.color === playerTurnChar) && (() => {
+                    const devIdx = moveHistory.findIndex(
+                      (m) => m.color === playerTurnChar && m.isDeviation
+                    );
+                    const hasSubsequentPlayerMoves =
+                      devIdx >= 0 &&
+                      moveHistory
+                        .slice(devIdx + 1)
+                        .some((m) => m.color === playerTurnChar);
+                    return (
+                      <button
+                        type="button"
+                        onClick={handleUndoPlayerMove}
+                        className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] ring-1 ring-[var(--border-subtle)] transition hover:border-[var(--accent-border)]"
+                      >
+                        {hasSubsequentPlayerMoves && deviationMoveNumber
+                          ? `↩ Вернуться к ходу ${deviationMoveNumber}`
+                          : '↩ Переиграть ход'}
+                      </button>
+                    );
+                  })()}
               </div>
             )}
 
