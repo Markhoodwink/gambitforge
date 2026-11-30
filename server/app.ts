@@ -14,6 +14,7 @@ import {
 import {
   ExternalGamesError,
   fetchExternalQueenGambitGames,
+  fetchLichessGamePgn,
   type ExternalPlatform,
 } from './externalGames.js';
 import {
@@ -312,6 +313,20 @@ export function createApp(options: CreateAppOptions = {}): {
         return;
       }
       res.status(500).json({ error: 'Не удалось загрузить партии.' });
+    }
+  });
+
+  app.get('/api/games/lichess-pgn', authRateLimiter, async (req, res) => {
+    const gameId = String(req.query.id ?? '');
+    try {
+      const pgn = await fetchLichessGamePgn(gameId);
+      res.json({ pgn });
+    } catch (err) {
+      if (err instanceof ExternalGamesError) {
+        res.status(err.status).json({ error: err.message });
+        return;
+      }
+      res.status(500).json({ error: 'Не удалось загрузить PGN партии.' });
     }
   });
 

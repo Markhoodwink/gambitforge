@@ -286,3 +286,43 @@ export async function fetchExternalQueenGambitGames(
   }
   return fetchChessComGames(cleanUser, safeLimit);
 }
+
+export async function fetchLichessGamePgn(gameId: string): Promise<string> {
+  const cleanId = gameId.trim();
+  if (!/^[a-zA-Z0-9]{8,12}$/.test(cleanId)) {
+    throw new ExternalGamesError('Некорректный ID партии Lichess.', 400);
+  }
+
+  const url = `https://lichess.org/game/export/${encodeURIComponent(
+    cleanId
+  )}?clocks=false&evals=false&opening=true`;
+
+  const res = await fetchWithTimeout(url, {
+    headers: {
+      Accept: 'application/x-chess-pgn',
+      'User-Agent': 'GambitForge/1.0',
+    },
+  });
+
+  if (res.status === 404) {
+    throw new ExternalGamesError('Партия не найдена на Lichess.', 404);
+  }
+  if (res.status === 429) {
+    throw new ExternalGamesError(
+      'Слишком много запросов к Lichess, попробуйте через минуту.',
+      429
+    );
+  }
+  if (!res.ok) {
+    throw new ExternalGamesError(
+      `Ошибка Lichess API (${res.status}).`,
+      502
+    );
+  }
+
+  const pgn = await res.text();
+  if (!pgn.trim()) {
+    throw new ExternalGamesError('Пустой ответ PGN от Lichess.', 502);
+  }
+  return pgn;
+}

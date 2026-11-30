@@ -11,6 +11,7 @@ import {
   Loader2,
   Search,
   Send,
+  ShieldAlert,
 } from 'lucide-react';
 import { Rating } from 'ts-fsrs';
 import {
@@ -18,11 +19,16 @@ import {
   type GameLeakReport,
   type WhiteLeakItem,
 } from '../engine/gameLeakAnalyzer';
+import {
+  GameReviewView,
+  type InitialGameReviewRequest,
+} from './GameReviewView';
 import { OpeningFamilyFilterBar } from './OpeningFamilyFilterBar';
 import {
   OPENINGS_REGISTRY,
   resolveFilterOpeningIds,
 } from '../data/openingsRegistry';
+import { buildPgnFromMovesSan } from '../engine/gameReviewEngine';
 import { diagnoseUnexpectedMove } from '../engine/moveDiagnostics';
 import { gradeNodeWithFsrs } from '../engine/progressStore';
 import type {
@@ -59,6 +65,9 @@ export function GameLeaksView({
   onSaveLinkedAccount,
   onJumpToBranchPly,
 }: GameLeaksViewProps) {
+  const [gamesSubTab, setGamesSubTab] = useState<'review' | 'leaks'>('review');
+  const [reviewRequest, setReviewRequest] =
+    useState<InitialGameReviewRequest | null>(null);
   const [platform, setPlatform] = useState<ExternalPlatform>(() =>
     profile.linkedAccounts.chesscom && !profile.linkedAccounts.lichess
       ? 'chesscom'
@@ -263,8 +272,71 @@ export function GameLeaksView({
     (baseReport?.bookAlternatives.length ?? 0) +
     engineAlternatives.length;
 
+  const handleOpenFullReview = (game: ExternalGame) => {
+    const white =
+      game.userColor === 'black' ? game.opponent : username || 'Игрок';
+    const black =
+      game.userColor === 'black' ? username || 'Игрок' : game.opponent;
+    const resultStr =
+      game.result === 'draw'
+        ? '1/2-1/2'
+        : game.result === 'win'
+          ? game.userColor === 'black'
+            ? '0-1'
+            : '1-0'
+          : game.userColor === 'black'
+            ? '1-0'
+            : '0-1';
+
+    const pgn = buildPgnFromMovesSan(game.movesSan, {
+      white,
+      black,
+      result: resultStr,
+    });
+    setReviewRequest({
+      id: `${game.id}-${Date.now()}`,
+      pgn,
+      orientation: game.userColor ?? 'white',
+    });
+    setGamesSubTab('review');
+  };
+
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 sm:w-fit">
+        <button
+          type="button"
+          onClick={() => setGamesSubTab('review')}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+            gamesSubTab === 'review'
+              ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
+              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          <Search className="h-3.5 w-3.5" />
+          Разбор партии
+        </button>
+        <button
+          type="button"
+          onClick={() => setGamesSubTab('leaks')}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+            gamesSubTab === 'leaks'
+              ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
+              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          <ShieldAlert className="h-3.5 w-3.5" />
+          Пробоины репертуара
+        </button>
+      </div>
+
+      {gamesSubTab === 'review' ? (
+        <GameReviewView
+          key={reviewRequest?.id ?? 'default'}
+          initialRequest={reviewRequest}
+        />
+      ) : (
+        <div className="flex flex-col gap-5">
       {/* Поиск игрока */}
       <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5">
         <h2 className="font-serif-title text-base font-semibold text-[var(--text-primary)]">
@@ -495,6 +567,21 @@ export function GameLeaksView({
                             </p>
                           )}
                           <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                            {(() => {
+                              const matchedGame = games?.find(
+                                (g) => g.id === leak.gameId
+                              );
+                              return matchedGame ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenFullReview(matchedGame)}
+                                  className="inline-flex items-center gap-1 rounded-md bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)] ring-1 ring-[var(--accent-border)] transition hover:brightness-95"
+                                >
+                                  <Search className="h-3 w-3" />
+                                  Полный разбор
+                                </button>
+                              ) : null;
+                            })()}
                             <button
                               type="button"
                               onClick={() =>
@@ -644,9 +731,47 @@ export function GameLeaksView({
                   )}
                 </section>
               )}
+              {games && games.length > 0 && (
+                <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5">
+                  <h3 className="font-serif-title mb-3 text-sm font-semibold text-[var(--text-primary)]">
+                    Загруженные партии ({games.length}) — выберите для полного разбора
+                  </h3>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    {games.slice(0, 12).map((g) => (
+                      <div
+                        key={g.id}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-3 py-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate font-semibold text-[var(--text-primary)]">
+                            {g.userColor === 'black' ? '♚' : '♔'} vs {g.opponent}
+                          </div>
+                          <div className="text-[11px] text-[var(--text-muted)]">
+                            {g.result === 'win'
+                              ? 'Победа'
+                              : g.result === 'draw'
+                                ? 'Ничья'
+                                : 'Поражение'}{' '}
+                            · {Math.ceil(g.movesSan.length / 2)} ход.
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenFullReview(g)}
+                          className="shrink-0 rounded-md bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)] ring-1 ring-[var(--accent-border)] hover:brightness-95"
+                        >
+                          Полный разбор
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
             </div>
           )}
         </>
+      )}
+        </div>
       )}
     </div>
   );

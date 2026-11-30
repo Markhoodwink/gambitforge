@@ -1,5 +1,7 @@
 import { Chess } from 'chess.js';
 import { getNodeById } from '../data/openingsRegistry';
+import { safeCreateChess } from './chessUtils';
+import type { PositionEval } from './gameReviewEngine';
 import { normalizeFen, toUci } from './openingGraph';
 import {
   pickWeightedBookMove,
@@ -368,6 +370,126 @@ class StockfishEngine {
       list.sort((a, b) => (isWhite ? b.scoreCp - a.scoreCp : a.scoreCp - b.scoreCp));
       return list;
     }).catch(() => getMultiPvFallback(fen, multiPv));
+  }
+
+  async analyzePositionMultiPv(
+    fen: string,
+    depth = 11,
+    multiPv = 2,
+    signal?: AbortSignal
+  ): Promise<PositionEval> {
+    if (signal?.aborted) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
+
+    const buildFallback = (): PositionEval => {
+      const cands = getMultiPvFallback(fen, multiPv);
+      const top = cands[0];
+      const second = cands[1];
+      return {
+        bestMoveUci: top?.moveUci ?? '',
+        evalCpWhite: top?.scoreCp ?? 0,
+        mateWhite: top?.mateIn ?? null,
+        pvUci: top?.moveUci ? [top.moveUci] : [],
+        secondBestCpWhite: second?.scoreCp,
+        secondBestMateWhite: second?.mateIn ?? null,
+      };
+    };
+
+    const status = await this.init();
+    if (signal?.aborted) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
+    if (status !== 'ready' || !this.worker) {
+      return buildFallback();
+    }
+
+    return this.enqueue(async () => {
+      if (signal?.aborted) {
+        throw new DOMException('Aborted', 'AbortError');
+      }
+      if (!this.worker) return buildFallback();
+
+      const chess = safeCreateChess(fen);
+      if (chess.isGameOver()) {
+        const mateWhite = chess.isCheckmate()
+          ? chess.turn() === 'w'
+            ? -1
+            : 1
+          : null;
+        return {
+          bestMoveUci: '',
+          evalCpWhite: mateWhite ? (mateWhite > 0 ? 10000 : -10000) : 0,
+          mateWhite,
+          pvUci: [],
+        };
+      }
+
+      const isWhite = chess.turn() === 'w';
+      const sign = isWhite ? 1 : -1;
+
+      this.worker.postMessage(`setoption name MultiPV value ${multiPv}`);
+      const waitPromise = this.waitForLine(
+        (l) => l.startsWith('bestmove '),
+        15000
+      );
+      this.worker.postMessage(`position fen ${chess.fen()}`);
+      this.worker.postMessage(`go depth ${depth}`);
+      const lines = await waitPromise;
+      this.worker.postMessage('setoption name MultiPV value 1');
+
+      if (signal?.aborted) {
+        throw new DOMException('Aborted', 'AbortError');
+      }
+
+      const latestByPv = new Map<
+        number,
+        { evalCpWhite: number; mateWhite: number | null; pvUci: string[] }
+      >();
+
+      for (const line of lines) {
+        if (!line.startsWith('info ') || !line.includes(' score ')) continue;
+        const pvIdxMatch = /\bmultipv (\d+)/.exec(line);
+        const pvIdx = pvIdxMatch ? Number(pvIdxMatch[1]) : 1;
+        const cpMatch = /\bscore cp (-?\d+)/.exec(line);
+        const mateMatch = /\bscore mate (-?\d+)/.exec(line);
+        const pvMatch = /\bpv (.+)$/.exec(line);
+
+        let evalCpWhite = 0;
+        let mateWhite: number | null = null;
+        if (cpMatch) {
+          evalCpWhite = Number(cpMatch[1]) * sign;
+        } else if (mateMatch) {
+          mateWhite = Number(mateMatch[1]) * sign;
+          evalCpWhite =
+            mateWhite > 0
+              ? 10000 - Math.abs(mateWhite) * 10
+              : -10000 + Math.abs(mateWhite) * 10;
+        }
+        const pvUci = pvMatch ? pvMatch[1].trim().split(/\s+/) : [];
+        if (pvUci.length === 0) continue;
+
+        latestByPv.set(pvIdx, { evalCpWhite, mateWhite, pvUci });
+      }
+
+      const pv1 = latestByPv.get(1);
+      if (!pv1) return buildFallback();
+      const pv2 = latestByPv.get(2);
+
+      return {
+        bestMoveUci: pv1.pvUci[0] ?? '',
+        evalCpWhite: pv1.evalCpWhite,
+        mateWhite: pv1.mateWhite,
+        pvUci: pv1.pvUci,
+        secondBestCpWhite: pv2?.evalCpWhite,
+        secondBestMateWhite: pv2?.mateWhite ?? null,
+      };
+    }).catch((err) => {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        throw err;
+      }
+      return buildFallback();
+    });
   }
 
   async getOpponentMove(

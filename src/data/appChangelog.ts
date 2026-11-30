@@ -1,5 +1,5 @@
-export const APP_VERSION = '0.15.2';
-export const APP_VERSION_SHORT = 'v0.15.2';
+export const APP_VERSION = '0.16.0';
+export const APP_VERSION_SHORT = 'v0.16.0';
 export const SEEN_VERSION_STORAGE_KEY = 'gambitforge_seen_version_v1';
 
 export interface ChangelogEntry {
@@ -11,6 +11,17 @@ export interface ChangelogEntry {
 }
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.16.0',
+    shortVersion: 'v0.16.0',
+    date: '30 ноября 2026',
+    title: 'Полноценный разбор партий с движком Stockfish (в стиле Chess.com)',
+    highlights: [
+      'В разделе «Карта → Мои партии» появилась вкладка «Разбор партии»: вставьте PGN, список ходов, файл .pgn или ссылку на Lichess и запустите локальный анализ Stockfish (Быстрый гл. 11 или Глубокий гл. 15).',
+      'Точность (%) и ориентировочный рейтинг Elo, шкала оценки (Eval Bar), кликабельный график оценки, классификация всех ходов (!!, !, ★, 📖, ?!, ?, ??, ✕) и комментарии русскоязычного тренера.',
+      'Интерактивный режим «Попробовать снова» на ошибках и зевках, просмотр лучшей линии движка по шагам и кнопка «Полный разбор» прямо из найденных пробоин Lichess / Chess.com.',
+    ],
+  },
   {
     version: '0.15.2',
     shortVersion: 'v0.15.2',
