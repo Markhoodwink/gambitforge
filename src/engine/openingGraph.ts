@@ -1,5 +1,6 @@
 import { Chess } from 'chess.js';
 import type * as cg from 'chessground/types';
+import { safeCreateChess } from './chessUtils';
 import type {
   ColdStartContext,
   OpeningBranch,
@@ -28,12 +29,12 @@ export function isPlayerTurnAtPly(
 }
 
 export function getTurnColorFromFen(fen: string): cg.Color {
-  const chess = new Chess(fen);
+  const chess = safeCreateChess(fen);
   return chess.turn() === 'w' ? 'white' : 'black';
 }
 
 export function getLegalDests(fen: string): cg.Dests {
-  const chess = new Chess(fen);
+  const chess = safeCreateChess(fen);
   const dests: cg.Dests = new Map();
   const moves = chess.moves({ verbose: true });
 

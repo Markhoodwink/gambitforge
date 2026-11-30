@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Chess } from 'chess.js';
 import type { DrawShape } from 'chessground/draw';
 import type * as cg from 'chessground/types';
 import {
@@ -22,6 +21,7 @@ import {
   getNodeById,
   resolveFilterOpeningIds,
 } from '../data/openingsRegistry';
+import { safeCreateChess } from '../engine/chessUtils';
 import { formatLatencySeconds, playMoveSound } from '../engine/cognitiveEngine';
 import { evaluatePlayerMove, getLegalDests } from '../engine/openingGraph';
 import { gradeNodeWithFsrs } from '../engine/progressStore';
@@ -289,7 +289,7 @@ export function BlitzDrillView({
     if (phase !== 'running' || locked || !currentCtx) {
       return new Map<cg.Key, cg.Key[]>();
     }
-    const chess = new Chess(currentCtx.targetFen);
+    const chess = safeCreateChess(currentCtx.targetFen);
     const expectedTurn = activeColor === 'white' ? 'w' : 'b';
     if (chess.turn() !== expectedTurn) {
       return new Map<cg.Key, cg.Key[]>();
@@ -299,7 +299,7 @@ export function BlitzDrillView({
 
   const checkColor = useMemo(() => {
     if (!currentCtx) return false;
-    const c = new Chess(currentCtx.targetFen);
+    const c = safeCreateChess(currentCtx.targetFen);
     return c.inCheck() ? (c.turn() === 'w' ? 'white' : 'black') : false;
   }, [currentCtx]);
 

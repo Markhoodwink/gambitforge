@@ -1,10 +1,21 @@
+import { Chess } from 'chess.js';
 import { renderToString } from 'react-dom/server';
+import { Rating } from 'ts-fsrs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import App from './App';
 import {
   OPENINGS_REGISTRY,
   OPENING_FAMILIES,
 } from './data/openingsRegistry';
+import { QG_ALL_DECISION_IDS } from './data/queensGambitRepertoire';
+import {
+  DEFAULT_START_FEN,
+  normalizeToSixFieldFen,
+  safeCreateChess,
+} from './engine/chessUtils';
+import { getLegalDests, getTurnColorFromFen } from './engine/openingGraph';
+import { gradeNodeWithFsrs } from './engine/progressStore';
+import type { ProgressMap } from './types/opening';
 
 function createMemoryStorage(initial: Record<string, string> = {}): Storage {
   const store = new Map<string, string>(Object.entries(initial));
@@ -123,5 +134,79 @@ describe('App full-mount smoke render & registry initialization', () => {
     storage.setItem('gambitforge_active_session_v1', '{bad-json');
     const html2 = renderToString(<App />);
     expect(html2).toContain('GambitForge');
+  });
+
+  it('validates all 6-field FENs across all 6 registered decks and guards safeCreateChess edge cases', () => {
+    for (const deck of OPENINGS_REGISTRY) {
+      expect(() => new Chess(deck.rootFen)).not.toThrow();
+      expect(deck.rootFen.trim().split(/\s+/)).toHaveLength(6);
+
+      for (const node of Object.values(deck.graph)) {
+        expect(() => new Chess(node.fen)).not.toThrow();
+        expect(node.fen.trim().split(/\s+/)).toHaveLength(6);
+      }
+
+      for (const ctx of Object.values(deck.coldStartMap)) {
+        expect(() => new Chess(ctx.preBlackFen)).not.toThrow();
+        expect(() => new Chess(ctx.targetFen)).not.toThrow();
+        expect(ctx.preBlackFen.trim().split(/\s+/)).toHaveLength(6);
+        expect(ctx.targetFen.trim().split(/\s+/)).toHaveLength(6);
+      }
+
+      for (const branch of deck.branches) {
+        const chess = new Chess();
+        for (const san of branch.canonicalMoves) {
+          expect(chess.move(san)).toBeTruthy();
+        }
+        expect(chess.fen().trim().split(/\s+/)).toHaveLength(6);
+      }
+    }
+
+    // Edge cases for safeCreateChess / normalizeToSixFieldFen / getTurnColorFromFen / getLegalDests
+    expect(normalizeToSixFieldFen('')).toBe(DEFAULT_START_FEN);
+    expect(normalizeToSixFieldFen(undefined)).toBe(DEFAULT_START_FEN);
+    expect(
+      normalizeToSixFieldFen('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq -')
+    ).toBe('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1');
+
+    expect(() => safeCreateChess('')).not.toThrow();
+    expect(() => safeCreateChess(undefined)).not.toThrow();
+    expect(() => safeCreateChess('not-a-valid-fen')).not.toThrow();
+    expect(() => getTurnColorFromFen('')).not.toThrow();
+    expect(() => getTurnColorFromFen('invalid fen')).not.toThrow();
+    expect(() => getLegalDests('')).not.toThrow();
+    expect(getTurnColorFromFen('')).toBe('white');
+    expect(getLegalDests('').size).toBe(10);
+  });
+
+  it('renders <App /> cleanly with 85+ learned Queen’s Gambit nodes and active plan_check/sleep-locked state', () => {
+    const past = new Date(Date.now() - 3 * 86_400_000);
+    let progress: ProgressMap = {};
+    for (const id of QG_ALL_DECISION_IDS.slice(0, 86)) {
+      progress = gradeNodeWithFsrs(progress, id, Rating.Good, 1800, past).nextProgress;
+    }
+
+    const storage = createMemoryStorage({
+      gambitforge_qg_v2: JSON.stringify(progress),
+      gambitforge_profile_v1: JSON.stringify({
+        updatedAt: new Date().toISOString(),
+        dailyGoal: 15,
+        dailyNewLimit: 6,
+        enabledOpeningIds: ['queens-gambit'],
+        notes: {},
+        dailyStats: {},
+        blitzBestScore: 600,
+        planQuizHistory: {},
+        linkedAccounts: {},
+      }),
+    });
+
+    (globalThis as unknown as { window: { localStorage: Storage } }).window = {
+      localStorage: storage,
+    };
+
+    const html = renderToString(<App />);
+    expect(html).toContain('GambitForge');
+    expect(html).toContain('Тренировка');
   });
 });

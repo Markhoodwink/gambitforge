@@ -65,6 +65,7 @@ import {
   type SiteTheme,
 } from './engine/siteTheme';
 import { usePwaInstall } from './engine/pwaInstall';
+import { safeCreateChess } from './engine/chessUtils';
 import { playMoveSound } from './engine/cognitiveEngine';
 import { diagnoseUnexpectedMove } from './engine/moveDiagnostics';
 import {
@@ -654,16 +655,12 @@ export function App() {
     ) {
       return new Map<cg.Key, cg.Key[]>();
     }
-    try {
-      const chess = new Chess(boardFen);
-      const expectedTurn = activeBranch.playerColor === 'white' ? 'w' : 'b';
-      if (chess.turn() !== expectedTurn) {
-        return new Map<cg.Key, cg.Key[]>();
-      }
-      return getLegalDests(boardFen);
-    } catch {
+    const chess = safeCreateChess(boardFen);
+    const expectedTurn = activeBranch.playerColor === 'white' ? 'w' : 'b';
+    if (chess.turn() !== expectedTurn) {
       return new Map<cg.Key, cg.Key[]>();
     }
+    return getLegalDests(boardFen);
   }, [
     inspectedPly,
     boardFen,
@@ -674,11 +671,7 @@ export function App() {
   ]);
 
   const turnColor: cg.Color = useMemo(() => {
-    try {
-      return new Chess(displayedFen).turn() === 'w' ? 'white' : 'black';
-    } catch {
-      return 'white';
-    }
+    return safeCreateChess(displayedFen).turn() === 'w' ? 'white' : 'black';
   }, [displayedFen]);
 
   const checkColor = useMemo(() => getCheckColor(displayedFen), [displayedFen]);

@@ -27,6 +27,7 @@ import {
   getNodeInDeck,
   getOpeningById,
 } from '../data/openingsRegistry';
+import { safeCreateChess } from '../engine/chessUtils';
 import { playMoveSound } from '../engine/cognitiveEngine';
 import { getLegalDests, normalizeFen, toUci } from '../engine/openingGraph';
 import { gradeNodeWithFsrs } from '../engine/progressStore';
@@ -635,18 +636,18 @@ export function SparringView({
     if (phase !== 'playing' || isThinking) {
       return new Map<cg.Key, cg.Key[]>();
     }
-    const chess = new Chess(fen);
+    const chess = safeCreateChess(fen);
     if (chess.turn() !== playerTurnChar) return new Map<cg.Key, cg.Key[]>();
     return getLegalDests(fen);
   }, [phase, isThinking, fen, playerTurnChar]);
 
   const turnColor: cg.Color = useMemo(
-    () => (new Chess(displayedFen).turn() === 'w' ? 'white' : 'black'),
+    () => (safeCreateChess(displayedFen).turn() === 'w' ? 'white' : 'black'),
     [displayedFen]
   );
 
   const checkColor = useMemo(() => {
-    const chess = new Chess(displayedFen);
+    const chess = safeCreateChess(displayedFen);
     if (!chess.inCheck()) return false;
     return chess.turn() === 'w' ? 'white' : 'black';
   }, [displayedFen]);

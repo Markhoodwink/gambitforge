@@ -8,6 +8,7 @@ import {
   buildAutoShapesSignature,
   buildBoardStateSignature,
 } from '../engine/boardConfigUtils';
+import { normalizeToSixFieldFen } from '../engine/chessUtils';
 import { getTurnColorFromFen } from '../engine/openingGraph';
 
 export interface ChessBoardProps {
@@ -113,7 +114,11 @@ export const ChessBoard = memo(function ChessBoard({
     [clearBoundsCache]
   );
 
-  const resolvedTurnColor = useMemo(() => getTurnColorFromFen(fen), [fen]);
+  const safeFen = useMemo(() => normalizeToSixFieldFen(fen), [fen]);
+  const resolvedTurnColor = useMemo(
+    () => getTurnColorFromFen(safeFen),
+    [safeFen]
+  );
   const isInteractive =
     interactive ?? (dests.size > 0 && Boolean(movableColor ?? playerColor));
   const resolvedMovableColor: cg.Color | undefined = isInteractive
@@ -128,7 +133,7 @@ export const ChessBoard = memo(function ChessBoard({
   const boardSig = useMemo(
     () =>
       buildBoardStateSignature({
-        fen,
+        fen: safeFen,
         orientation,
         turnColor: resolvedTurnColor,
         isInteractive,
@@ -138,7 +143,7 @@ export const ChessBoard = memo(function ChessBoard({
         check,
       }),
     [
-      fen,
+      safeFen,
       orientation,
       resolvedTurnColor,
       isInteractive,
@@ -165,7 +170,7 @@ export const ChessBoard = memo(function ChessBoard({
     // Always mount with viewOnly: false so chessground attaches touch/mouse
     // listeners permanently; toggle interactivity via api.set() below.
     const initialConfig: Config = {
-      fen,
+      fen: safeFen,
       orientation,
       turnColor: resolvedTurnColor,
       lastMove,
@@ -261,7 +266,7 @@ export const ChessBoard = memo(function ChessBoard({
     if (boardChanged) {
       lastBoardSigRef.current = boardSig;
       api.set({
-        fen,
+        fen: safeFen,
         orientation,
         turnColor: resolvedTurnColor,
         lastMove,
@@ -297,7 +302,7 @@ export const ChessBoard = memo(function ChessBoard({
   }, [
     boardSig,
     shapesSig,
-    fen,
+    safeFen,
     orientation,
     resolvedTurnColor,
     isInteractive,

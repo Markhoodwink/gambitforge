@@ -1,5 +1,5 @@
-export const APP_VERSION = '0.15.1';
-export const APP_VERSION_SHORT = 'v0.15.1';
+export const APP_VERSION = '0.15.2';
+export const APP_VERSION_SHORT = 'v0.15.2';
 export const SEEN_VERSION_STORAGE_KEY = 'gambitforge_seen_version_v1';
 
 export interface ChangelogEntry {
@@ -11,6 +11,17 @@ export interface ChangelogEntry {
 }
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.15.2',
+    shortVersion: 'v0.15.2',
+    date: '30 ноября 2026',
+    title: 'Хотфикс: исправлен сбой Invalid FEN при старте с квиза плана',
+    highlights: [
+      'Устранена ошибка «Invalid FEN: must contain six space-delimited fields», возникавшая у опытных пользователей при старте сессии с карточки проверки плана (plan_check).',
+      'Добавлена защищённая инициализация safeCreateChess / normalizeToSixFieldFen для ChessBoard и всех компонентов доски.',
+      'Расширены автоматические тесты: проверка 6-польных FEN по всем 6 колодам и smoke-рендер <App /> с 85+ изученными узлами.',
+    ],
+  },
   {
     version: '0.15.1',
     shortVersion: 'v0.15.1',

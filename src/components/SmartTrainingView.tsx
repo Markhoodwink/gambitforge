@@ -59,6 +59,10 @@ import {
   isSharedFenAcrossEnabledDecks,
 } from '../data/openingsRegistry';
 import {
+  DEFAULT_START_FEN,
+  safeCreateChess,
+} from '../engine/chessUtils';
+import {
   computeAutoRating,
   formatLatencySeconds,
   formatRatingBadgeRussian,
@@ -178,13 +182,9 @@ type CardUiState =
     };
 
 function getCheckColor(fen: string): cg.Color | false {
-  try {
-    const chess = new Chess(fen);
-    if (!chess.inCheck()) return false;
-    return chess.turn() === 'w' ? 'white' : 'black';
-  } catch {
-    return false;
-  }
+  const chess = safeCreateChess(fen);
+  if (!chess.inCheck()) return false;
+  return chess.turn() === 'w' ? 'white' : 'black';
 }
 
 function formatShortCountdown(msRemaining: number): string {
@@ -451,9 +451,12 @@ export function SmartTrainingView({
     ? getColdStartEntry(firstActiveNodeId)
     : undefined;
   const [showBranchLabel, setShowBranchLabel] = useState<boolean>(false);
-  const [boardFen, setBoardFen] = useState<string>(
-    initialCtx?.preBlackFen ?? ''
-  );
+  const [boardFen, setBoardFen] = useState<string>(() => {
+    if (initialBoot.session.currentCard?.exerciseType === 'plan_check') {
+      return getBranchTerminalFen(initialBoot.session.currentCard.branchId);
+    }
+    return initialCtx?.preBlackFen ?? DEFAULT_START_FEN;
+  });
   const [lastMove, setLastMove] = useState<[cg.Key, cg.Key] | undefined>(
     initialCtx
       ? [
@@ -1333,23 +1336,15 @@ export function SmartTrainingView({
     ) {
       return new Map<cg.Key, cg.Key[]>();
     }
-    try {
-      const chess = new Chess(boardFen);
-      const expectedTurn = activePlayerColor === 'white' ? 'w' : 'b';
-      if (chess.turn() !== expectedTurn) return new Map<cg.Key, cg.Key[]>();
-      return getLegalDests(boardFen);
-    } catch {
-      return new Map<cg.Key, cg.Key[]>();
-    }
+    const chess = safeCreateChess(boardFen);
+    const expectedTurn = activePlayerColor === 'white' ? 'w' : 'b';
+    if (chess.turn() !== expectedTurn) return new Map<cg.Key, cg.Key[]>();
+    return getLegalDests(boardFen);
   }, [isPlanCheckCard, boardFen, currentCard, cardState.kind, activePlayerColor]);
 
   const turnColor: cg.Color = useMemo(() => {
     if (!boardFen) return 'white';
-    try {
-      return new Chess(boardFen).turn() === 'w' ? 'white' : 'black';
-    } catch {
-      return 'white';
-    }
+    return safeCreateChess(boardFen).turn() === 'w' ? 'white' : 'black';
   }, [boardFen]);
 
   const checkColor = useMemo(
