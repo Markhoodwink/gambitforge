@@ -1,7 +1,11 @@
 import { Chess } from 'chess.js';
 import { getNodeById } from '../data/openingsRegistry';
 import { normalizeFen, toUci } from './openingGraph';
-import { selectWeightedReply, type SparringFocus } from './sparringEngine';
+import {
+  pickWeightedBookMove,
+  type SparringBookMove,
+  type SparringFocus,
+} from './sparringEngine';
 import type { ProgressMap } from '../types/opening';
 
 export interface StockfishEvalResult {
@@ -374,6 +378,10 @@ class StockfishEngine {
       focus?: SparringFocus;
       alreadyDeviated?: boolean;
       deviationProbability?: number;
+      bookMoves?: SparringBookMove[];
+      allowDeviation?: boolean;
+      plyIndex?: number;
+      minDeviationPly?: number;
     }
   ): Promise<{
     san: string;
@@ -384,19 +392,34 @@ class StockfishEngine {
     const chess = new Chess(fen);
     const isWhiteTurn = chess.turn() === 'w';
     const moveNumber = chess.moveNumber();
-    const node = getNodeById(normalizeFen(fen));
-    const replies = node?.opponentReplies ?? [];
+    const bookMoves: SparringBookMove[] =
+      options?.bookMoves ??
+      (getNodeById(normalizeFen(fen))?.opponentReplies ?? []).map((r) => ({
+        san: r.san,
+        uci: r.uci,
+        weight: r.weight,
+        branchIds: [],
+        nextNodeId: r.nextNodeId,
+      }));
+
+    const pastMinPly =
+      options?.plyIndex === undefined ||
+      options?.minDeviationPly === undefined ||
+      options.plyIndex >= options.minDeviationPly;
 
     const shouldTryDeviate =
       style === 'deviate' &&
+      options?.allowDeviation !== false &&
       !options?.alreadyDeviated &&
+      bookMoves.length > 0 &&
+      pastMinPly &&
       moveNumber >= 3 &&
       moveNumber <= 8 &&
-      Math.random() < (options?.deviationProbability ?? 0.35);
+      Math.random() < (options?.deviationProbability ?? 0.22);
 
-    if (replies.length > 0 && !shouldTryDeviate) {
-      const picked = selectWeightedReply(
-        replies,
+    if (bookMoves.length > 0 && !shouldTryDeviate) {
+      const picked = pickWeightedBookMove(
+        bookMoves,
         options?.progress ?? {},
         options?.focus ?? 'all'
       );
@@ -412,11 +435,17 @@ class StockfishEngine {
 
     // Off-book or intentional club-level deviation
     const candidates = await this.getMultiPvCandidates(fen, 8, 5);
+    const markAsDeviation =
+      style === 'deviate' &&
+      options?.allowDeviation !== false &&
+      !options?.alreadyDeviated &&
+      bookMoves.length > 0;
+
     if (candidates.length > 0) {
       const best = candidates[0];
-      const bookSans = new Set(replies.map((r) => r.san));
+      const bookSans = new Set(bookMoves.map((r) => r.san));
 
-      if (style === 'deviate' && !options?.alreadyDeviated) {
+      if (markAsDeviation) {
         // Pick a realistic 1500-2000 inaccuracy (-60 to -180 cp from the engine's perspective)
         const plausible = candidates.find((c) => {
           if (bookSans.has(c.moveSan)) return false;
@@ -447,11 +476,12 @@ class StockfishEngine {
         }
       }
 
+      const bestIsBook = bookSans.has(best.moveSan);
       return {
         san: best.moveSan,
         uci: best.moveUci,
-        isBook: bookSans.has(best.moveSan),
-        isDeviation: !bookSans.has(best.moveSan),
+        isBook: bestIsBook,
+        isDeviation: markAsDeviation && !bestIsBook,
       };
     }
 
@@ -460,7 +490,7 @@ class StockfishEngine {
       san: fallbackEval.bestMoveSan,
       uci: fallbackEval.bestMoveUci,
       isBook: false,
-      isDeviation: true,
+      isDeviation: markAsDeviation,
     };
   }
 }

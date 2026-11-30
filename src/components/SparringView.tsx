@@ -21,17 +21,21 @@ import { Rating } from 'ts-fsrs';
 import { ChessBoard } from './ChessBoard';
 import {
   OPENINGS_REGISTRY,
-  getNodeById,
+  getNodeInDeck,
   getOpeningById,
 } from '../data/openingsRegistry';
 import { playMoveSound } from '../engine/cognitiveEngine';
 import { getLegalDests, normalizeFen, toUci } from '../engine/openingGraph';
 import { gradeNodeWithFsrs } from '../engine/progressStore';
 import {
+  buildSparringBook,
   classifyWhiteMove,
+  getMoveNumberFromPlyIndex,
+  getSparringBookMoves,
   type MoveQuality,
   type SparringFocus,
   type SparringMoveRecord,
+  type SparringTheoryStatus,
 } from '../engine/sparringEngine';
 import {
   stockfishEngine,
@@ -127,9 +131,14 @@ export function SparringView({
   const [style, setStyle] = useState<'deviate' | 'book_only'>('deviate');
   const [focus, setFocus] = useState<SparringFocus>('all');
   const [startFromMoveOne, setStartFromMoveOne] = useState<boolean>(true);
-  const [instantTheoryCheck, setInstantTheoryCheck] = useState<boolean>(false);
+  const [instantTheoryCheck, setInstantTheoryCheck] = useState<boolean>(true);
   const [engineStatus, setEngineStatus] = useState<EngineStatus>(() =>
     stockfishEngine.getStatus()
+  );
+
+  const sparringBook = useMemo(
+    () => buildSparringBook(activeDeck, focus),
+    [activeDeck, focus]
   );
 
   const [fen, setFen] = useState<string>(() => new Chess().fen());
@@ -137,8 +146,11 @@ export function SparringView({
     undefined
   );
   const [moveHistory, setMoveHistory] = useState<SparringMoveRecord[]>([]);
-  const [inTheory, setInTheory] = useState<boolean>(true);
-  const [opponentDeviated, setOpponentDeviated] = useState<boolean>(false);
+  const [theoryStatus, setTheoryStatus] =
+    useState<SparringTheoryStatus>('in_book');
+  const [expectedTheoryMoveLabel, setExpectedTheoryMoveLabel] = useState<
+    string | null
+  >(null);
   const [deviationMoveNumber, setDeviationMoveNumber] = useState<number | null>(
     null
   );
@@ -252,8 +264,7 @@ export function SparringView({
     async (
       currentFen: string,
       currentHistory: SparringMoveRecord[],
-      currentlyInTheory: boolean,
-      alreadyDeviated: boolean,
+      currentStatus: SparringTheoryStatus,
       devMoveNum: number | null,
       token: number
     ) => {
@@ -263,12 +274,28 @@ export function SparringView({
         return;
       }
 
+      const plyIndex = currentHistory.length;
+      const moveNumber = getMoveNumberFromPlyIndex(plyIndex);
+      const minDeviationPly = activeDeck?.rootMovesSan.length ?? 0;
+      const bookMoves =
+        currentStatus === 'in_book'
+          ? getSparringBookMoves(sparringBook, currentFen)
+          : [];
+      const allowDeviation =
+        style === 'deviate' &&
+        currentStatus === 'in_book' &&
+        plyIndex >= minDeviationPly;
+
       setIsThinking(true);
       const reply = await stockfishEngine.getOpponentMove(currentFen, style, {
         progress,
         focus,
-        alreadyDeviated,
-        deviationProbability: 0.35,
+        alreadyDeviated: currentStatus !== 'in_book',
+        deviationProbability: 0.22,
+        bookMoves,
+        allowDeviation,
+        plyIndex,
+        minDeviationPly,
       });
 
       if (sessionTokenRef.current !== token) return;
@@ -283,14 +310,24 @@ export function SparringView({
         }
 
         const nextFen = moveChess.fen();
-        const nextIsTheory = currentlyInTheory && reply.isBook;
-        const nextDeviated = alreadyDeviated || reply.isDeviation;
+        let nextStatus: SparringTheoryStatus = currentStatus;
+        if (currentStatus === 'in_book') {
+          if (reply.isDeviation) {
+            nextStatus = 'opponent_deviated';
+          } else if (
+            bookMoves.length === 0 ||
+            (getSparringBookMoves(sparringBook, nextFen).length === 0 &&
+              moveNumber >= 6)
+          ) {
+            nextStatus = 'book_completed';
+          }
+        }
         const nextDevMove =
-          devMoveNum ?? (reply.isDeviation ? moveChess.moveNumber() : null);
+          devMoveNum ?? (reply.isDeviation ? moveNumber : null);
 
         const newRecord: SparringMoveRecord = {
-          ply: currentHistory.length + 1,
-          moveNumber: moveChess.moveNumber(),
+          ply: plyIndex + 1,
+          moveNumber,
           color: opponentTurnChar,
           san: moveRes.san,
           uci: toUci(moveRes),
@@ -306,8 +343,7 @@ export function SparringView({
         setFen(nextFen);
         setLastMove([moveRes.from as cg.Key, moveRes.to as cg.Key]);
         setMoveHistory(nextHistory);
-        setInTheory(nextIsTheory);
-        setOpponentDeviated(nextDeviated);
+        setTheoryStatus(nextStatus);
         setDeviationMoveNumber(nextDevMove);
         setIsThinking(false);
         playMoveSound(moveRes.captured ? 'capture' : 'move', mutedRef.current);
@@ -318,7 +354,15 @@ export function SparringView({
       }, 280);
       timersRef.current.push(timerId);
     },
-    [style, progress, focus, runPostGameAnalysis, opponentTurnChar]
+    [
+      style,
+      progress,
+      focus,
+      runPostGameAnalysis,
+      opponentTurnChar,
+      sparringBook,
+      activeDeck,
+    ]
   );
 
   const startNewGame = useCallback(() => {
@@ -330,9 +374,9 @@ export function SparringView({
     setSelectedReviewPly(null);
     setTheoryWarning(null);
     setSentToFsrs(false);
-    setOpponentDeviated(false);
+    setTheoryStatus('in_book');
+    setExpectedTheoryMoveLabel(null);
     setDeviationMoveNumber(null);
-    setInTheory(true);
 
     if (startFromMoveOne) {
       const startFen = new Chess().fen();
@@ -340,7 +384,7 @@ export function SparringView({
       setLastMove(undefined);
       setMoveHistory([]);
       if (playerColor === 'black') {
-        void playOpponentTurn(startFen, [], true, false, null, token);
+        void playOpponentTurn(startFen, [], 'in_book', null, token);
       } else {
         setIsThinking(false);
       }
@@ -351,11 +395,12 @@ export function SparringView({
       let lastSeedMove: [cg.Key, cg.Key] | undefined;
       for (const san of seedMoves) {
         const before = seedChess.fen();
+        const plyIdx = seedRecords.length;
         const m = seedChess.move(san);
         lastSeedMove = [m.from as cg.Key, m.to as cg.Key];
         seedRecords.push({
-          ply: seedRecords.length + 1,
-          moveNumber: seedChess.moveNumber(),
+          ply: plyIdx + 1,
+          moveNumber: getMoveNumberFromPlyIndex(plyIdx),
           color: m.color,
           san: m.san,
           uci: toUci(m),
@@ -372,12 +417,39 @@ export function SparringView({
       setLastMove(lastSeedMove);
       setMoveHistory(seedRecords);
       if (seedChess.turn() !== playerTurnChar) {
-        void playOpponentTurn(seededFen, seedRecords, true, false, null, token);
+        void playOpponentTurn(seededFen, seedRecords, 'in_book', null, token);
       } else {
         setIsThinking(false);
       }
     }
   }, [clearTimers, startFromMoveOne, playOpponentTurn, activeDeck, playerColor, playerTurnChar]);
+
+  const handleUndoPlayerMove = useCallback(() => {
+    if (phase !== 'playing' || moveHistory.length === 0) return;
+    clearTimers();
+    sessionTokenRef.current += 1;
+    setIsThinking(false);
+
+    let cutIdx = moveHistory.length - 1;
+    while (cutIdx >= 0 && moveHistory[cutIdx].color !== playerTurnChar) {
+      cutIdx -= 1;
+    }
+    if (cutIdx < 0) return;
+
+    const targetRec = moveHistory[cutIdx];
+    const trimmed = moveHistory.slice(0, cutIdx);
+    const prevRec = trimmed[trimmed.length - 1];
+
+    setMoveHistory(trimmed);
+    setFen(targetRec.fenBefore);
+    setLastMove(
+      prevRec ? [prevRec.from as cg.Key, prevRec.to as cg.Key] : undefined
+    );
+    setTheoryStatus('in_book');
+    setTheoryWarning(null);
+    setExpectedTheoryMoveLabel(null);
+    setDeviationMoveNumber(null);
+  }, [phase, moveHistory, clearTimers, playerTurnChar]);
 
   const handlePlayerMove = useCallback(
     (orig: cg.Key, dest: cg.Key) => {
@@ -385,7 +457,8 @@ export function SparringView({
       const chess = new Chess(fen);
       if (chess.turn() !== playerTurnChar) return;
 
-      const moveNum = chess.moveNumber();
+      const plyIndex = moveHistory.length;
+      const moveNum = getMoveNumberFromPlyIndex(plyIndex);
       let played;
       try {
         played = chess.move({ from: orig, to: dest, promotion: 'q' });
@@ -395,30 +468,52 @@ export function SparringView({
       if (!played) return;
 
       const nextFen = chess.fen();
-      const node = getNodeById(normalizeFen(fen));
-      const expectedSan = node?.expectedMove?.san;
-      const rootPrefix = activeDeck?.rootMovesSan ?? ['d4', 'd5', 'c4'];
+      const bookMoves =
+        theoryStatus === 'in_book' ? getSparringBookMoves(sparringBook, fen) : [];
       const isBookMove =
-        inTheory &&
-        (moveHistory.length < rootPrefix.length
-          ? played.san === rootPrefix[moveHistory.length]
-          : Boolean(expectedSan && played.san === expectedSan));
+        theoryStatus === 'in_book' &&
+        bookMoves.some((m) => m.san === played.san);
+      const isPlayerDev =
+        theoryStatus === 'in_book' && bookMoves.length > 0 && !isBookMove;
 
+      const expectedSan = bookMoves[0]?.san;
+      const nodeInDeck = getNodeInDeck(activeDeck, normalizeFen(fen));
       const missedNodeId =
-        inTheory && expectedSan && played.san !== expectedSan
-          ? node.id
-          : undefined;
+        isPlayerDev && nodeInDeck ? nodeInDeck.id : undefined;
 
-      if (instantTheoryCheck && missedNodeId && expectedSan) {
-        setTheoryWarning(
-          `Отклонение от теории: в репертуаре здесь рекомендуется ${expectedSan}.`
-        );
-      } else {
-        setTheoryWarning(null);
+      let nextStatus: SparringTheoryStatus = theoryStatus;
+      let nextDevMove = deviationMoveNumber;
+
+      if (theoryStatus === 'in_book') {
+        if (isPlayerDev) {
+          nextStatus = 'player_deviated';
+          nextDevMove = moveNum;
+          const expectedLabel = expectedSan
+            ? `${moveNum}${playerTurnChar === 'w' ? '.' : '...'} ${expectedSan}`
+            : null;
+          setExpectedTheoryMoveLabel(expectedLabel);
+          setDeviationMoveNumber(moveNum);
+          if (instantTheoryCheck && expectedLabel) {
+            setTheoryWarning(
+              `Вы ушли с теории. По теории здесь: ${expectedLabel}`
+            );
+          } else {
+            setTheoryWarning(null);
+          }
+        } else if (
+          bookMoves.length === 0 ||
+          (getSparringBookMoves(sparringBook, nextFen).length === 0 &&
+            moveNum >= 6)
+        ) {
+          nextStatus = 'book_completed';
+          setTheoryWarning(null);
+        } else {
+          setTheoryWarning(null);
+        }
       }
 
       const record: SparringMoveRecord = {
-        ply: moveHistory.length + 1,
+        ply: plyIndex + 1,
         moveNumber: moveNum,
         color: playerTurnChar,
         san: played.san,
@@ -428,26 +523,27 @@ export function SparringView({
         fenBefore: fen,
         fenAfter: nextFen,
         isBook: isBookMove,
-        isDeviation: !isBookMove,
+        isDeviation: isPlayerDev,
         missedNodeId,
       };
 
       const nextHistory = [...moveHistory, record];
-      const nextInTheory = inTheory && isBookMove;
 
       setFen(nextFen);
       setLastMove([orig, dest]);
       setMoveHistory(nextHistory);
-      setInTheory(nextInTheory);
+      setTheoryStatus(nextStatus);
       playMoveSound(played.captured ? 'capture' : 'move', mutedRef.current);
 
       const reachedEnd =
         chess.isGameOver() ||
         moveNum >= 12 ||
-        (!opponentDeviated && moveNum >= 10) ||
-        (opponentDeviated &&
-          deviationMoveNumber !== null &&
-          moveNum >= Math.min(12, deviationMoveNumber + 2));
+        (nextStatus === 'in_book' && moveNum >= 10) ||
+        (nextStatus === 'book_completed' && moveNum >= 12) ||
+        ((nextStatus === 'opponent_deviated' ||
+          nextStatus === 'player_deviated') &&
+          nextDevMove !== null &&
+          moveNum >= Math.min(12, nextDevMove + 2));
 
       if (reachedEnd) {
         void runPostGameAnalysis(nextHistory, sessionTokenRef.current);
@@ -457,9 +553,8 @@ export function SparringView({
       void playOpponentTurn(
         nextFen,
         nextHistory,
-        nextInTheory,
-        opponentDeviated,
-        deviationMoveNumber,
+        nextStatus,
+        nextDevMove,
         sessionTokenRef.current
       );
     },
@@ -467,10 +562,10 @@ export function SparringView({
       phase,
       isThinking,
       fen,
-      inTheory,
+      theoryStatus,
+      sparringBook,
       instantTheoryCheck,
       moveHistory,
-      opponentDeviated,
       deviationMoveNumber,
       runPostGameAnalysis,
       playOpponentTurn,
@@ -572,15 +667,27 @@ export function SparringView({
       <div className="flex h-9 items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 lg:hidden">
         <div className="flex min-w-0 items-center gap-2 text-xs">
           {phase === 'playing' ? (
-            opponentDeviated ? (
+            theoryStatus === 'opponent_deviated' ? (
               <span className="inline-flex items-center gap-1 truncate font-semibold text-[var(--accent)]">
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                 Соперник ушёл с теории!
               </span>
+            ) : theoryStatus === 'player_deviated' ? (
+              <span className="inline-flex items-center gap-1 truncate font-semibold text-[var(--danger)]">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                Вы ушли с теории
+              </span>
+            ) : theoryStatus === 'book_completed' ? (
+              <span className="inline-flex items-center gap-1 truncate font-semibold text-[var(--success)]">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                Теория пройдена · Stockfish
+              </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--success)]">
-                <span className="h-2 w-2 rounded-full bg-[var(--success)]" />
-                {isThinking ? 'Соперник думает...' : 'В теории'}
+              <span className="inline-flex items-center gap-1.5 truncate font-semibold text-[var(--success)]">
+                <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--success)]" />
+                {isThinking
+                  ? 'Соперник думает...'
+                  : `📖 В теории · ход ${Math.min(10, getMoveNumberFromPlyIndex(moveHistory.length))} из 10`}
               </span>
             )
           ) : phase === 'analyzing' ? (
@@ -781,15 +888,27 @@ export function SparringView({
               </div>
 
               {phase === 'playing' &&
-                (opponentDeviated ? (
+                (theoryStatus === 'opponent_deviated' ? (
                   <span className="inline-flex items-center gap-1.5 rounded-md bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--accent)] ring-1 ring-[var(--accent-border)]">
                     <AlertTriangle className="h-3.5 w-3.5" />
                     Соперник ушёл с теории!
                   </span>
+                ) : theoryStatus === 'player_deviated' ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-md bg-[var(--danger-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--danger)] ring-1 ring-[var(--danger-border)]">
+                    <AlertTriangle className="h-3.5 w-3.5" />
+                    Вы ушли с теории
+                  </span>
+                ) : theoryStatus === 'book_completed' ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-md bg-[var(--success-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--success)] ring-1 ring-[var(--success-border)]">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    ✓ Теория пройдена (до 10-го хода)!
+                  </span>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 rounded-md bg-[var(--success-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--success)] ring-1 ring-[var(--success-border)]">
                     <span className="h-2 w-2 rounded-full bg-[var(--success)]" />
-                    В теории
+                    📖 В теории · ход{' '}
+                    {Math.min(10, getMoveNumberFromPlyIndex(moveHistory.length))}{' '}
+                    из 10
                   </span>
                 ))}
             </div>
@@ -797,11 +916,15 @@ export function SparringView({
             {phase === 'playing' && (
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs leading-snug text-[var(--text-muted)] lg:text-sm">
-                  {opponentDeviated
-                    ? 'Соперник отклонился от теории. Накажите за неточность самостоятельно!'
-                    : moveHistory.length === 0
-                      ? 'Сыграйте партию по памяти без подсказок (начните с 1. d4 или выберите «Новая партия»).'
-                      : 'Продолжайте игру по памяти без подсказок.'}
+                  {theoryStatus === 'opponent_deviated'
+                    ? 'Соперник ушёл с теории! Накажите за неточность самостоятельно.'
+                    : theoryStatus === 'player_deviated'
+                      ? `Вы ушли с теории.${instantTheoryCheck && expectedTheoryMoveLabel ? ` По теории здесь: ${expectedTheoryMoveLabel}` : ''}`
+                      : theoryStatus === 'book_completed'
+                        ? '✓ Теория пройдена (до 10-го хода)! Играем миттельшпиль против Stockfish.'
+                        : moveHistory.length === 0
+                          ? `Сыграйте партию по памяти без подсказок (${playerColor === 'white' ? 'начните с 1. d4' : 'выберите «Новая партия»'}).`
+                          : 'Продолжайте игру по памяти без подсказок.'}
                 </p>
 
                 {moveHistory.length === 0 && (
@@ -818,8 +941,19 @@ export function SparringView({
             )}
 
             {theoryWarning && phase === 'playing' && (
-              <div className="mt-2 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs text-[var(--accent)]">
-                {theoryWarning}
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-2 text-xs text-[var(--accent)]">
+                <span>{theoryWarning}</span>
+                {instantTheoryCheck &&
+                  theoryStatus === 'player_deviated' &&
+                  moveHistory.some((m) => m.color === playerTurnChar) && (
+                    <button
+                      type="button"
+                      onClick={handleUndoPlayerMove}
+                      className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] ring-1 ring-[var(--border-subtle)] transition hover:border-[var(--accent-border)]"
+                    >
+                      ↩ Переиграть ход
+                    </button>
+                  )}
               </div>
             )}
 
@@ -828,8 +962,8 @@ export function SparringView({
                 <div className="flex items-center gap-2 text-xs text-[var(--info)]">
                   <Activity className="h-4 w-4 animate-pulse" />
                   <span>
-                    Оцениваем ходы белых ({analysisProgress.done}/
-                    {analysisProgress.total})...
+                    Оцениваем ходы {playerColor === 'white' ? 'белых' : 'чёрных'} (
+                    {analysisProgress.done}/{analysisProgress.total})...
                   </span>
                 </div>
                 <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-surface-2)]">
@@ -917,7 +1051,8 @@ export function SparringView({
                         {reviewedMove.color === 'w' ? '.' : '...'}
                         {reviewedMove.san}
                       </span>
-                      {reviewedMove.color === 'w' && reviewedMove.quality && (
+                      {reviewedMove.color === playerTurnChar &&
+                        reviewedMove.quality && (
                         <span
                           className={`rounded px-2 py-0.5 text-[10px] font-semibold ring-1 ${
                             qualityBadge(reviewedMove.quality).cls
@@ -953,7 +1088,9 @@ export function SparringView({
                   const isSelected =
                     phase === 'review' && selectedReviewPly === rec.ply;
                   const badge =
-                    phase === 'review' && rec.color === 'w' && rec.quality
+                    phase === 'review' &&
+                    rec.color === playerTurnChar &&
+                    rec.quality
                       ? qualityBadge(rec.quality)
                       : null;
 
@@ -977,7 +1114,7 @@ export function SparringView({
                         <span className="font-semibold text-[var(--text-primary)]">
                           {rec.san}
                         </span>
-                        {rec.isDeviation && rec.color === 'b' && (
+                        {rec.isDeviation && (
                           <span className="rounded bg-[var(--accent-soft)] px-1.5 py-0.5 font-sans text-[10px] font-medium text-[var(--accent)]">
                             отклонение
                           </span>
@@ -1008,7 +1145,7 @@ export function SparringView({
             )}
 
             {phase === 'review' &&
-              reviewedMove?.color === 'w' &&
+              reviewedMove?.color === playerTurnChar &&
               reviewedMove.bestMoveSan &&
               (reviewedMove.quality === 'inaccuracy' ||
                 reviewedMove.quality === 'mistake') && (

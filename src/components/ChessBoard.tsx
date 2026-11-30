@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Chessground } from 'chessground';
 import type { Api } from 'chessground/api';
 import type { Config } from 'chessground/config';
@@ -54,6 +54,35 @@ export function ChessBoard({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const apiRef = useRef<Api | null>(null);
   const onMoveRef = useRef(onMove);
+  const lastRectRef = useRef<{
+    top: number;
+    left: number;
+    width: number;
+    height: number;
+  } | null>(null);
+
+  const syncBoundsIfNeeded = useCallback(() => {
+    const el = containerRef.current;
+    const api = apiRef.current;
+    if (!el || !api) return;
+    const rect = el.getBoundingClientRect();
+    const prev = lastRectRef.current;
+    if (
+      !prev ||
+      Math.abs(rect.top - prev.top) >= 0.5 ||
+      Math.abs(rect.left - prev.left) >= 0.5 ||
+      Math.abs(rect.width - prev.width) >= 0.5 ||
+      Math.abs(rect.height - prev.height) >= 0.5
+    ) {
+      lastRectRef.current = {
+        top: rect.top,
+        left: rect.left,
+        width: rect.width,
+        height: rect.height,
+      };
+      api.redrawAll();
+    }
+  }, []);
 
   const resolvedTurnColor = useMemo(() => getTurnColorFromFen(fen), [fen]);
   const isInteractive =
@@ -121,16 +150,33 @@ export function ChessBoard({
 
     const api = Chessground(el, initialConfig);
     apiRef.current = api;
+    syncBoundsIfNeeded();
 
     const observer = new ResizeObserver(() => {
-      api.redrawAll();
+      syncBoundsIfNeeded();
     });
     observer.observe(el);
 
+    const handlePointerSync = () => {
+      syncBoundsIfNeeded();
+    };
+    el.addEventListener('pointerdown', handlePointerSync, { capture: true });
+    el.addEventListener('touchstart', handlePointerSync, {
+      capture: true,
+      passive: true,
+    });
+
     return () => {
+      el.removeEventListener('pointerdown', handlePointerSync, {
+        capture: true,
+      });
+      el.removeEventListener('touchstart', handlePointerSync, {
+        capture: true,
+      });
       observer.disconnect();
       api.destroy();
       apiRef.current = null;
+      lastRectRef.current = null;
     };
     // Mount once; subsequent updates flow through api.set() below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -164,6 +210,11 @@ export function ChessBoard({
         autoShapes: cleanShapes,
       },
     });
+
+    const rafId = window.requestAnimationFrame(() => {
+      syncBoundsIfNeeded();
+    });
+    return () => window.cancelAnimationFrame(rafId);
   }, [
     fen,
     orientation,
@@ -174,11 +225,16 @@ export function ChessBoard({
     lastMove,
     check,
     cleanShapes,
+    syncBoundsIfNeeded,
   ]);
 
   return (
     <div className="gambit-board relative aspect-square w-full select-none overflow-hidden rounded-xl">
-      <div ref={containerRef} className="h-full w-full" />
+      <div
+        ref={containerRef}
+        onPointerDownCapture={syncBoundsIfNeeded}
+        className="relative aspect-square h-full w-full border-0 p-0"
+      />
     </div>
   );
 }

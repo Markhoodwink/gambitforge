@@ -1,5 +1,7 @@
+import { Chess } from 'chess.js';
 import { describe, expect, it } from 'vitest';
 import { Rating } from 'ts-fsrs';
+import { OPENINGS_REGISTRY } from '../data/openingsRegistry';
 import {
   QG_ALL_DECISION_IDS,
   QG_COLD_START_MAP,
@@ -8,7 +10,13 @@ import {
 } from '../data/queensGambitRepertoire';
 import { gradeNodeWithFsrs } from './progressStore';
 import { buildWeakSpotSession, createSessionState, submitSessionCardOutcome } from './sessionQueue';
-import { classifyWhiteMove, selectWeightedReply } from './sparringEngine';
+import {
+  buildSparringBook,
+  classifyWhiteMove,
+  formatMoveLogLabel,
+  getSparringBookMoves,
+  selectWeightedReply,
+} from './sparringEngine';
 import { stockfishEngine } from './stockfishWorker';
 
 describe('sparringEngine & Stockfish fallback behavior', () => {
@@ -68,5 +76,85 @@ describe('sparringEngine & Stockfish fallback behavior', () => {
 
     expect(state.currentCard?.nodeId).not.toBe(firstId);
     expect(state.pendingEchoQueue).toHaveLength(1);
+  });
+
+  it('keeps Queen’s Gambit 1. d4 -> 1... d5 -> 2. c4 strictly in book from move 1', async () => {
+    const qgDeck = OPENINGS_REGISTRY.find((d) => d.id === 'queens-gambit')!;
+    const book = buildSparringBook(qgDeck, 'all');
+
+    const chess = new Chess();
+    chess.move('d4');
+    const bookAfterD4 = getSparringBookMoves(book, chess.fen());
+    expect(bookAfterD4.some((m) => m.san === 'd5')).toBe(true);
+
+    const oppReply1 = await stockfishEngine.getOpponentMove(chess.fen(), 'deviate', {
+      bookMoves: bookAfterD4,
+      allowDeviation: false,
+      plyIndex: 1,
+      minDeviationPly: qgDeck.rootMovesSan.length,
+    });
+    expect(oppReply1.san).toBe('d5');
+    expect(oppReply1.isBook).toBe(true);
+    expect(oppReply1.isDeviation).toBe(false);
+
+    chess.move(oppReply1.san);
+    chess.move('c4');
+    const bookAfterC4 = getSparringBookMoves(book, chess.fen());
+    expect(bookAfterC4.length).toBeGreaterThan(0);
+
+    const oppReply2 = await stockfishEngine.getOpponentMove(chess.fen(), 'book_only', {
+      bookMoves: bookAfterC4,
+      allowDeviation: false,
+      plyIndex: 3,
+      minDeviationPly: qgDeck.rootMovesSan.length,
+    });
+    expect(oppReply2.isBook).toBe(true);
+    expect(oppReply2.isDeviation).toBe(false);
+  });
+
+  it('keeps Black Sicilian Najdorf 1. e4 -> 1... c5 -> 2. Nf3 in book from move 1', async () => {
+    const najdorfDeck = OPENINGS_REGISTRY.find((d) => d.id === 'sicilian-najdorf')!;
+    const book = buildSparringBook(najdorfDeck, 'all');
+
+    const chess = new Chess();
+    const bookStart = getSparringBookMoves(book, chess.fen());
+    expect(bookStart.some((m) => m.san === 'e4')).toBe(true);
+
+    const opp1 = await stockfishEngine.getOpponentMove(chess.fen(), 'deviate', {
+      bookMoves: bookStart,
+      allowDeviation: false,
+      plyIndex: 0,
+      minDeviationPly: najdorfDeck.rootMovesSan.length,
+    });
+    expect(opp1.san).toBe('e4');
+    expect(opp1.isBook).toBe(true);
+    expect(opp1.isDeviation).toBe(false);
+
+    chess.move('e4');
+    const bookAfterE4 = getSparringBookMoves(book, chess.fen());
+    expect(bookAfterE4.some((m) => m.san === 'c5')).toBe(true);
+
+    chess.move('c5');
+    const bookAfterC5 = getSparringBookMoves(book, chess.fen());
+    expect(bookAfterC5.some((m) => m.san === 'Nf3')).toBe(true);
+  });
+
+  it('flags player deviation (e.g. 2. c3 instead of 2. c4) with expected book move c4', () => {
+    const qgDeck = OPENINGS_REGISTRY.find((d) => d.id === 'queens-gambit')!;
+    const book = buildSparringBook(qgDeck, 'all');
+
+    const chess = new Chess();
+    chess.move('d4');
+    chess.move('d5');
+    const bookMoves = getSparringBookMoves(book, chess.fen());
+    expect(bookMoves.map((m) => m.san)).toEqual(['c4']);
+    expect(bookMoves.some((m) => m.san === 'c3')).toBe(false);
+  });
+
+  it('formats move-log labels cleanly from 0-based ply index (1. d4, 1... d5, 2. c4, 2... e6)', () => {
+    expect(formatMoveLogLabel(0, 'd4')).toBe('1. d4');
+    expect(formatMoveLogLabel(1, 'd5')).toBe('1... d5');
+    expect(formatMoveLogLabel(2, 'c4')).toBe('2. c4');
+    expect(formatMoveLogLabel(3, 'e6')).toBe('2... e6');
   });
 });

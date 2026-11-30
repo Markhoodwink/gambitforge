@@ -1,5 +1,5 @@
-export const APP_VERSION = '0.14.2';
-export const APP_VERSION_SHORT = 'v0.14.2';
+export const APP_VERSION = '0.14.3';
+export const APP_VERSION_SHORT = 'v0.14.3';
 export const SEEN_VERSION_STORAGE_KEY = 'gambitforge_seen_version_v1';
 
 export interface ChangelogEntry {
@@ -11,6 +11,17 @@ export interface ChangelogEntry {
 }
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.14.3',
+    shortVersion: 'v0.14.3',
+    date: '30 ноября 2026',
+    title: 'Хотфикс: точные клики по доске и полная дебютная книга в Спарринге',
+    highlights: [
+      'Устранён сдвиг кликов по доске (~1 клетка вниз): геометрия cg-wrap изолирована от рамок, а координаты поля синхронизируются перед каждым нажатием.',
+      'Исправлена дебютная книга Спарринга с 1-го хода: 1. d4 d5 2. c4 и сицилианские начальные ходы больше не помечаются как уход соперника с теории.',
+      'Точная атрибуция отклонений («Вы ушли с теории» с кнопкой «↩ Переиграть ход» при мгновенной проверке vs «Соперник ушёл с теории!») и корректная нумерация чёрных ходов (1... d5, 2... e6).',
+    ],
+  },
   {
     version: '0.14.2',
     shortVersion: 'v0.14.2',
