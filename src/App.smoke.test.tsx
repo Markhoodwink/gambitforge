@@ -82,7 +82,7 @@ describe('App full-mount smoke render & registry initialization', () => {
     expect(html).toContain('Анализ и партии');
     expect(html).toContain('Оформление');
     expect(html).toContain('Карта');
-    expect(html).toContain('v0.19.2');
+    expect(html).toContain('v0.19.3');
   });
 
   it('renders <App /> cleanly with legacy v0.14.6 localStorage payloads and malformed session cache', () => {

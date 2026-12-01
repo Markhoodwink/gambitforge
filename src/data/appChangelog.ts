@@ -1,5 +1,5 @@
-export const APP_VERSION = '0.19.2';
-export const APP_VERSION_SHORT = 'v0.19.2';
+export const APP_VERSION = '0.19.3';
+export const APP_VERSION_SHORT = 'v0.19.3';
 export const SEEN_VERSION_STORAGE_KEY = 'gambitforge_seen_version_v1';
 
 export interface ChangelogEntry {
@@ -11,6 +11,17 @@ export interface ChangelogEntry {
 }
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.19.3',
+    shortVersion: 'v0.19.3',
+    date: '1 декабря 2026',
+    title: 'Хотфикс: точное центрирование фигур при перетаскивании и чёткие маркеры ходов',
+    highlights: [
+      'Исправлен съезд фигуры вниз (~40–50px) при перетаскивании на десктопе: убрано свойство CSS scale на piece.dragging, которое масштабировало смещение относительно верхнего левого угла доски вместо центра фигуры.',
+      'Добавлен мгновенный сброс кэша координат доски (bounds.clear) на pointerdown/mousedown/touchstart и scroll/resize без перерисовки DOM, а также transition: none !important для точного отклика 1:1 за курсором.',
+      'Улучшена читаемость точек и колец возможных ходов на тёмных клетках доски (особенно в темах «Оксфорд», «Обсидиан» и «Турнирный»).',
+    ],
+  },
   {
     version: '0.19.2',
     shortVersion: 'v0.19.2',

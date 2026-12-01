@@ -250,7 +250,7 @@
 /* Tactile piece depth, hover lift & elevated drag */
 .gambit-board .cg-wrap piece:not(.ghost):not(.fading) {
   filter: drop-shadow(0 2px 2.5px rgba(0, 0, 0, 0.28));
-  transition: filter 120ms ease, scale 120ms ease, opacity 120ms ease;
+  transition: filter 120ms ease, opacity 120ms ease;
 }
 
 .gambit-board[data-interactive="true"][data-movable="white"] cg-board piece.white:not(.ghost):not(.fading):not(.anim),
@@ -266,10 +266,9 @@
 
 .gambit-board cg-board piece.dragging {
   cursor: grabbing !important;
-  scale: 1.07;
   filter: drop-shadow(0 12px 16px rgba(0, 0, 0, 0.48)) !important;
   opacity: 0.98;
-  transition: none;
+  transition: none !important;
 }
 
 .gambit-board .cg-wrap piece.ghost {
@@ -337,24 +336,33 @@
 .gambit-board cg-board square.move-dest {
   background: radial-gradient(
     circle,
-    rgba(0, 0, 0, 0.2) 24%,
-    transparent 25%
+    rgba(0, 0, 0, 0.27) 21%,
+    rgba(255, 255, 255, 0.14) 22%,
+    rgba(255, 255, 255, 0.14) 24.5%,
+    transparent 25.5%
   );
   cursor: pointer;
 }
 
 .gambit-board cg-board square.move-dest:hover {
   background:
-    radial-gradient(circle, rgba(0, 0, 0, 0.26) 27%, transparent 28%),
-    rgba(20, 85, 30, 0.3);
+    radial-gradient(
+      circle,
+      rgba(0, 0, 0, 0.34) 24%,
+      rgba(255, 255, 255, 0.18) 25%,
+      rgba(255, 255, 255, 0.18) 27.5%,
+      transparent 28.5%
+    ),
+    rgba(20, 85, 30, 0.28);
 }
 
 .gambit-board cg-board square.oc.move-dest {
   background: radial-gradient(
     transparent 0%,
-    transparent 74%,
-    rgba(0, 0, 0, 0.22) 75%,
-    rgba(0, 0, 0, 0.22) 96%,
+    transparent 73%,
+    rgba(0, 0, 0, 0.28) 74%,
+    rgba(0, 0, 0, 0.28) 95%,
+    rgba(255, 255, 255, 0.14) 96%,
     transparent 97%
   );
   cursor: pointer;
@@ -364,9 +372,10 @@
   background:
     radial-gradient(
       transparent 0%,
-      transparent 72%,
-      rgba(20, 85, 30, 0.45) 73%,
-      rgba(20, 85, 30, 0.45) 97%,
+      transparent 71%,
+      rgba(20, 85, 30, 0.48) 72%,
+      rgba(20, 85, 30, 0.48) 96%,
+      rgba(255, 255, 255, 0.2) 97%,
       transparent 98%
     ),
     rgba(20, 85, 30, 0.18);

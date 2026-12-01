@@ -240,21 +240,41 @@ export const ChessBoard = memo(function ChessBoard({
     observer.observe(el);
 
     const handlePointerSync = () => {
-      syncBoundsIfNeeded(false);
+      clearBoundsCache();
+      const rect = el.getBoundingClientRect();
+      lastRectRef.current = {
+        top: rect.top,
+        left: rect.left,
+        width: rect.width,
+        height: rect.height,
+      };
     };
     el.addEventListener('pointerdown', handlePointerSync, { capture: true });
+    el.addEventListener('mousedown', handlePointerSync, { capture: true });
     el.addEventListener('touchstart', handlePointerSync, {
       capture: true,
       passive: true,
     });
+    window.addEventListener('scroll', clearBoundsCache, {
+      capture: true,
+      passive: true,
+    });
+    window.addEventListener('resize', clearBoundsCache, { passive: true });
 
     return () => {
       el.removeEventListener('pointerdown', handlePointerSync, {
         capture: true,
       });
+      el.removeEventListener('mousedown', handlePointerSync, {
+        capture: true,
+      });
       el.removeEventListener('touchstart', handlePointerSync, {
         capture: true,
       });
+      window.removeEventListener('scroll', clearBoundsCache, {
+        capture: true,
+      });
+      window.removeEventListener('resize', clearBoundsCache);
       observer.disconnect();
       api.destroy();
       apiRef.current = null;
