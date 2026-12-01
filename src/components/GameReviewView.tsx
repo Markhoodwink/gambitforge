@@ -1384,10 +1384,21 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
   };
 
   return (
-    <div className="flex flex-col gap-3">
+    <div
+      className={`flex flex-col gap-3 lg:h-full lg:gap-0 ${
+        !report ? 'lg:overflow-y-auto lg:px-6 lg:py-8' : 'lg:overflow-hidden'
+      }`}
+    >
       {/* Панель загрузки PGN / URL */}
       {(showInputPanel || !report) && (
-        <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5">
+        <div
+          className={
+            report
+              ? 'lg:fixed lg:inset-0 lg:z-50 lg:flex lg:items-center lg:justify-center lg:bg-black/65 lg:p-6 lg:backdrop-blur-xs'
+              : 'lg:mx-auto lg:w-full lg:max-w-3xl'
+          }
+        >
+          <section className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5 lg:max-w-3xl lg:shadow-2xl">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-[var(--accent)]" />
@@ -1518,7 +1529,8 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
               {error}
             </p>
           )}
-        </section>
+          </section>
+        </div>
       )}
 
       {/* Основной интерфейс разбора */}
@@ -1707,161 +1719,281 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
             )}
           </div>
 
-          {/* Десктопный 2-колоночный режим */}
-          <div className="hidden grid-cols-[minmax(0,540px)_1fr] items-start gap-6 lg:grid">
-            {/* Левая колонка: игроки, EvalBar + доска, навигация, график */}
-            <div className="flex flex-col gap-2.5">
-              <div className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs">
-                <div className="flex items-center gap-2 truncate">
-                  <span className="font-semibold text-[var(--text-primary)]">
-                    {orientation === 'white'
-                      ? `♚ ${report.game.headers.black}`
-                      : `♔ ${report.game.headers.white}`}
-                  </span>
-                  {(orientation === 'white'
-                    ? report.game.headers.blackElo
-                    : report.game.headers.whiteElo) && (
-                    <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                      (
+          {/* Десктопный 2-колоночный режим (Chess.com full-viewport stage) */}
+          <div className="hidden h-full w-full overflow-hidden lg:flex">
+            {/* Центр: EvalBar + гигантская доска + компактные полосы игроков */}
+            <div className="desktop-board-stage flex h-full min-w-0 flex-1 flex-col items-center justify-center px-4 py-2.5">
+              <div className="desktop-board-slot-with-eval flex flex-col gap-1.5">
+                {/* Верхний игрок */}
+                <div className="flex h-8 items-center justify-between gap-2 px-1 text-xs">
+                  <div className="flex min-w-0 items-center gap-2 truncate">
+                    <span className="truncate font-semibold text-[var(--text-primary)]">
                       {orientation === 'white'
-                        ? report.game.headers.blackElo
-                        : report.game.headers.whiteElo}
-                      )
+                        ? `♚ ${report.game.headers.black}`
+                        : `♔ ${report.game.headers.white}`}
                     </span>
-                  )}
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="rounded bg-[var(--bg-surface-2)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-muted)]">
-                    гл. {report.depth}
-                  </span>
-                  {!showInputPanel && (
+                    {(orientation === 'white'
+                      ? report.game.headers.blackElo
+                      : report.game.headers.whiteElo) && (
+                      <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                        (
+                        {orientation === 'white'
+                          ? report.game.headers.blackElo
+                          : report.game.headers.whiteElo}
+                        )
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className="rounded bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-muted)] ring-1 ring-[var(--border-subtle)]">
+                      гл. {report.depth}
+                    </span>
                     <button
                       type="button"
                       onClick={() => setShowInputPanel(true)}
-                      className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent)] hover:border-[var(--accent-border)]"
+                      className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent)] transition hover:border-[var(--accent-border)]"
                     >
                       Новая партия
                     </button>
-                  )}
+                  </div>
                 </div>
-              </div>
 
-              <div className="flex items-stretch gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2">
-                <EvalBar
-                  evalCpWhite={currentBoardState.evalCpWhite}
-                  mateWhite={currentBoardState.mateWhite}
-                  orientation={orientation}
-                />
-                <div className="min-w-0 flex-1">
-                  <ChessBoard
-                    fen={currentBoardState.fen}
+                {/* Доска + EvalBar без громоздкой рамки */}
+                <div className="flex items-stretch gap-2">
+                  <EvalBar
+                    evalCpWhite={currentBoardState.evalCpWhite}
+                    mateWhite={currentBoardState.mateWhite}
                     orientation={orientation}
-                    playerColor={boardTurnColor}
-                    interactive={boardDests.size > 0}
-                    movableColor={boardDests.size > 0 ? boardTurnColor : undefined}
-                    dests={boardDests}
-                    lastMove={currentBoardState.lastMove}
-                    autoShapes={boardArrows}
-                    moveBadge={activeBoardBadge}
-                    onMove={handleBoardMove}
                   />
+                  <div className="min-w-0 flex-1">
+                    <ChessBoard
+                      fen={currentBoardState.fen}
+                      orientation={orientation}
+                      playerColor={boardTurnColor}
+                      interactive={boardDests.size > 0}
+                      movableColor={boardDests.size > 0 ? boardTurnColor : undefined}
+                      dests={boardDests}
+                      lastMove={currentBoardState.lastMove}
+                      autoShapes={boardArrows}
+                      moveBadge={activeBoardBadge}
+                      onMove={handleBoardMove}
+                    />
+                  </div>
                 </div>
-              </div>
 
-              <div className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs">
-                <div className="flex items-center gap-2 truncate">
-                  <span className="font-semibold text-[var(--text-primary)]">
-                    {orientation === 'white'
-                      ? `♔ ${report.game.headers.white}`
-                      : `♚ ${report.game.headers.black}`}
-                  </span>
-                  {(orientation === 'white'
-                    ? report.game.headers.whiteElo
-                    : report.game.headers.blackElo) && (
-                    <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                      (
+                {/* Нижний игрок */}
+                <div className="flex h-8 items-center justify-between gap-2 px-1 text-xs">
+                  <div className="flex min-w-0 items-center gap-2 truncate">
+                    <span className="truncate font-semibold text-[var(--text-primary)]">
                       {orientation === 'white'
-                        ? report.game.headers.whiteElo
-                        : report.game.headers.blackElo}
-                      )
+                        ? `♔ ${report.game.headers.white}`
+                        : `♚ ${report.game.headers.black}`}
                     </span>
-                  )}
+                    {(orientation === 'white'
+                      ? report.game.headers.whiteElo
+                      : report.game.headers.blackElo) && (
+                      <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                        (
+                        {orientation === 'white'
+                          ? report.game.headers.whiteElo
+                          : report.game.headers.blackElo}
+                        )
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2.5 font-mono text-[11px]">
+                    <span className="text-[var(--text-muted)]">
+                      Ход {activePly > 0 ? Math.ceil(activePly / 2) : 0}/
+                      {Math.ceil(report.moves.length / 2)}
+                    </span>
+                    <span className="font-semibold text-[var(--accent)]">
+                      {report.game.headers.result}
+                    </span>
+                  </div>
                 </div>
-                <span className="font-mono text-[11px] text-[var(--accent)]">
-                  {report.game.headers.result}
-                </span>
               </div>
+            </div>
 
-              {/* Навигация */}
-              <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5">
-                <div className="flex items-center gap-1">
+            {/* Пристыкованная правая панель */}
+            <aside className="flex h-full w-[390px] shrink-0 flex-col border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] xl:w-[430px]">
+              {/* Закреплённый верх панели */}
+              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3.5 py-2.5">
+                <div className="flex flex-1 items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-0.5">
                   <button
                     type="button"
-                    onClick={() => jumpToPly(0)}
-                    disabled={activePly === 0}
-                    aria-label="В начало"
-                    className="rounded-lg p-2 text-[var(--text-secondary)] hover:bg-[var(--bg-surface-2)] disabled:opacity-35"
+                    onClick={() => setRightTab('overview')}
+                    className={`flex-1 rounded-md py-1.5 text-xs font-semibold transition ${
+                      rightTab === 'overview'
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    }`}
                   >
-                    <ChevronsLeft className="h-4 w-4" />
+                    Обзор
                   </button>
                   <button
                     type="button"
-                    onClick={() => jumpToPly(activePly - 1)}
-                    disabled={activePly === 0}
-                    aria-label="Предыдущий ход"
-                    className="rounded-lg p-2 text-[var(--text-secondary)] hover:bg-[var(--bg-surface-2)] disabled:opacity-35"
+                    onClick={() => setRightTab('moves')}
+                    className={`flex-1 rounded-md py-1.5 text-xs font-semibold transition ${
+                      rightTab === 'moves'
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    }`}
                   >
-                    <ChevronLeft className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => jumpToPly(activePly + 1)}
-                    disabled={activePly >= report.moves.length}
-                    aria-label="Следующий ход"
-                    className="rounded-lg p-2 text-[var(--text-secondary)] hover:bg-[var(--bg-surface-2)] disabled:opacity-35"
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => jumpToPly(report.moves.length)}
-                    disabled={activePly >= report.moves.length}
-                    aria-label="В конец"
-                    className="rounded-lg p-2 text-[var(--text-secondary)] hover:bg-[var(--bg-surface-2)] disabled:opacity-35"
-                  >
-                    <ChevronsRight className="h-4 w-4" />
+                    Разбор
                   </button>
                 </div>
 
-                <div className="flex items-center gap-1.5">
+                <div className="flex shrink-0 items-center gap-1">
                   <button
                     type="button"
                     onClick={() => setShowTopLines((v) => !v)}
-                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+                    title="Показать топ-3 линии Stockfish"
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition ${
                       showTopLines
                         ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
                         : 'border-[var(--border-subtle)] bg-[var(--bg-deep)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     <ListTree className="h-3.5 w-3.5" />
-                    Линии (3)
+                    Линии
                   </button>
                   <button
                     type="button"
                     onClick={() =>
                       setOrientation((o) => (o === 'white' ? 'black' : 'white'))
                     }
-                    title="Повернуть доску"
-                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    title="Перевернуть доску"
+                    aria-label="Перевернуть доску"
+                    className="inline-flex items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   >
                     <ArrowLeftRight className="h-3.5 w-3.5" />
-                    Перевернуть
                   </button>
+                </div>
+              </div>
+
+              {/* Прокручиваемое содержимое панели */}
+              <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3.5">
+                {rightTab === 'overview' ? (
+                  renderOverviewPanel()
+                ) : (
+                  <>
+                    {renderTopLinesPanel()}
+                    {renderCoachBubble(false)}
+                    <EvalGraph
+                      moves={report.moves}
+                      activePly={activePly}
+                      onSelectPly={jumpToPly}
+                      compact
+                    />
+
+                    {/* 2-колоночный список ходов */}
+                    <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-2">
+                      <div className="space-y-0.5 font-mono text-xs">
+                        {movePairs.map((pair) => (
+                          <div
+                            key={pair.moveNumber}
+                            className="grid grid-cols-[2.2rem_1fr_1fr] items-center gap-1"
+                          >
+                            <span className="text-right text-[11px] text-[var(--text-muted)]">
+                              {pair.moveNumber}.
+                            </span>
+                            {[pair.white, pair.black].map((m, idx) =>
+                              m ? (
+                                <button
+                                  key={m.ply}
+                                  type="button"
+                                  onClick={() => jumpToPly(m.ply)}
+                                  className={`flex items-center justify-between gap-1 rounded-md px-2 py-1 text-left transition ${
+                                    activePly === m.ply && !explorationBranch
+                                      ? 'bg-[var(--accent-soft)] font-bold text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
+                                      : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface)]'
+                                  }`}
+                                >
+                                  <span className="truncate">{m.san}</span>
+                                  {[
+                                    'brilliant',
+                                    'great',
+                                    'inaccuracy',
+                                    'mistake',
+                                    'miss',
+                                    'blunder',
+                                  ].includes(m.classification) && (
+                                    <span
+                                      className="shrink-0 text-[10px] font-bold"
+                                      style={{
+                                        color:
+                                          CLASSIFICATION_META[m.classification]
+                                            .colorVar,
+                                      }}
+                                    >
+                                      {
+                                        CLASSIFICATION_META[m.classification]
+                                          .shortBadge
+                                      }
+                                    </span>
+                                  )}
+                                </button>
+                              ) : (
+                                <span key={`empty-${pair.moveNumber}-${idx}`} />
+                              )
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {/* Закреплённый низ: действия и навигация */}
+              <div className="shrink-0 space-y-2 border-t border-[var(--border-subtle)] bg-[var(--bg-deep)] p-3">
+                {renderActionButtons()}
+
+                <div className="flex items-center justify-between gap-1.5">
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => jumpToPly(0)}
+                      disabled={activePly === 0}
+                      aria-label="В начало"
+                      className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 text-[var(--text-secondary)] transition hover:text-[var(--text-primary)] disabled:opacity-35"
+                    >
+                      <ChevronsLeft className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => jumpToPly(activePly - 1)}
+                      disabled={activePly === 0}
+                      aria-label="Предыдущий ход"
+                      className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 text-[var(--text-secondary)] transition hover:text-[var(--text-primary)] disabled:opacity-35"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => jumpToPly(activePly + 1)}
+                      disabled={activePly >= report.moves.length}
+                      aria-label="Следующий ход"
+                      className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 text-[var(--text-secondary)] transition hover:text-[var(--text-primary)] disabled:opacity-35"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => jumpToPly(report.moves.length)}
+                      disabled={activePly >= report.moves.length}
+                      aria-label="В конец"
+                      className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 text-[var(--text-secondary)] transition hover:text-[var(--text-primary)] disabled:opacity-35"
+                    >
+                      <ChevronsRight className="h-4 w-4" />
+                    </button>
+                  </div>
 
                   {report.keyMomentPlies.length > 0 && (
                     <button
                       type="button"
                       onClick={jumpToNextKeyMoment}
+                      title="Следующий ключевой момент"
                       className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent-soft)] px-2.5 py-1.5 text-xs font-semibold text-[var(--accent)] ring-1 ring-[var(--accent-border)] transition hover:brightness-95"
                     >
                       <Zap className="h-3.5 w-3.5" />
@@ -1870,107 +2002,7 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
                   )}
                 </div>
               </div>
-
-              <EvalGraph
-                moves={report.moves}
-                activePly={activePly}
-                onSelectPly={jumpToPly}
-              />
-            </div>
-
-            {/* Правая колонка: Обзор / Разбор */}
-            <div className="flex flex-col gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-              <div className="flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-1">
-                <button
-                  type="button"
-                  onClick={() => setRightTab('overview')}
-                  className={`flex-1 rounded-md py-1.5 text-xs font-semibold transition ${
-                    rightTab === 'overview'
-                      ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  Обзор партии
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRightTab('moves')}
-                  className={`flex-1 rounded-md py-1.5 text-xs font-semibold transition ${
-                    rightTab === 'moves'
-                      ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  Разбор и тренер
-                </button>
-              </div>
-
-              {rightTab === 'overview' ? (
-                renderOverviewPanel()
-              ) : (
-                <div className="space-y-3">
-                  {renderCoachBubble(false)}
-                  {renderTopLinesPanel()}
-                  {renderActionButtons()}
-
-                  {/* 2-колоночный список ходов */}
-                  <div className="max-h-72 overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-2">
-                    <div className="space-y-0.5 font-mono text-xs">
-                      {movePairs.map((pair) => (
-                        <div
-                          key={pair.moveNumber}
-                          className="grid grid-cols-[2.2rem_1fr_1fr] items-center gap-1"
-                        >
-                          <span className="text-right text-[11px] text-[var(--text-muted)]">
-                            {pair.moveNumber}.
-                          </span>
-                          {[pair.white, pair.black].map((m, idx) =>
-                            m ? (
-                              <button
-                                key={m.ply}
-                                type="button"
-                                onClick={() => jumpToPly(m.ply)}
-                                className={`flex items-center justify-between gap-1 rounded-md px-2 py-1 text-left transition ${
-                                  activePly === m.ply && !explorationBranch
-                                    ? 'bg-[var(--accent-soft)] font-bold text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
-                                    : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface)]'
-                                }`}
-                              >
-                                <span className="truncate">{m.san}</span>
-                                {[
-                                  'brilliant',
-                                  'great',
-                                  'inaccuracy',
-                                  'mistake',
-                                  'miss',
-                                  'blunder',
-                                ].includes(m.classification) && (
-                                  <span
-                                    className="shrink-0 text-[10px] font-bold"
-                                    style={{
-                                      color:
-                                        CLASSIFICATION_META[m.classification]
-                                          .colorVar,
-                                    }}
-                                  >
-                                    {
-                                      CLASSIFICATION_META[m.classification]
-                                        .shortBadge
-                                    }
-                                  </span>
-                                )}
-                              </button>
-                            ) : (
-                              <span key={`empty-${pair.moveNumber}-${idx}`} />
-                            )
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
+            </aside>
           </div>
         </>
       )}

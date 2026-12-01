@@ -689,7 +689,7 @@ export function SparringView({
   };
 
   return (
-    <div className="flex flex-col gap-2.5 lg:gap-5">
+    <div className="flex flex-col gap-2.5 lg:h-full lg:flex-row lg:gap-0 lg:overflow-hidden">
       {/* Мобильная 1-строчная панель статуса / запуска спарринга */}
       <div className="flex h-9 items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 lg:hidden">
         <div className="flex min-w-0 items-center gap-2 text-xs">
@@ -751,180 +751,169 @@ export function SparringView({
         </div>
       </div>
 
-      {/* Десктоп-панель настроек спарринга */}
-      <section className="hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 lg:block">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setStyle('deviate')}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                style === 'deviate'
-                  ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
-                  : 'border border-[var(--border-subtle)] bg-[var(--bg-deep)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              Реальная партия (с отклонениями)
-            </button>
-            <button
-              type="button"
-              onClick={() => setStyle('book_only')}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                style === 'book_only'
-                  ? 'bg-[var(--success-soft)] text-[var(--success)] ring-1 ring-[var(--success-border)]'
-                  : 'border border-[var(--border-subtle)] bg-[var(--bg-deep)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              Строго по теории
-            </button>
-
-            {OPENING_FAMILIES.length > 1 && (
-              <>
-                <select
-                  aria-label="Дебют для спарринга"
-                  value={activeFamily.id}
-                  onChange={(e) => {
-                    const nextDecks = getDecksInFamily(e.target.value);
-                    if (nextDecks[0]) {
-                      setSelectedOpeningId(nextDecks[0].id);
-                      setFocus('all');
-                    }
-                  }}
-                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:outline-none"
-                >
-                  {OPENING_FAMILIES.map((family) => (
-                    <option key={family.id} value={family.id}>
-                      {family.playerColor === 'white' ? '♔' : '♚'} {family.title}
-                    </option>
-                  ))}
-                </select>
-
-                {familyDecks.length > 1 && (
-                  <select
-                    aria-label="Система для спарринга"
-                    value={selectedOpeningId}
-                    onChange={(e) => {
-                      setSelectedOpeningId(e.target.value as OpeningId);
-                      setFocus('all');
-                    }}
-                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:outline-none"
-                  >
-                    {familyDecks.map((deck) => (
-                      <option key={deck.id} value={deck.id}>
-                        {deck.shortTitle}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </>
-            )}
-
-            <select
-              aria-label="Фильтр веток для спарринга"
-              value={focus}
-              onChange={(e) => setFocus(e.target.value as SparringFocus)}
-              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:outline-none"
-            >
-              {focusOptions.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={startNewGame}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3.5 py-1.5 text-xs font-semibold text-[var(--accent-contrast)] transition hover:bg-[var(--accent-hover)]"
-            >
-              <Play className="h-3.5 w-3.5" />
-              Новая партия
-            </button>
-            {phase === 'playing' && moveHistory.length > 0 && (
-              <button
-                type="button"
-                onClick={() =>
-                  void runPostGameAnalysis(moveHistory, sessionTokenRef.current)
-                }
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--border-strong)]"
-              >
-                <Flag className="h-3.5 w-3.5 text-[var(--accent)]" />
-                Завершить и разобрать
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="mt-3 flex flex-wrap items-center gap-4 border-t border-[var(--border-subtle)] pt-3 text-xs text-[var(--text-muted)]">
-          <label className="inline-flex cursor-pointer items-center gap-2">
-            <input
-              type="checkbox"
-              checked={startFromMoveOne}
-              onChange={(e) => setStartFromMoveOne(e.target.checked)}
-              className="rounded border-[var(--border-strong)] bg-[var(--bg-deep)] accent-[var(--accent)]"
-            />
-            Начинать с 1-го хода
-          </label>
-          <label className="inline-flex cursor-pointer items-center gap-2">
-            <input
-              type="checkbox"
-              checked={instantTheoryCheck}
-              onChange={(e) => setInstantTheoryCheck(e.target.checked)}
-              className="rounded border-[var(--border-strong)] bg-[var(--bg-deep)] accent-[var(--accent)]"
-            />
-            Мгновенная проверка теории
-          </label>
-          <span className="ml-auto inline-flex items-center gap-1.5 font-mono text-[11px] text-[var(--text-muted)]">
-            <Cpu className="h-3.5 w-3.5 text-[var(--info)]" />
-            {engineStatus === 'ready'
-              ? 'Stockfish 19 (локальный Worker)'
-              : engineStatus === 'initializing'
-                ? 'Загрузка Stockfish...'
-                : 'Резервный движок'}
-          </span>
-        </div>
-      </section>
-
-      <div className="grid grid-cols-1 items-start gap-2.5 lg:grid-cols-[minmax(0,520px)_1fr] lg:gap-7">
+      <div className="contents">
         {/* Доска */}
-        <div className="mx-auto w-[min(100%,calc(100dvh-315px))] min-w-[236px] lg:w-full lg:max-w-[520px]">
-          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 sm:p-2 lg:p-2.5">
-            <ChessBoard
-              fen={displayedFen}
-              orientation={playerColor}
-              playerColor={playerColor}
-              interactive={dests.size > 0}
-              turnColor={turnColor}
-              movableColor={dests.size > 0 ? playerColor : undefined}
-              dests={dests}
-              lastMove={displayedLastMove}
-              check={checkColor}
-              autoShapes={autoShapes}
-              onMove={handlePlayerMove}
-            />
-
-            <div className="mt-2 hidden items-center justify-between px-1 text-xs text-[var(--text-muted)] lg:flex">
-              <span>
-                {phase === 'review'
-                  ? 'Режим разбора партии'
-                  : isThinking
-                    ? 'Соперник думает...'
-                    : playerColor === 'white'
-                      ? 'Ваш ход за белых'
-                      : 'Ваш ход за чёрных'}
-              </span>
+        <div className="desktop-board-stage lg:flex lg:h-full lg:min-w-0 lg:flex-1 lg:flex-col lg:items-center lg:justify-center lg:px-4 lg:py-2.5">
+          <div className="desktop-board-slot mx-auto w-[min(100%,calc(100dvh-315px))] min-w-[236px] lg:mx-0 lg:flex lg:w-auto lg:max-w-none lg:flex-col lg:gap-1.5">
+            {/* Верхняя полоса соперника (десктоп) */}
+            <div className="hidden h-8 items-center justify-between px-1 text-xs lg:flex">
+              <div className="flex items-center gap-2">
+                <Cpu className="h-3.5 w-3.5 text-[var(--info)]" />
+                <span className="font-semibold text-[var(--text-primary)]">
+                  {engineStatus === 'ready'
+                    ? 'Stockfish 19'
+                    : engineStatus === 'initializing'
+                      ? 'Загрузка Stockfish...'
+                      : 'Резервный движок'}
+                </span>
+                <span className="text-[var(--text-muted)]">· {activeDeck?.shortTitle}</span>
+              </div>
               <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                Ходов в партии: {Math.ceil(moveHistory.length / 2)}
+                {isThinking ? 'Соперник думает...' : 'Готов'}
               </span>
+            </div>
+
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 sm:p-2 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0">
+              <ChessBoard
+                fen={displayedFen}
+                orientation={playerColor}
+                playerColor={playerColor}
+                interactive={dests.size > 0}
+                turnColor={turnColor}
+                movableColor={dests.size > 0 ? playerColor : undefined}
+                dests={dests}
+                lastMove={displayedLastMove}
+                check={checkColor}
+                autoShapes={autoShapes}
+                onMove={handlePlayerMove}
+              />
+
+              <div className="mt-2 hidden h-8 items-center justify-between px-1 text-xs text-[var(--text-muted)] lg:mt-1 lg:flex">
+                <span>
+                  {phase === 'review'
+                    ? 'Режим разбора партии'
+                    : isThinking
+                      ? 'Соперник думает...'
+                      : playerColor === 'white'
+                        ? 'Ваш ход за белых'
+                        : 'Ваш ход за чёрных'}
+                </span>
+                <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                  Ходов в партии: {Math.ceil(moveHistory.length / 2)}
+                </span>
+              </div>
             </div>
           </div>
         </div>
 
-        {/* Правая / нижняя панель спарринга и разбора */}
-        <div className="flex flex-col gap-3">
-          <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 lg:p-5">
+        {/* Пристыкованная правая / нижняя панель спарринга и разбора */}
+        <aside className="flex flex-col gap-3 lg:h-full lg:w-[390px] lg:shrink-0 lg:gap-0 lg:border-l lg:border-[var(--border-subtle)] lg:bg-[var(--bg-surface)] xl:w-[430px]">
+          {/* Закреплённые настройки спарринга (десктоп) */}
+          <div className="hidden shrink-0 space-y-2 border-b border-[var(--border-subtle)] p-3.5 lg:block">
+            <div className="grid grid-cols-2 gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-0.5">
+              <button
+                type="button"
+                onClick={() => setStyle('deviate')}
+                className={`rounded-md py-1.5 text-[11px] font-semibold transition ${
+                  style === 'deviate'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                С отклонениями
+              </button>
+              <button
+                type="button"
+                onClick={() => setStyle('book_only')}
+                className={`rounded-md py-1.5 text-[11px] font-semibold transition ${
+                  style === 'book_only'
+                    ? 'bg-[var(--success-soft)] text-[var(--success)] ring-1 ring-[var(--success-border)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                Строго по теории
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {OPENING_FAMILIES.length > 1 && (
+                <>
+                  <select
+                    aria-label="Дебют для спарринга"
+                    value={activeFamily.id}
+                    onChange={(e) => {
+                      const nextDecks = getDecksInFamily(e.target.value);
+                      if (nextDecks[0]) {
+                        setSelectedOpeningId(nextDecks[0].id);
+                        setFocus('all');
+                      }
+                    }}
+                    className="min-w-0 flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-2 py-1.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:outline-none"
+                  >
+                    {OPENING_FAMILIES.map((family) => (
+                      <option key={family.id} value={family.id}>
+                        {family.playerColor === 'white' ? '♔' : '♚'} {family.shortTitle}
+                      </option>
+                    ))}
+                  </select>
+
+                  {familyDecks.length > 1 && (
+                    <select
+                      aria-label="Система для спарринга"
+                      value={selectedOpeningId}
+                      onChange={(e) => {
+                        setSelectedOpeningId(e.target.value as OpeningId);
+                        setFocus('all');
+                      }}
+                      className="min-w-0 flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-2 py-1.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:outline-none"
+                    >
+                      {familyDecks.map((deck) => (
+                        <option key={deck.id} value={deck.id}>
+                          {deck.shortTitle}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </>
+              )}
+
+              <select
+                aria-label="Фильтр веток для спарринга"
+                value={focus}
+                onChange={(e) => setFocus(e.target.value as SparringFocus)}
+                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-2 py-1.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:outline-none"
+              >
+                {focusOptions.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 pt-0.5 text-[11px] text-[var(--text-muted)]">
+              <label className="inline-flex cursor-pointer items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={startFromMoveOne}
+                  onChange={(e) => setStartFromMoveOne(e.target.checked)}
+                  className="rounded border-[var(--border-strong)] bg-[var(--bg-deep)] accent-[var(--accent)]"
+                />
+                С 1-го хода
+              </label>
+              <label className="inline-flex cursor-pointer items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={instantTheoryCheck}
+                  onChange={(e) => setInstantTheoryCheck(e.target.checked)}
+                  className="rounded border-[var(--border-strong)] bg-[var(--bg-deep)] accent-[var(--accent)]"
+                />
+                Проверка теории
+              </label>
+            </div>
+          </div>
+
+          <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:rounded-none lg:border-0 lg:p-3.5">
             <div className="mb-3 hidden flex-wrap items-center justify-between gap-2 lg:flex">
               <div className="flex items-center gap-2">
                 <Swords className="h-4 w-4 text-[var(--accent)]" />
@@ -1150,7 +1139,7 @@ export function SparringView({
 
             {/* Десктоп-список ходов и разбор */}
             {moveHistory.length > 0 && (
-              <div className="mt-4 hidden max-h-72 space-y-1.5 overflow-y-auto pr-1 lg:block">
+              <div className="mt-3 hidden space-y-1.5 lg:block">
                 {moveHistory.map((rec) => {
                   const isSelected =
                     phase === 'review' && selectedReviewPly === rec.ply;
@@ -1230,7 +1219,7 @@ export function SparringView({
               )}
 
             {phase === 'review' && (
-              <div className="mt-3 flex flex-wrap items-center gap-2 lg:mt-4">
+              <div className="mt-3 flex flex-wrap items-center gap-2 lg:hidden">
                 {missedRepertoireIds.length > 0 && (
                   <button
                     type="button"
@@ -1263,7 +1252,67 @@ export function SparringView({
               </div>
             )}
           </section>
-        </div>
+
+          {/* Закреплённая нижняя панель действий на десктопе */}
+          <div className="hidden shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-deep)] p-3 lg:flex">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={startNewGame}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-2 text-xs font-semibold text-[var(--accent-contrast)] transition hover:bg-[var(--accent-hover)]"
+              >
+                <Play className="h-3.5 w-3.5" />
+                Новая партия
+              </button>
+              {phase === 'playing' && moveHistory.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void runPostGameAnalysis(moveHistory, sessionTokenRef.current)
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--border-strong)]"
+                >
+                  <Flag className="h-3.5 w-3.5 text-[var(--accent)]" />
+                  Завершить
+                </button>
+              )}
+              {phase === 'review' && missedRepertoireIds.length > 0 && (
+                <button
+                  type="button"
+                  disabled={sentToFsrs}
+                  onClick={handleSendMistakesToFsrs}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--danger-bg)] px-3 py-2 text-xs font-semibold text-[var(--danger-contrast)] transition hover:opacity-90 disabled:bg-[var(--success-bg)] disabled:text-[var(--success-contrast)]"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  {sentToFsrs
+                    ? `В FSRS (${missedRepertoireIds.length})`
+                    : `В FSRS (${missedRepertoireIds.length})`}
+                </button>
+              )}
+            </div>
+
+            {phase === 'review' && moveHistory.length > 0 && (
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => stepReviewPly(-1)}
+                  aria-label="Предыдущий ход разбора"
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stepReviewPly(1)}
+                  aria-label="Следующий ход разбора"
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+          </div>
+        </aside>
       </div>
 
       {/* Мобильная шторка настроек спарринга */}

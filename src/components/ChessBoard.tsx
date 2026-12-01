@@ -194,7 +194,7 @@ export const ChessBoard = memo(function ChessBoard({
       },
       animation: {
         enabled: true,
-        duration: 220,
+        duration: 165,
       },
       draggable: {
         enabled: isInteractive,
@@ -218,7 +218,8 @@ export const ChessBoard = memo(function ChessBoard({
       drawable: {
         enabled: true,
         visible: true,
-        eraseOnClick: false,
+        defaultSnapToValidMove: true,
+        eraseOnClick: true,
         brushes: ATELIER_BRUSHES,
         autoShapes: cleanShapes,
       },
@@ -332,7 +333,12 @@ export const ChessBoard = memo(function ChessBoard({
   );
 
   return (
-    <div className="gambit-board relative aspect-square w-full select-none overflow-hidden rounded-xl">
+    <div
+      data-interactive={isInteractive ? 'true' : 'false'}
+      data-turn={resolvedTurnColor}
+      data-movable={resolvedMovableColor ?? ''}
+      className="gambit-board relative aspect-square w-full select-none overflow-hidden rounded-[6px]"
+    >
       <div
         ref={containerRef}
         className="relative aspect-square h-full w-full border-0 p-0"

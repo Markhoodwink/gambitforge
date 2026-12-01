@@ -1,5 +1,5 @@
-export const APP_VERSION = '0.18.1';
-export const APP_VERSION_SHORT = 'v0.18.1';
+export const APP_VERSION = '0.19.0';
+export const APP_VERSION_SHORT = 'v0.19.0';
 export const SEEN_VERSION_STORAGE_KEY = 'gambitforge_seen_version_v1';
 
 export interface ChangelogEntry {
@@ -11,6 +11,17 @@ export interface ChangelogEntry {
 }
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.19.0',
+    shortVersion: 'v0.19.0',
+    date: '1 декабря 2026',
+    title: 'Полноэкранный дизайн в стиле Chess.com и живая объёмная доска Neo',
+    highlights: [
+      'Новая левая навигационная панель (DesktopSidebar) с компактным сворачиваемым режимом, живым счётчиком повторений, быстрым меню оформления и разделом «Анализ и партии» без громоздких верхних полос.',
+      'Крупная доминантная доска на весь экран во всех 4 режимах («Тренировка», «Ветки», «Спарринг», «Разбор партии») с пристыкованной правой панелью, закреплёнными кнопками действий и встроенным графиком оценки.',
+      'Новый объёмный набор фигур «Нео» по умолчанию (с переключателем на «Классику»), плавная анимация ходов, тактильный подъём фигур при наведении/перетаскивании и рисование тактических стрелок и кругов правой кнопкой мыши.',
+    ],
+  },
   {
     version: '0.18.1',
     shortVersion: 'v0.18.1',

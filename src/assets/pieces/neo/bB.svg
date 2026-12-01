@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <linearGradient id="bB-grad" x1="20%" y1="15%" x2="80%" y2="90%">
+      <stop offset="0%" stop-color="#4b4946"/>
+      <stop offset="55%" stop-color="#353431"/>
+      <stop offset="100%" stop-color="#1f1e1c"/>
+    </linearGradient>
+  </defs>
+  <g stroke="#161514" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+    <circle cx="50" cy="14" r="4.6" fill="url(#bB-grad)"/>
+    <path d="M50 19.5c-10.5 7.5-16.5 18-16.5 29.5 0 6 2.2 10.6 5.5 13.5-3.2 1.1-5.2 2.9-5.2 5 0 2 1.7 3.6 4.4 4.5-6.6 2.8-12 7.2-13.2 12.6-.3 1.5.8 2.9 2.4 2.9h45.2c1.6 0 2.7-1.4 2.4-2.9-1.2-5.4-6.6-9.8-13.2-12.6 2.7-.9 4.4-2.5 4.4-4.5 0-2.1-2-3.9-5.2-5 3.3-2.9 5.5-7.5 5.5-13.5 0-11.5-6-22-16.5-29.5z" fill="url(#bB-grad)"/>
+    <path d="M39 62.5h22M38.2 72h23.6" fill="none" stroke="#8a8680" stroke-width="2" opacity="0.72"/>
+    <path d="M44 41.5h12M50 35.5v12" fill="none" stroke="#b8b3ab" stroke-width="2.6"/>
+    <path d="M54 27.5l10 10" fill="none" stroke="#9d9992" stroke-width="2.6"/>
+  </g>
+</svg>

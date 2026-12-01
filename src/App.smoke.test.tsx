@@ -73,13 +73,16 @@ describe('App full-mount smoke render & registry initialization', () => {
     }
   });
 
-  it('renders <App /> cleanly with empty localStorage', () => {
+  it('renders <App /> cleanly with empty localStorage and DesktopSidebar', () => {
     const html = renderToString(<App />);
     expect(html).toContain('GambitForge');
     expect(html).toContain('Тренировка');
     expect(html).toContain('Ветки');
     expect(html).toContain('Спарринг');
+    expect(html).toContain('Анализ и партии');
+    expect(html).toContain('Оформление');
     expect(html).toContain('Карта');
+    expect(html).toContain('v0.19.0');
   });
 
   it('renders <App /> cleanly with legacy v0.14.6 localStorage payloads and malformed session cache', () => {

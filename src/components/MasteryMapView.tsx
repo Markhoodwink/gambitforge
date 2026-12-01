@@ -31,6 +31,7 @@ import {
 } from '../engine/progressBackup';
 import { saveProgress } from '../engine/progressStore';
 import type {
+  AnalyticsSection,
   ExternalPlatform,
   FsrsStatus,
   OpeningFilterValue,
@@ -46,6 +47,8 @@ export interface MasteryMapViewProps {
   onChangeDailyGoal: (goal: number) => void;
   onJumpToBranchPly: (branchId: string, plyCount: number) => void;
   onStartWeakSpotDrill: (weakNodeIds: string[]) => void;
+  activeSection?: AnalyticsSection;
+  onChangeSection?: (section: AnalyticsSection) => void;
 }
 
 interface BranchCell {
@@ -139,8 +142,33 @@ export function MasteryMapView({
   onChangeDailyGoal,
   onJumpToBranchPly,
   onStartWeakSpotDrill,
+  activeSection,
+  onChangeSection,
 }: MasteryMapViewProps) {
-  const [subTab, setSubTab] = useState<'heatmap' | 'games' | 'stats'>('heatmap');
+  const [localSubTab, setLocalSubTab] = useState<'heatmap' | 'games' | 'stats'>(
+    'heatmap'
+  );
+  const subTab: 'heatmap' | 'games' | 'stats' = activeSection
+    ? activeSection === 'heatmap'
+      ? 'heatmap'
+      : activeSection === 'stats'
+        ? 'stats'
+        : 'games'
+    : localSubTab;
+  const setSubTab = (tab: 'heatmap' | 'games' | 'stats') => {
+    setLocalSubTab(tab);
+    if (onChangeSection) {
+      if (tab === 'heatmap') onChangeSection('heatmap');
+      else if (tab === 'stats') onChangeSection('stats');
+      else onChangeSection('analytics');
+    }
+  };
+  const gamesSubTabProp: 'analytics' | 'review' | 'leaks' | undefined =
+    activeSection === 'review' ||
+    activeSection === 'analytics' ||
+    activeSection === 'leaks'
+      ? activeSection
+      : undefined;
   const [openingFilter, setOpeningFilter] = useState<OpeningFilterValue>({
     kind: 'all',
   });
@@ -218,10 +246,25 @@ export function MasteryMapView({
     });
   };
 
+  const isReviewMode = activeSection === 'review';
+
   return (
-    <div className="flex flex-col gap-4 lg:gap-5">
-      {/* Подвкладки внутри «Карта» */}
-      <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 sm:w-fit">
+    <div
+      className={`flex flex-col gap-4 lg:gap-0 ${
+        isReviewMode
+          ? 'lg:h-full lg:overflow-hidden'
+          : 'lg:h-full lg:overflow-y-auto lg:px-6 lg:py-5'
+      }`}
+    >
+      <div
+        className={
+          isReviewMode
+            ? 'lg:h-full lg:overflow-hidden'
+            : 'lg:mx-auto lg:w-full lg:max-w-[1400px]'
+        }
+      >
+        {/* Подвкладки внутри «Карта» на мобильных */}
+        <div className="mb-4 flex flex-wrap items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 sm:w-fit lg:hidden">
         <button
           type="button"
           onClick={() => setSubTab('heatmap')}
@@ -267,6 +310,8 @@ export function MasteryMapView({
           profile={profile}
           onSaveLinkedAccount={onSaveLinkedAccount}
           onJumpToBranchPly={onJumpToBranchPly}
+          activeSubTab={gamesSubTabProp}
+          onChangeSubTab={(tab) => onChangeSection?.(tab)}
         />
       ) : subTab === 'stats' ? (
         <ActivityStatsView
@@ -509,6 +554,7 @@ export function MasteryMapView({
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

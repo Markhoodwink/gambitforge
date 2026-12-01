@@ -1,16 +1,20 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   BOARD_THEMES,
-  loadBoardTheme,
-  saveBoardTheme,
-  type BoardTheme,
-} from './boardTheme';
-import {
+  PIECE_THEMES,
   SITE_THEMES,
+  loadBoardTheme,
+  loadPieceTheme,
   loadSiteTheme,
+  saveBoardTheme,
+  savePieceTheme,
   saveSiteTheme,
+  type BoardTheme,
+  type PieceThemeId,
   type SiteTheme,
-} from './siteTheme';
+} from './themeStore';
 
 function createMemoryStorage(): Storage {
   const store = new Map<string, string>();
@@ -122,5 +126,49 @@ describe('siteTheme & boardTheme persistence and independence', () => {
     saveBoardTheme('tournament');
     expect(loadSiteTheme()).toBe('oxford-dark');
     expect(loadBoardTheme()).toBe('tournament');
+  });
+
+  it('supports PieceThemeId (neo default, classic toggle, persistence, and invalid fallback)', () => {
+    expect(PIECE_THEMES.map((t) => t.id)).toEqual(['neo', 'classic']);
+    expect(loadPieceTheme()).toBe('neo');
+
+    const pieceThemes: PieceThemeId[] = ['neo', 'classic'];
+    for (const pt of pieceThemes) {
+      savePieceTheme(pt);
+      expect(memoryStorage.getItem('gambitforge_piece_theme_v1')).toBe(pt);
+      expect(loadPieceTheme()).toBe(pt);
+    }
+
+    memoryStorage.setItem('gambitforge_piece_theme_v1', 'invalid-style');
+    expect(loadPieceTheme()).toBe('neo');
+
+    vi.unstubAllGlobals();
+    expect(loadPieceTheme()).toBe('neo');
+  });
+
+  it('defines and references all 12 Neo piece SVGs in CSS', () => {
+    const pieceCodes = [
+      'wK',
+      'wQ',
+      'wR',
+      'wB',
+      'wN',
+      'wP',
+      'bK',
+      'bQ',
+      'bR',
+      'bB',
+      'bN',
+      'bP',
+    ];
+    const cssText = readFileSync(resolve(__dirname, '../index.css'), 'utf-8');
+
+    for (const code of pieceCodes) {
+      const svgPath = resolve(__dirname, `../assets/pieces/neo/${code}.svg`);
+      const svg = readFileSync(svgPath, 'utf-8');
+      expect(svg).toContain('<svg');
+      expect(svg).toContain('</svg>');
+      expect(cssText).toContain(`./assets/pieces/neo/${code}.svg`);
+    }
   });
 });

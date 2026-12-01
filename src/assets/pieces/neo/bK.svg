@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <linearGradient id="bK-grad" x1="20%" y1="15%" x2="80%" y2="90%">
+      <stop offset="0%" stop-color="#4b4946"/>
+      <stop offset="55%" stop-color="#353431"/>
+      <stop offset="100%" stop-color="#1f1e1c"/>
+    </linearGradient>
+  </defs>
+  <g stroke="#161514" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M47 10.5h6v6h6v5.5h-6v7h-6v-7h-6v-5.5h6v-6z" fill="url(#bK-grad)"/>
+    <path d="M50 30c-5 0-9 3.6-10 8.5-5.5-5.5-17.5-4.5-21 4-3.3 8 1.5 17.5 8 24-2.5 1.4-4 3.2-4 5.3 0 2.1 1.6 3.9 4.2 4.9L25.5 84c-.3 1.5.8 3 2.4 3h44.2c1.6 0 2.7-1.5 2.4-3l-1.7-7.3c2.6-1 4.2-2.8 4.2-4.9 0-2.1-1.5-3.9-4-5.3 6.5-6.5 11.3-16 8-24-3.5-8.5-15.5-9.5-21-4-1-4.9-5-8.5-10-8.5z" fill="url(#bK-grad)"/>
+    <path d="M40 38.5c-2.5 8.5-2 18.5 1 28M60 38.5c2.5 8.5 2 18.5-1 28M50 30v36.5" fill="none" stroke="#85817b" stroke-width="2" opacity="0.65"/>
+    <path d="M27.5 67c14.5-3 30.5-3 45 0M28 76.5c14-2.5 30-2.5 44 0" fill="none" stroke="#8f8b85" stroke-width="2" opacity="0.75"/>
+  </g>
+</svg>

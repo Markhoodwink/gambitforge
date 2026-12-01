@@ -312,7 +312,25 @@ export function BlitzDrillView({
 
   if (phase === 'ready') {
     return (
-      <section className="mx-auto max-w-2xl rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 sm:p-7">
+      <div className="lg:h-full lg:overflow-y-auto lg:px-6 lg:py-8">
+        {onSwitchToFsrs && (
+          <div className="mb-4 hidden lg:mx-auto lg:flex lg:max-w-2xl">
+            <div className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1">
+              <button
+                type="button"
+                onClick={onSwitchToFsrs}
+                className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold text-[var(--text-muted)] transition hover:text-[var(--text-primary)]"
+              >
+                Умная FSRS
+              </button>
+              <span className="inline-flex items-center gap-1.5 rounded-md bg-[var(--info-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--info)] ring-1 ring-[var(--info-border)]">
+                <Zap className="h-3.5 w-3.5" />
+                Блиц-интуиция (60с)
+              </span>
+            </div>
+          </div>
+        )}
+        <section className="mx-auto max-w-2xl rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 sm:p-7">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]">
@@ -372,13 +390,15 @@ export function BlitzDrillView({
             Старт (60с)
           </button>
         </div>
-      </section>
+        </section>
+      </div>
     );
   }
 
   if (phase === 'finished') {
     return (
-      <section className="mx-auto max-w-2xl rounded-2xl border border-[var(--accent-border)] bg-[var(--bg-surface)] p-5 sm:p-7">
+      <div className="lg:h-full lg:overflow-y-auto lg:px-6 lg:py-8">
+        <section className="mx-auto max-w-2xl rounded-2xl border border-[var(--accent-border)] bg-[var(--bg-surface)] p-5 sm:p-7">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]">
             <Trophy className="h-5 w-5" />
@@ -466,12 +486,13 @@ export function BlitzDrillView({
             Ещё раз
           </button>
         </div>
-      </section>
+        </section>
+      </div>
     );
   }
 
   return (
-    <div className="grid grid-cols-1 items-start gap-2.5 lg:grid-cols-[minmax(0,520px)_1fr] lg:gap-7">
+    <div className="flex flex-col gap-2.5 lg:h-full lg:flex-row lg:gap-0 lg:overflow-hidden">
       {/* Мобильный 1-строчный HUD блица (до lg) */}
       <div className="flex flex-col gap-1.5 lg:hidden">
         <div className="flex h-9 items-center justify-between rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5">
@@ -516,47 +537,75 @@ export function BlitzDrillView({
         </div>
       </div>
 
-      <div className="mx-auto w-[min(100%,calc(100dvh-260px))] min-w-[240px] lg:w-full lg:max-w-[520px]">
-        <div
-          className={`rounded-xl border p-1.5 transition-colors sm:p-2 lg:p-2.5 ${
-            flash === 'green'
-              ? 'border-[var(--success)] bg-[var(--success-soft)]'
-              : flash === 'red'
-                ? 'border-[var(--danger)] bg-[var(--danger-soft)]'
-                : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
-          }`}
-        >
-          {currentCtx && (
-            <ChessBoard
-              fen={currentCtx.targetFen}
-              orientation={activeColor}
-              playerColor={activeColor}
-              interactive={dests.size > 0}
-              turnColor={activeColor}
-              movableColor={dests.size > 0 ? activeColor : undefined}
-              dests={dests}
-              lastMove={[
-                currentCtx.blackMoveFrom as cg.Key,
-                currentCtx.blackMoveTo as cg.Key,
-              ]}
-              check={checkColor}
-              autoShapes={wrongArrow ? [wrongArrow] : []}
-              onMove={handleMove}
-            />
-          )}
+      <div className="desktop-board-stage lg:flex lg:h-full lg:min-w-0 lg:flex-1 lg:flex-col lg:items-center lg:justify-center lg:px-4 lg:py-2.5">
+        <div className="desktop-board-slot mx-auto w-[min(100%,calc(100dvh-260px))] min-w-[240px] lg:mx-0 lg:flex lg:w-auto lg:max-w-none lg:flex-col lg:gap-1.5">
+          <div className="hidden h-8 items-center justify-between px-1 text-xs lg:flex">
+            <span className="font-semibold text-[var(--text-primary)]">
+              {activeColor === 'white' ? '♔ Ход белых' : '♚ Ход чёрных'} · Ход{' '}
+              <span className="font-mono">{currentCtx?.moveNumber}</span>
+            </span>
+            <span className="font-mono text-[11px] text-[var(--info)]">
+              Комбо x{combo} · Счёт {score}
+            </span>
+          </div>
+          <div
+            className={`rounded-xl border p-1.5 transition-colors sm:p-2 lg:rounded-md lg:p-0 ${
+              flash === 'green'
+                ? 'border-[var(--success)] bg-[var(--success-soft)] lg:ring-2 lg:ring-[var(--success)]'
+                : flash === 'red'
+                  ? 'border-[var(--danger)] bg-[var(--danger-soft)] lg:ring-2 lg:ring-[var(--danger)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] lg:border-0 lg:bg-transparent'
+            }`}
+          >
+            {currentCtx && (
+              <ChessBoard
+                fen={currentCtx.targetFen}
+                orientation={activeColor}
+                playerColor={activeColor}
+                interactive={dests.size > 0}
+                turnColor={activeColor}
+                movableColor={dests.size > 0 ? activeColor : undefined}
+                dests={dests}
+                lastMove={[
+                  currentCtx.blackMoveFrom as cg.Key,
+                  currentCtx.blackMoveTo as cg.Key,
+                ]}
+                check={checkColor}
+                autoShapes={wrongArrow ? [wrongArrow] : []}
+                onMove={handleMove}
+              />
+            )}
+          </div>
+          <p className="mt-2 text-center text-xs text-[var(--text-muted)] lg:hidden">
+            <span className="mr-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--text-primary)]">
+              {activeColor === 'white' ? '♔ Белыми' : '♚ Чёрными'}
+            </span>
+            Ход{' '}
+            <span className="font-mono text-[var(--text-primary)]">{currentCtx?.moveNumber}</span> ·
+            Сыграйте лучший ход!
+          </p>
         </div>
-        <p className="mt-2 text-center text-xs text-[var(--text-muted)] lg:hidden">
-          <span className="mr-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--text-primary)]">
-            {activeColor === 'white' ? '♔ Белыми' : '♚ Чёрными'}
-          </span>
-          Ход{' '}
-          <span className="font-mono text-[var(--text-primary)]">{currentCtx?.moveNumber}</span> ·
-          Сыграйте лучший ход!
-        </p>
       </div>
 
-      <div className="hidden flex-col gap-4 lg:flex">
-        <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+      <aside className="hidden h-full w-[390px] shrink-0 flex-col border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] lg:flex xl:w-[430px]">
+        <div className="flex shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3">
+          <div className="flex items-center gap-2">
+            <Zap className="h-4 w-4 text-[var(--info)]" />
+            <span className="text-xs font-bold text-[var(--text-primary)]">
+              Блиц-интуиция (60с)
+            </span>
+          </div>
+          {onSwitchToFsrs && (
+            <button
+              type="button"
+              onClick={onSwitchToFsrs}
+              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] px-2.5 py-1 text-xs font-semibold text-[var(--text-muted)] transition hover:text-[var(--text-primary)]"
+            >
+              Стоп · К FSRS
+            </button>
+          )}
+        </div>
+        <div className="flex-1 overflow-y-auto p-5">
           <div className="flex items-center justify-between gap-3">
             <div className="inline-flex items-center gap-2 font-mono text-2xl font-bold text-[var(--accent)]">
               <Timer className="h-5 w-5" />
@@ -612,8 +661,8 @@ export function BlitzDrillView({
             <span className="font-mono">{currentCtx?.moveNumber}</span> ·
             Сыграйте лучший ход максимально быстро!
           </p>
-        </section>
-      </div>
+        </div>
+      </aside>
     </div>
   );
 }

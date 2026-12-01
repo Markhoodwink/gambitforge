@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <linearGradient id="bR-grad" x1="20%" y1="10%" x2="80%" y2="90%">
+      <stop offset="0%" stop-color="#4b4946"/>
+      <stop offset="55%" stop-color="#353431"/>
+      <stop offset="100%" stop-color="#1f1e1c"/>
+    </linearGradient>
+  </defs>
+  <g stroke="#161514" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M27 16h10.5v7.5h7V16h11v7.5h7V16H73v14.5l-6.5 6v28l5.5 6.5v6.5h4.5v9c0 1.4-1.1 2.5-2.5 2.5H26c-1.4 0-2.5-1.1-2.5-2.5v-9H28V71l5.5-6.5v-28l-6.5-6V16z" fill="url(#bR-grad)"/>
+    <path d="M30.5 31.5h39M34.5 36.5h31M34.5 64.5h31M28.5 77.5h43" fill="none" stroke="#8a8680" stroke-width="2" opacity="0.72"/>
+  </g>
+</svg>

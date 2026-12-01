@@ -48,6 +48,8 @@ export interface GameLeaksViewProps {
   profile: UserProfile;
   onSaveLinkedAccount: (platform: ExternalPlatform, username: string) => void;
   onJumpToBranchPly: (branchId: string, plyCount: number) => void;
+  activeSubTab?: 'analytics' | 'review' | 'leaks';
+  onChangeSubTab?: (tab: 'analytics' | 'review' | 'leaks') => void;
 }
 
 interface EngineAlternativeItem {
@@ -67,10 +69,17 @@ export function GameLeaksView({
   profile,
   onSaveLinkedAccount,
   onJumpToBranchPly,
+  activeSubTab,
+  onChangeSubTab,
 }: GameLeaksViewProps) {
-  const [gamesSubTab, setGamesSubTab] = useState<'analytics' | 'review' | 'leaks'>(
+  const [localSubTab, setLocalSubTab] = useState<'analytics' | 'review' | 'leaks'>(
     'analytics'
   );
+  const gamesSubTab = activeSubTab ?? localSubTab;
+  const setGamesSubTab = (tab: 'analytics' | 'review' | 'leaks') => {
+    setLocalSubTab(tab);
+    onChangeSubTab?.(tab);
+  };
   const [reviewRequest, setReviewRequest] =
     useState<InitialGameReviewRequest | null>(null);
   const [sampleLimit, setSampleLimit] = useState<30 | 60 | 100>(60);
@@ -317,8 +326,12 @@ export function GameLeaksView({
   }, [baseReport]);
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 sm:w-fit">
+    <div
+      className={`flex flex-col gap-4 ${
+        gamesSubTab === 'review' ? 'lg:h-full lg:gap-0 lg:overflow-hidden' : ''
+      }`}
+    >
+      <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 sm:w-fit lg:hidden">
         <button
           type="button"
           onClick={() => setGamesSubTab('analytics')}

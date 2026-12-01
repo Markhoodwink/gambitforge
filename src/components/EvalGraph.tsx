@@ -8,6 +8,7 @@ export interface EvalGraphProps {
   moves: ReviewedMove[];
   activePly: number;
   onSelectPly: (ply: number) => void;
+  compact?: boolean;
 }
 
 function markerColor(cls: MoveClassification): string | null {
@@ -19,7 +20,12 @@ function markerColor(cls: MoveClassification): string | null {
   return null;
 }
 
-export function EvalGraph({ moves, activePly, onSelectPly }: EvalGraphProps) {
+export function EvalGraph({
+  moves,
+  activePly,
+  onSelectPly,
+  compact = false,
+}: EvalGraphProps) {
   if (moves.length === 0) return null;
 
   const width = 400;
@@ -55,7 +61,11 @@ export function EvalGraph({ moves, activePly, onSelectPly }: EvalGraphProps) {
     totalPoints > 1 ? (clampedActive / (totalPoints - 1)) * width : 0;
 
   return (
-    <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5">
+    <div
+      className={`rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] ${
+        compact ? 'p-2' : 'p-2.5'
+      }`}
+    >
       <div className="mb-1 flex items-center justify-between text-[10px] font-medium text-[var(--text-muted)]">
         <span>График оценки (нажмите на ход)</span>
         <span className="font-mono">
@@ -65,7 +75,9 @@ export function EvalGraph({ moves, activePly, onSelectPly }: EvalGraphProps) {
       </div>
       <svg
         viewBox={`0 0 ${width} ${height}`}
-        className="h-20 w-full cursor-pointer overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[#1f1c18]"
+        className={`${
+          compact ? 'h-14' : 'h-20'
+        } w-full cursor-pointer overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[#1f1c18]`}
         onClick={(e) => {
           const rect = e.currentTarget.getBoundingClientRect();
           if (rect.width <= 0) return;

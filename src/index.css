@@ -182,15 +182,20 @@
 /* Chessboard themes (100% independent from site theme) */
 .gambit-board {
   touch-action: none;
-  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow:
+    0 20px 44px -18px rgba(0, 0, 0, 0.65),
+    0 6px 16px -6px rgba(0, 0, 0, 0.42),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.18);
 }
 
 [data-board-theme="oxford"] .gambit-board {
-  border: 2px solid #003262;
+  border: 1px solid rgba(0, 50, 98, 0.65);
 }
 
 [data-board-theme="khaki"] .gambit-board {
-  border: 2px solid #54442e;
+  border: 1px solid rgba(84, 68, 46, 0.65);
 }
 
 .gambit-board .cg-wrap {
@@ -199,10 +204,77 @@
   height: 100%;
   padding: 0;
   border: 0;
-  border-radius: 0.65rem;
+  border-radius: 6px;
   overflow: hidden;
   touch-action: none;
-  box-shadow: 0 12px 30px -14px rgba(0, 0, 0, 0.52);
+}
+
+/* Piece theme: Neo (default) vs Classic (cburnett) */
+:root:not([data-piece-theme="classic"]) .gambit-board .cg-wrap piece.pawn.white {
+  background-image: url("./assets/pieces/neo/wP.svg");
+}
+:root:not([data-piece-theme="classic"]) .gambit-board .cg-wrap piece.rook.white {
+  background-image: url("./assets/pieces/neo/wR.svg");
+}
+:root:not([data-piece-theme="classic"]) .gambit-board .cg-wrap piece.knight.white {
+  background-image: url("./assets/pieces/neo/wN.svg");
+}
+:root:not([data-piece-theme="classic"]) .gambit-board .cg-wrap piece.bishop.white {
+  background-image: url("./assets/pieces/neo/wB.svg");
+}
+:root:not([data-piece-theme="classic"]) .gambit-board .cg-wrap piece.queen.white {
+  background-image: url("./assets/pieces/neo/wQ.svg");
+}
+:root:not([data-piece-theme="classic"]) .gambit-board .cg-wrap piece.king.white {
+  background-image: url("./assets/pieces/neo/wK.svg");
+}
+:root:not([data-piece-theme="classic"]) .gambit-board .cg-wrap piece.pawn.black {
+  background-image: url("./assets/pieces/neo/bP.svg");
+}
+:root:not([data-piece-theme="classic"]) .gambit-board .cg-wrap piece.rook.black {
+  background-image: url("./assets/pieces/neo/bR.svg");
+}
+:root:not([data-piece-theme="classic"]) .gambit-board .cg-wrap piece.knight.black {
+  background-image: url("./assets/pieces/neo/bN.svg");
+}
+:root:not([data-piece-theme="classic"]) .gambit-board .cg-wrap piece.bishop.black {
+  background-image: url("./assets/pieces/neo/bB.svg");
+}
+:root:not([data-piece-theme="classic"]) .gambit-board .cg-wrap piece.queen.black {
+  background-image: url("./assets/pieces/neo/bQ.svg");
+}
+:root:not([data-piece-theme="classic"]) .gambit-board .cg-wrap piece.king.black {
+  background-image: url("./assets/pieces/neo/bK.svg");
+}
+
+/* Tactile piece depth, hover lift & elevated drag */
+.gambit-board .cg-wrap piece:not(.ghost):not(.fading) {
+  filter: drop-shadow(0 2px 2.5px rgba(0, 0, 0, 0.28));
+  transition: filter 120ms ease, scale 120ms ease, opacity 120ms ease;
+}
+
+.gambit-board[data-interactive="true"][data-movable="white"] cg-board piece.white:not(.ghost):not(.fading):not(.anim),
+.gambit-board[data-interactive="true"][data-movable="black"] cg-board piece.black:not(.ghost):not(.fading):not(.anim) {
+  pointer-events: auto;
+  cursor: grab;
+}
+
+.gambit-board[data-interactive="true"][data-movable="white"] cg-board piece.white:not(.ghost):not(.fading):not(.anim):not(.dragging):hover,
+.gambit-board[data-interactive="true"][data-movable="black"] cg-board piece.black:not(.ghost):not(.fading):not(.anim):not(.dragging):hover {
+  filter: drop-shadow(0 5px 6px rgba(0, 0, 0, 0.36)) brightness(1.04);
+}
+
+.gambit-board cg-board piece.dragging {
+  cursor: grabbing !important;
+  scale: 1.07;
+  filter: drop-shadow(0 12px 16px rgba(0, 0, 0, 0.48)) !important;
+  opacity: 0.98;
+  transition: none;
+}
+
+.gambit-board .cg-wrap piece.ghost {
+  opacity: 0.28;
+  filter: none;
 }
 
 /* Board 1: Walnut (#e5d5bc / #9c7856) */
@@ -237,31 +309,67 @@
 }
 
 .gambit-board cg-board square.last-move {
-  background-color: rgba(212, 162, 83, 0.40);
+  background-color: rgba(247, 236, 116, 0.44);
 }
 
 [data-board-theme="oxford"] .gambit-board cg-board square.last-move {
-  background-color: rgba(84, 68, 46, 0.34);
-}
-
-[data-board-theme="khaki"] .gambit-board cg-board square.last-move {
-  background-color: rgba(0, 50, 98, 0.28);
+  background-color: rgba(147, 197, 253, 0.36);
 }
 
 .gambit-board cg-board square.selected {
-  background-color: rgba(82, 140, 98, 0.48);
+  background-color: rgba(245, 198, 66, 0.48);
+}
+
+[data-board-theme="oxford"] .gambit-board cg-board square.selected,
+[data-board-theme="obsidian"] .gambit-board cg-board square.selected {
+  background-color: rgba(96, 165, 250, 0.45);
+}
+
+.gambit-board cg-board square.check {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(239, 68, 68, 0.9) 0%,
+    rgba(220, 38, 38, 0.55) 45%,
+    rgba(185, 28, 28, 0) 78%
+  );
 }
 
 .gambit-board cg-board square.move-dest {
-  background: radial-gradient(rgba(82, 140, 98, 0.62) 21%, rgba(82, 140, 98, 0) 23%);
-}
-
-.gambit-board cg-board square.oc.move-dest {
-  background: radial-gradient(transparent 0%, transparent 77%, rgba(82, 140, 98, 0.55) 79%);
+  background: radial-gradient(
+    circle,
+    rgba(0, 0, 0, 0.2) 24%,
+    transparent 25%
+  );
+  cursor: pointer;
 }
 
 .gambit-board cg-board square.move-dest:hover {
-  background: rgba(82, 140, 98, 0.26);
+  background:
+    radial-gradient(circle, rgba(0, 0, 0, 0.26) 27%, transparent 28%),
+    rgba(20, 85, 30, 0.3);
+}
+
+.gambit-board cg-board square.oc.move-dest {
+  background: radial-gradient(
+    transparent 0%,
+    transparent 74%,
+    rgba(0, 0, 0, 0.22) 75%,
+    rgba(0, 0, 0, 0.22) 96%,
+    transparent 97%
+  );
+  cursor: pointer;
+}
+
+.gambit-board cg-board square.oc.move-dest:hover {
+  background:
+    radial-gradient(
+      transparent 0%,
+      transparent 72%,
+      rgba(20, 85, 30, 0.45) 73%,
+      rgba(20, 85, 30, 0.45) 97%,
+      transparent 98%
+    ),
+    rgba(20, 85, 30, 0.18);
 }
 
 .gambit-board .cg-wrap coords {
@@ -363,4 +471,23 @@
 .gambit-board .cg-wrap svg.cg-shapes circle {
   fill: none !important;
   stroke-width: 0.048 !important;
+}
+
+/* Desktop Chess.com-style full-viewport board stage sizing */
+@media (min-width: 1024px) {
+  .desktop-board-stage {
+    container-type: size;
+  }
+
+  .desktop-board-slot {
+    width: clamp(340px, min(calc(100cqh - 92px), calc(100cqw - 24px)), 860px);
+  }
+
+  .desktop-board-slot-with-eval {
+    width: clamp(
+      376px,
+      calc(min(calc(100cqh - 92px), calc(100cqw - 60px), 860px) + 36px),
+      896px
+    );
+  }
 }

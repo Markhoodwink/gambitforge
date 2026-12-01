@@ -115,6 +115,12 @@ export interface OpeningBranch {
 
 export type StudyMode = 'learn' | 'test';
 export type AppViewMode = 'train' | 'explore' | 'sparring' | 'map';
+export type AnalyticsSection =
+  | 'review'
+  | 'analytics'
+  | 'leaks'
+  | 'heatmap'
+  | 'stats';
 
 export type FsrsStatus = 'new' | 'learning' | 'review' | 'mastered';
 

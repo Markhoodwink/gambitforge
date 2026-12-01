@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -80,6 +80,7 @@ export interface ConceptPanelProps {
   mobilePickerOpen?: boolean;
   onCloseMobilePicker?: () => void;
   defenseGroups?: OpeningDefenseGroup[];
+  desktopHeaderSlot?: ReactNode;
 }
 
 interface MovePair {
@@ -133,6 +134,7 @@ export function ConceptPanel({
   mobilePickerOpen = false,
   onCloseMobilePicker,
   defenseGroups,
+  desktopHeaderSlot,
 }: ConceptPanelProps) {
   const [groupFilter, setGroupFilter] = useState<'All' | DefenseGroup>('All');
   const resolvedDefenseGroups = useMemo(() => {
@@ -189,9 +191,16 @@ export function ConceptPanel({
   };
 
   return (
-    <div className="flex flex-col gap-2.5 lg:gap-4">
-      {/* Выбор ветки и режима — только на десктопе (на мобиле в нижней шторке) */}
-      <section className="hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 lg:block">
+    <div className="flex flex-col gap-2.5 lg:h-full lg:w-[390px] lg:shrink-0 lg:gap-0 lg:border-l lg:border-[var(--border-subtle)] lg:bg-[var(--bg-surface)] xl:w-[430px]">
+      {desktopHeaderSlot && (
+        <div className="hidden shrink-0 border-b border-[var(--border-subtle)] p-3 lg:block">
+          {desktopHeaderSlot}
+        </div>
+      )}
+
+      <div className="flex flex-col gap-2.5 lg:min-h-0 lg:flex-1 lg:gap-3 lg:overflow-y-auto lg:p-3.5">
+        {/* Выбор ветки и режима — только на десктопе (на мобиле в нижней шторке) */}
+        <section className="hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-3 lg:block">
         <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="text-xs font-semibold tracking-wider text-[var(--text-muted)] uppercase">
@@ -272,7 +281,7 @@ export function ConceptPanel({
         </div>
 
         {/* Компактные карточки веток */}
-        <div className="grid max-h-[250px] grid-cols-2 gap-2 overflow-y-auto pr-1">
+        <div className="grid max-h-[188px] grid-cols-2 gap-1.5 overflow-y-auto pr-1">
           {visibleBranches.map((branch) => {
             const isActive = branch.id === activeBranch.id;
             const ids = branchDecisionIds[branch.id] ?? [];
@@ -323,7 +332,7 @@ export function ConceptPanel({
       </section>
 
       {/* Карточка идеи и обратная связь */}
-      <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 lg:p-5">
+      <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 lg:bg-[var(--bg-deep)] lg:p-4">
         <div className="mb-2 hidden flex-wrap items-center justify-between gap-2 lg:flex">
           <div className="flex items-center gap-2">
             <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-2 py-0.5 text-xs font-medium text-[var(--text-primary)]">
@@ -662,8 +671,8 @@ export function ConceptPanel({
         </section>
       )}
 
-      {/* Интерактивная лента ходов (горизонтальный скролл в 1 строку на мобильных, перенос на десктопе) */}
-      <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 lg:p-4">
+      {/* Интерактивная лента ходов (на мобиле с кнопками; на десктопе кнопки в закреплённом футере) */}
+      <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 lg:hidden">
         <div className="mb-2 hidden items-center justify-between lg:flex">
           <span className="text-xs font-semibold tracking-wider text-[var(--text-muted)] uppercase">
             Прогресс линии
@@ -903,6 +912,62 @@ export function ConceptPanel({
           </div>
         </div>
       )}
+      </div>
+
+      {/* Закреплённая нижняя панель действий на десктопе */}
+      <div className="hidden shrink-0 items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-deep)] p-3 lg:flex">
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            disabled={activeInspectPly <= 3}
+            onClick={() => handleStepPly(-1)}
+            aria-label="Предыдущий ход"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] transition hover:text-[var(--text-primary)] disabled:opacity-35"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            disabled={activeInspectPly >= playedPlyCount}
+            onClick={() => handleStepPly(1)}
+            aria-label="Следующий ход"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] transition hover:text-[var(--text-primary)] disabled:opacity-35"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            disabled={!canRequestHint}
+            onClick={onHint}
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent-border)] disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            {hintLevel === 0 ? (
+              <Lightbulb className="h-3.5 w-3.5 text-[var(--accent)]" />
+            ) : (
+              <HelpCircle className="h-3.5 w-3.5 text-[var(--accent)]" />
+            )}
+            <span>
+              {hintLevel === 0
+                ? 'Подсказка'
+                : hintLevel === 1
+                  ? 'Стрелка'
+                  : 'Показана'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onResetLine}
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2 text-xs font-semibold text-[var(--text-muted)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            <span>Сброс</span>
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

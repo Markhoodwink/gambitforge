@@ -485,6 +485,7 @@ export function SmartTrainingView({
     number | null
   >(null);
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState<boolean>(false);
+  const [desktopSettingsOpen, setDesktopSettingsOpen] = useState<boolean>(false);
   const [mobileWhyOpen, setMobileWhyOpen] = useState<boolean>(false);
   const [expandedFamilies, setExpandedFamilies] = useState<
     Record<string, boolean>
@@ -2018,8 +2019,244 @@ export function SmartTrainingView({
     </div>
   );
 
+  const isBoardScreenActive =
+    Boolean(currentCard) &&
+    ((!isPlanCheckCard && Boolean(currentNode && currentColdCtx)) ||
+      (isPlanCheckCard && Boolean(activePlan && activePlanBranch)));
+
+  const renderDesktopPanelHeader = () => (
+    <div className="hidden shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] lg:block">
+      <div className="space-y-2 px-3.5 py-2.5">
+        {/* Режим + компактные счётчики */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-0.5">
+            <span className="inline-flex items-center gap-1 rounded-md bg-[var(--accent-soft)] px-2 py-1 text-[11px] font-semibold text-[var(--accent)] ring-1 ring-[var(--accent-border)]">
+              <Brain className="h-3 w-3" />
+              FSRS
+            </span>
+            <button
+              type="button"
+              onClick={onSwitchToBlitz}
+              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold text-[var(--text-muted)] transition hover:text-[var(--text-primary)]"
+            >
+              <Zap className="h-3 w-3" />
+              Блиц 60с
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2 font-mono text-[11px]">
+            <span title="К повторению">
+              Повт{' '}
+              <strong
+                className={
+                  scheduleSummary.dueNowCount > 0
+                    ? 'text-[var(--accent)]'
+                    : 'text-[var(--success)]'
+                }
+              >
+                {scheduleSummary.dueNowCount}
+              </strong>
+            </span>
+            <span className="opacity-30">·</span>
+            <span title="Новые сегодня">
+              Нов{' '}
+              <strong className="text-[var(--info)]">
+                {scheduleSummary.remainingNewToday}
+              </strong>
+            </span>
+            <span className="opacity-30">·</span>
+            <button
+              type="button"
+              onClick={() => {
+                setNowMs(Date.now());
+                setScheduleModalOpen(true);
+              }}
+              title="На консолидации — расписание памяти FSRS"
+              className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[var(--text-muted)] transition hover:bg-[var(--bg-surface-2)] hover:text-[var(--text-primary)]"
+            >
+              <Lock className="h-3 w-3 opacity-75" />
+              {scheduleSummary.lockedCount}
+            </button>
+            <span className="inline-flex items-center gap-0.5 font-semibold text-[var(--accent)]">
+              <Flame className="h-3 w-3" />
+              {streakStats.currentStreak}д
+            </span>
+          </div>
+        </div>
+
+        {/* Область + Настройки + Обновить */}
+        <div className="flex items-center justify-between gap-1.5">
+          <div ref={scopeMenuRef} className="relative min-w-0 flex-1">
+            <button
+              type="button"
+              onClick={() => setScopeMenuOpen((o) => !o)}
+              className={`flex w-full items-center justify-between gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+                trainingScope.kind !== 'all'
+                  ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-deep)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+              }`}
+            >
+              <span className="flex min-w-0 items-center gap-1.5">
+                <Target className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+                <span className="truncate">{getScopeLabel(trainingScope)}</span>
+              </span>
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+            </button>
+
+            {scopeMenuOpen && (
+              <div className="absolute right-0 left-0 z-40 mt-1.5 max-h-[420px] overflow-y-auto rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-2 shadow-2xl shadow-black/50">
+                {renderScopeTree(() => setScopeMenuOpen(false))}
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setDesktopSettingsOpen((v) => !v)}
+            title="Настройки тренировки"
+            className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+              desktopSettingsOpen
+                ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-deep)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            <span>Настройки</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => startScientificSession()}
+            title="Обновить очередь по расписанию FSRS"
+            aria-label="Обновить очередь"
+            className="inline-flex shrink-0 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-1.5 text-[var(--text-muted)] transition hover:border-[var(--accent-border)] hover:text-[var(--text-primary)]"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
+        {/* Выдвижная компактная панель настроек */}
+        {desktopSettingsOpen && (
+          <div className="space-y-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-2.5 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] text-[var(--text-muted)]">Проверка:</span>
+              <div className="inline-flex rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5">
+                <button
+                  type="button"
+                  onClick={() => handleToggleStrictness('strict')}
+                  className={`rounded px-2 py-0.5 text-[11px] font-semibold transition ${
+                    strictness === 'strict'
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                      : 'text-[var(--text-muted)]'
+                  }`}
+                >
+                  Строго
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleToggleStrictness('flexible')}
+                  className={`rounded px-2 py-0.5 text-[11px] font-semibold transition ${
+                    strictness === 'flexible'
+                      ? 'bg-[var(--success-soft)] text-[var(--success)]'
+                      : 'text-[var(--text-muted)]'
+                  }`}
+                >
+                  Гибкий
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] text-[var(--text-muted)]">Новых/день:</span>
+              <div className="inline-flex rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5">
+                {DAILY_NEW_PRESETS.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => onSetDailyNewLimit(preset)}
+                    className={`rounded px-2 py-0.5 font-mono text-[11px] font-semibold transition ${
+                      activeNewLimit === preset
+                        ? 'bg-[var(--info-soft)] text-[var(--info)]'
+                        : 'text-[var(--text-muted)]'
+                    }`}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-1 text-[11px] text-[var(--text-muted)]">Формат:</div>
+              <div className="flex flex-wrap gap-1">
+                {FORMAT_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => handleSelectFormat(opt.value)}
+                    className={`rounded-md px-2 py-1 text-[11px] font-semibold transition ${
+                      trainingFormat === opt.value
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
+                        : 'bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {trainingScope.kind !== 'all' && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] text-[var(--text-muted)]">Фокус:</span>
+                <div className="inline-flex rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => handleToggleInterleave(true)}
+                    className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
+                      interleave8020
+                        ? 'bg-[var(--info-soft)] text-[var(--info)]'
+                        : 'text-[var(--text-muted)]'
+                    }`}
+                  >
+                    Микс 80/20
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleInterleave(false)}
+                    className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
+                      !interleave8020
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                        : 'text-[var(--text-muted)]'
+                    }`}
+                  >
+                    100% ветка
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Прогресс сессии */}
+      <div className="h-[3px] w-full bg-[var(--bg-surface-2)]">
+        <div
+          className="h-full bg-[var(--accent)] transition-all duration-300"
+          style={{ width: `${sessionProgressPct}%` }}
+        />
+      </div>
+    </div>
+  );
+
   return (
-    <div className="flex flex-col gap-2.5 lg:gap-4">
+    <div
+      className={`flex flex-col gap-2.5 lg:h-full lg:gap-0 ${
+        isBoardScreenActive
+          ? 'lg:overflow-hidden'
+          : 'lg:overflow-y-auto lg:px-6 lg:py-6'
+      }`}
+    >
       {/* Мобильная 1-строчная полоса HUD (до lg) */}
       <div className="flex h-9 items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 lg:hidden">
         <div className="flex items-center gap-2 font-mono text-[11px] text-[var(--text-muted)]">
@@ -2084,8 +2321,27 @@ export function SmartTrainingView({
         </div>
       </div>
 
-      {/* Десктоп-панель статистики Anki/FSRS */}
-      <section className="hidden grid-cols-6 gap-2.5 lg:grid">
+      {/* Десктоп-панель статистики и настроек (только на экране завершения/сна) */}
+      {!isBoardScreenActive && (
+        <div className="hidden flex-col gap-3 lg:mx-auto lg:mb-5 lg:flex lg:w-full lg:max-w-5xl">
+          <div className="flex items-center justify-between gap-3">
+            <div className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1">
+              <span className="inline-flex items-center gap-1.5 rounded-md bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--accent)] ring-1 ring-[var(--accent-border)]">
+                <Brain className="h-3.5 w-3.5" />
+                Умная FSRS
+              </span>
+              <button
+                type="button"
+                onClick={onSwitchToBlitz}
+                className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold text-[var(--text-muted)] transition hover:text-[var(--text-primary)]"
+              >
+                <Zap className="h-3.5 w-3.5" />
+                Блиц-интуиция (60с)
+              </button>
+            </div>
+          </div>
+
+          <section className="grid grid-cols-6 gap-2.5">
         <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5">
           <div className="text-[11px] font-medium text-[var(--text-muted)]">
             К повторению
@@ -2177,8 +2433,7 @@ export function SmartTrainingView({
         </div>
       </section>
 
-      {/* Десктоп-настройки проверки, области и формата */}
-      <div className="hidden flex-col gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5 lg:flex">
+      <div className="flex flex-col gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
@@ -2314,10 +2569,12 @@ export function SmartTrainingView({
           </div>
         </div>
       </div>
+        </div>
+      )}
 
-      {/* Баннер внеплановой разминки */}
+      {/* Баннер внеплановой разминки (на мобильных или над экраном завершения) */}
       {sessionMode === 'cram_dry_run' && currentCard && (
-        <div className="rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1.5 text-center text-[11px] font-semibold text-[var(--accent)]">
+        <div className="rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1.5 text-center text-[11px] font-semibold text-[var(--accent)] lg:hidden">
           Внеплановая разминка · Расписание FSRS не изменяется
         </div>
       )}
@@ -2613,110 +2870,130 @@ export function SmartTrainingView({
           </section>
         )
       ) : isPlanCheckCard && activePlan && activePlanBranch ? (
-        <div className="grid grid-cols-1 items-start gap-2.5 lg:grid-cols-[minmax(0,520px)_1fr] lg:gap-7">
-          <div className="mx-auto w-[min(100%,calc(100dvh-355px))] min-w-[236px] lg:w-full lg:max-w-[520px]">
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 sm:p-2 lg:p-2.5">
-              <ChessBoard
-                fen={displayFen}
-                orientation={activePlayerColor}
-                playerColor={activePlayerColor}
-                interactive={false}
-                turnColor={activePlayerColor === 'white' ? 'black' : 'white'}
-                lastMove={displayLastMove}
-                dests={new Map()}
-                autoShapes={isInspectingHistory ? [] : autoShapes}
-                onMove={() => {}}
-              />
-              <div className="mt-1.5 flex items-center justify-between px-1 text-xs text-[var(--text-muted)]">
-                <div className="flex min-w-0 items-center gap-1.5">
-                  {isInspectingHistory ? (
-                    <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[var(--accent)]">
-                      <span>
-                        История:{' '}
-                        {historyFrames[inspectPly]?.moveNumber
-                          ? `ход ${historyFrames[inspectPly].moveNumber}`
-                          : 'старт'}{' '}
-                        ({inspectPly}/{targetPly})
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleStepHistory(null)}
-                        className="rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] text-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)]"
-                      >
-                        К позиции
-                      </button>
-                    </span>
-                  ) : (
-                    <span>Позиция на 10-м ходу · {activePlanBranch.eco}</span>
-                  )}
+        <div className="flex flex-col gap-2.5 lg:h-full lg:flex-row lg:gap-0 lg:overflow-hidden">
+          <div className="desktop-board-stage lg:flex lg:h-full lg:min-w-0 lg:flex-1 lg:flex-col lg:items-center lg:justify-center lg:px-4 lg:py-2.5">
+            <div className="desktop-board-slot mx-auto w-[min(100%,calc(100dvh-355px))] min-w-[236px] lg:mx-0 lg:flex lg:w-auto lg:max-w-none lg:flex-col lg:gap-1.5">
+              {/* Верхняя полоса доски (десктоп) */}
+              <div className="hidden h-8 items-center justify-between gap-2 px-1 text-xs lg:flex">
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1 rounded-md bg-[var(--success-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--success)]">
+                    <Compass className="h-3 w-3" />
+                    Скан плана
+                  </span>
+                  <span className="truncate font-semibold text-[var(--text-primary)]">
+                    {activePlanBranch.shortName}
+                  </span>
                 </div>
-
-                {/* Ревинд-кластер */}
-                <div className="inline-flex items-center rounded border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-0.5">
-                  <button
-                    type="button"
-                    title="К 1-му ходу (Home)"
-                    disabled={(inspectPly ?? targetPly) === 0}
-                    onClick={() => handleStepHistory(0)}
-                    className="rounded px-1.5 py-0.5 text-[10px] font-bold text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30"
-                  >
-                    ⏮
-                  </button>
-                  <button
-                    type="button"
-                    title="Ход назад (←)"
-                    disabled={(inspectPly ?? targetPly) === 0}
-                    onClick={() =>
-                      handleStepHistory((inspectPly ?? targetPly) - 1)
-                    }
-                    className="rounded px-1.5 py-0.5 text-[10px] font-bold text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30"
-                  >
-                    ◀
-                  </button>
-                  <button
-                    type="button"
-                    title="Ход вперёд (→)"
-                    disabled={(inspectPly ?? targetPly) >= targetPly}
-                    onClick={() => {
-                      const cur = inspectPly ?? targetPly;
-                      handleStepHistory(cur + 1 >= targetPly ? null : cur + 1);
-                    }}
-                    className="rounded px-1.5 py-0.5 text-[10px] font-bold text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30"
-                  >
-                    ▶
-                  </button>
-                  <button
-                    type="button"
-                    title="К позиции (End)"
-                    disabled={(inspectPly ?? targetPly) >= targetPly}
-                    onClick={() => handleStepHistory(null)}
-                    className="rounded px-1.5 py-0.5 text-[10px] font-bold text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30"
-                  >
-                    ⏭
-                  </button>
-                </div>
-
-                <span className="font-mono text-[11px] text-[var(--success)]">
-                  Скан плана
+                <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                  {activePlanBranch.eco} · {activePlayerColor === 'white' ? '♔ Белые' : '♚ Чёрные'}
                 </span>
+              </div>
+
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 sm:p-2 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0">
+                <ChessBoard
+                  fen={displayFen}
+                  orientation={activePlayerColor}
+                  playerColor={activePlayerColor}
+                  interactive={false}
+                  turnColor={activePlayerColor === 'white' ? 'black' : 'white'}
+                  lastMove={displayLastMove}
+                  dests={new Map()}
+                  autoShapes={isInspectingHistory ? [] : autoShapes}
+                  onMove={() => {}}
+                />
+                <div className="mt-1.5 flex items-center justify-between px-1 text-xs text-[var(--text-muted)] lg:mt-1 lg:h-8">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    {isInspectingHistory ? (
+                      <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[var(--accent)]">
+                        <span>
+                          История:{' '}
+                          {historyFrames[inspectPly]?.moveNumber
+                            ? `ход ${historyFrames[inspectPly].moveNumber}`
+                            : 'старт'}{' '}
+                          ({inspectPly}/{targetPly})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleStepHistory(null)}
+                          className="rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] text-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)]"
+                        >
+                          К позиции
+                        </button>
+                      </span>
+                    ) : (
+                      <span>Позиция на 10-м ходу · {activePlanBranch.eco}</span>
+                    )}
+                  </div>
+
+                  {/* Ревинд-кластер */}
+                  <div className="inline-flex items-center rounded border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-0.5">
+                    <button
+                      type="button"
+                      title="К 1-му ходу (Home)"
+                      disabled={(inspectPly ?? targetPly) === 0}
+                      onClick={() => handleStepHistory(0)}
+                      className="rounded px-1.5 py-0.5 text-[10px] font-bold text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30"
+                    >
+                      ⏮
+                    </button>
+                    <button
+                      type="button"
+                      title="Ход назад (←)"
+                      disabled={(inspectPly ?? targetPly) === 0}
+                      onClick={() =>
+                        handleStepHistory((inspectPly ?? targetPly) - 1)
+                      }
+                      className="rounded px-1.5 py-0.5 text-[10px] font-bold text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30"
+                    >
+                      ◀
+                    </button>
+                    <button
+                      type="button"
+                      title="Ход вперёд (→)"
+                      disabled={(inspectPly ?? targetPly) >= targetPly}
+                      onClick={() => {
+                        const cur = inspectPly ?? targetPly;
+                        handleStepHistory(cur + 1 >= targetPly ? null : cur + 1);
+                      }}
+                      className="rounded px-1.5 py-0.5 text-[10px] font-bold text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30"
+                    >
+                      ▶
+                    </button>
+                    <button
+                      type="button"
+                      title="К позиции (End)"
+                      disabled={(inspectPly ?? targetPly) >= targetPly}
+                      onClick={() => handleStepHistory(null)}
+                      className="rounded px-1.5 py-0.5 text-[10px] font-bold text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30"
+                    >
+                      ⏭
+                    </button>
+                  </div>
+
+                  <span className="font-mono text-[11px] text-[var(--success)]">
+                    Скан плана
+                  </span>
+                </div>
               </div>
             </div>
           </div>
 
-          <section className="rounded-xl border border-[var(--success-border)] bg-[var(--bg-surface)] p-3 lg:p-5">
-            <div className="mb-2 flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-md bg-[var(--success-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--success)]">
-                <Compass className="h-3 w-3" />
-                Скан плана
-              </span>
-              <span className="rounded bg-[var(--bg-surface-2)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-primary)]">
-                {activePlanBranch.shortName}
-              </span>
-            </div>
+          <aside className="flex flex-col lg:h-full lg:w-[390px] lg:shrink-0 lg:border-l lg:border-[var(--border-subtle)] lg:bg-[var(--bg-surface)] xl:w-[430px]">
+            {renderDesktopPanelHeader()}
+            <div className="rounded-xl border border-[var(--success-border)] bg-[var(--bg-surface)] p-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:rounded-none lg:border-0 lg:p-4">
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1 rounded-md bg-[var(--success-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--success)]">
+                  <Compass className="h-3 w-3" />
+                  Скан плана
+                </span>
+                <span className="rounded bg-[var(--bg-surface-2)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-primary)]">
+                  {activePlanBranch.shortName}
+                </span>
+              </div>
 
-            <div className="text-[11px] font-medium text-[var(--text-muted)]">
-              {activePlan.structureName}
-            </div>
+              <div className="text-[11px] font-medium text-[var(--text-muted)]">
+                {activePlan.structureName}
+              </div>
             {(() => {
               const displayQuiz =
                 activePlanQuizState?.branchId === currentCard.branchId
@@ -2794,7 +3071,7 @@ export function SmartTrainingView({
             })()}
 
             {cardState.kind === 'solved' && (
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--success-border)] bg-[var(--success-soft)] p-2.5 lg:mt-4 lg:flex-col lg:items-start lg:p-3.5">
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--success-border)] bg-[var(--success-soft)] p-2.5 lg:hidden">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--success)]">
                   <CheckCircle2 className="h-4 w-4 shrink-0" />
                   <span>{cardState.badgeText}</span>
@@ -2804,15 +3081,33 @@ export function SmartTrainingView({
                   onClick={handleAdvanceNext}
                   className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[var(--success-bg)] px-4 py-2 text-xs font-semibold text-[var(--success-contrast)] transition hover:opacity-90 sm:w-auto"
                 >
-                  Дальше <span className="hidden lg:inline">(Enter / Пробел)</span>
+                  Дальше
                   <ArrowRight className="h-3.5 w-3.5" />
                 </button>
               </div>
             )}
-          </section>
+            </div>
+
+            {cardState.kind === 'solved' && (
+              <div className="hidden shrink-0 items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-deep)] p-3 lg:flex">
+                <span className="flex items-center gap-1.5 truncate text-xs font-semibold text-[var(--success)]">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{cardState.badgeText}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={handleAdvanceNext}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[var(--success-bg)] px-4 py-2 text-xs font-semibold text-[var(--success-contrast)] transition hover:opacity-90"
+                >
+                  Дальше (Enter)
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+          </aside>
         </div>
       ) : (
-        <div className="grid grid-cols-1 items-start gap-2.5 lg:grid-cols-[minmax(0,520px)_1fr] lg:gap-7">
+        <div className="flex flex-col gap-2.5 lg:h-full lg:flex-row lg:gap-0 lg:overflow-hidden">
           {/* Сверхкомпактная строка контекста прямо над доской на мобильных (28px) */}
           <div className="flex h-7 items-center justify-between gap-2 px-0.5 lg:hidden">
             <div className="flex min-w-0 items-center gap-1.5">
@@ -2915,28 +3210,46 @@ export function SmartTrainingView({
           </div>
 
           {/* Доска */}
-          <div className="mx-auto w-[min(100%,calc(100dvh-330px))] min-w-[240px] lg:w-full lg:max-w-[520px]">
-            {(hasMultipleColors || (isSharedFen && activeDeckForCard)) && (
-              <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
-                {hasMultipleColors && (
-                  <span
-                    className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
-                      activePlayerColor === 'white'
-                        ? 'bg-[var(--bg-surface-2)] text-[var(--text-primary)] ring-1 ring-[var(--border-subtle)]'
-                        : 'bg-[var(--bg-surface)] text-[var(--text-muted)] ring-1 ring-[var(--border-strong)]'
-                    }`}
-                  >
-                    {activePlayerColor === 'white' ? '♔ Белыми' : '♚ Чёрными'}
-                  </span>
-                )}
-                {isSharedFen && activeDeckForCard && (
-                  <span className="rounded-md bg-[var(--info-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--info)] ring-1 ring-[var(--info-border)]">
-                    Колода: {activeDeckForCard.shortTitle}
-                  </span>
-                )}
+          <div className="desktop-board-stage lg:flex lg:h-full lg:min-w-0 lg:flex-1 lg:flex-col lg:items-center lg:justify-center lg:px-4 lg:py-2.5">
+            <div className="desktop-board-slot mx-auto w-[min(100%,calc(100dvh-330px))] min-w-[240px] lg:mx-0 lg:flex lg:w-auto lg:max-w-none lg:flex-col lg:gap-1.5">
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1.5 lg:mb-0 lg:h-8 lg:flex-nowrap lg:px-1">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  {hasMultipleColors && (
+                    <span
+                      className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                        activePlayerColor === 'white'
+                          ? 'bg-[var(--bg-surface-2)] text-[var(--text-primary)] ring-1 ring-[var(--border-subtle)]'
+                          : 'bg-[var(--bg-surface)] text-[var(--text-muted)] ring-1 ring-[var(--border-strong)]'
+                      }`}
+                    >
+                      {activePlayerColor === 'white' ? '♔ Белыми' : '♚ Чёрными'}
+                    </span>
+                  )}
+                  {isSharedFen && activeDeckForCard && (
+                    <span className="rounded-md bg-[var(--info-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--info)] ring-1 ring-[var(--info-border)]">
+                      Колода: {activeDeckForCard.shortTitle}
+                    </span>
+                  )}
+                  {sessionMode === 'cram_dry_run' && (
+                    <span className="hidden rounded-md bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent)] lg:inline-flex">
+                      Внеплановая разминка
+                    </span>
+                  )}
+                </div>
+                <span className="hidden items-center gap-1.5 font-mono text-[11px] text-[var(--text-muted)] lg:inline-flex">
+                  <Clock className="h-3 w-3 opacity-70" />
+                  <LiveStopwatch
+                    active={
+                      cardState.kind === 'awaiting-move' ||
+                      cardState.kind === 'good_alt'
+                    }
+                    timerStartRef={timerStartRef}
+                    pauseStartedAtRef={pauseStartedAtRef}
+                    frozenMs={elapsedMs}
+                  />
+                </span>
               </div>
-            )}
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 sm:p-2 lg:p-2.5">
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 sm:p-2 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0">
               <ChessBoard
                 fen={displayFen}
                 orientation={activePlayerColor}
@@ -3027,7 +3340,7 @@ export function SmartTrainingView({
                   </button>
                 </div>
 
-                <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[var(--text-muted)]">
+                <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[var(--text-muted)] lg:hidden">
                   <Clock className="h-3 w-3 opacity-70" />
                   <LiveStopwatch
                     active={
@@ -3041,11 +3354,13 @@ export function SmartTrainingView({
                 </span>
               </div>
             </div>
+            </div>
           </div>
 
           {/* Панель активной карточки */}
-          <div className="flex flex-col gap-3">
-            <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 lg:p-5">
+          <aside className="flex flex-col gap-3 lg:h-full lg:w-[390px] lg:shrink-0 lg:gap-0 lg:border-l lg:border-[var(--border-subtle)] lg:bg-[var(--bg-surface)] xl:w-[430px]">
+            {renderDesktopPanelHeader()}
+            <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:rounded-none lg:border-0 lg:p-4">
               <div className="mb-3 hidden flex-wrap items-center justify-between gap-2 lg:flex">
                 <div className="flex flex-wrap items-center gap-2">
                   {isChunkCard && currentCard.chunkNodeIds ? (
@@ -3351,7 +3666,7 @@ export function SmartTrainingView({
                     )}
 
                   {cardState.kind === 'solved' && (
-                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--success-border)] bg-[var(--success-soft)] p-2.5 lg:mt-4 lg:flex-col lg:items-start lg:gap-3 lg:p-3.5">
+                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--success-border)] bg-[var(--success-soft)] p-2.5 lg:hidden">
                       <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--success)]">
                         <CheckCircle2 className="h-4 w-4 shrink-0" />
                         <span>{cardState.badgeText}</span>
@@ -3361,7 +3676,7 @@ export function SmartTrainingView({
                         onClick={handleAdvanceNext}
                         className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[var(--success-bg)] px-4 py-2 text-xs font-semibold text-[var(--success-contrast)] transition hover:opacity-90 sm:w-auto"
                       >
-                        Дальше <span className="hidden lg:inline">(Enter / Пробел)</span>
+                        Дальше
                         <ArrowRight className="h-3.5 w-3.5" />
                       </button>
                     </div>
@@ -3386,29 +3701,78 @@ export function SmartTrainingView({
                     {hintLevel === 2 &&
                       'Подсказка 2/2: сыграйте по зелёной стрелке на доске.'}
                   </p>
-
-                  <div className="mt-3 hidden lg:block">
-                    <button
-                      type="button"
-                      disabled={
-                        cardState.kind !== 'awaiting-move' &&
-                        cardState.kind !== 'good_alt'
-                      }
-                      onClick={handleHint}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent-border)] disabled:cursor-not-allowed disabled:opacity-45"
-                    >
-                      <HelpCircle className="h-3.5 w-3.5 text-[var(--accent)]" />
-                      {hintLevel === 0
-                        ? 'Подсказка (клетка)'
-                        : hintLevel === 1
-                          ? 'Подсказка (стрелка)'
-                          : 'Подсказка показана'}
-                    </button>
-                  </div>
                 </div>
               )}
             </section>
-          </div>
+
+            {/* Закреплённая нижняя панель действий на десктопе */}
+            <div className="hidden shrink-0 items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-deep)] p-3 lg:flex">
+              {cardState.kind === 'solved' ? (
+                <>
+                  <span className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-[var(--success)]">
+                    <CheckCircle2 className="h-4 w-4 shrink-0" />
+                    <span className="truncate">{cardState.badgeText}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleAdvanceNext}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[var(--success-bg)] px-4 py-2 text-xs font-semibold text-[var(--success-contrast)] transition hover:opacity-90"
+                  >
+                    Дальше (Enter)
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                </>
+              ) : cardState.kind === 'refutation' ? (
+                <button
+                  type="button"
+                  onClick={handleTryAgain}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[var(--danger-bg)] px-4 py-2 text-xs font-semibold text-[var(--danger-contrast)] transition hover:opacity-90"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Попробовать снова (откат)
+                </button>
+              ) : (isChunkCard || currentCard.phase !== 'teach') ? (
+                <>
+                  <span className="text-xs text-[var(--text-muted)]">
+                    Сыграйте ход на доске
+                  </span>
+                  <button
+                    type="button"
+                    disabled={
+                      cardState.kind !== 'awaiting-move' &&
+                      cardState.kind !== 'good_alt'
+                    }
+                    onClick={handleHint}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent-border)] disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    <HelpCircle className="h-3.5 w-3.5 text-[var(--accent)]" />
+                    {hintLevel === 0
+                      ? 'Подсказка (клетка)'
+                      : hintLevel === 1
+                        ? 'Подсказка (стрелка)'
+                        : 'Подсказка показана'}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span className="text-xs text-[var(--text-muted)]">
+                    Режим обучения
+                  </span>
+                  {teachMovePathText && (
+                    <button
+                      type="button"
+                      disabled={isReplayingPath}
+                      onClick={handleReplayFromStart}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-2 text-xs font-semibold text-[var(--accent)] transition hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] disabled:opacity-45"
+                    >
+                      <Play className="h-3.5 w-3.5" />
+                      Показать с 1-го хода
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+          </aside>
         </div>
       )}
 

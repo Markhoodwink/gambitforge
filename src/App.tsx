@@ -20,12 +20,12 @@ import {
   User,
   Volume2,
   VolumeX,
-  Zap,
 } from 'lucide-react';
 import { AuthModal } from './components/AuthModal';
 import { BlitzDrillView } from './components/BlitzDrillView';
 import { ChessBoard } from './components/ChessBoard';
 import { ConceptPanel, type BoardFeedback } from './components/ConceptPanel';
+import { DesktopSidebar } from './components/DesktopSidebar';
 import { MasteryMapView } from './components/MasteryMapView';
 import { SmartTrainingView } from './components/SmartTrainingView';
 import { SparringView } from './components/SparringView';
@@ -53,17 +53,19 @@ import {
 } from './data/openingsRegistry';
 import {
   BOARD_THEMES,
-  loadBoardTheme,
-  saveBoardTheme,
-  type BoardTheme,
-} from './engine/boardTheme';
-import {
+  PIECE_THEMES,
   SITE_THEMES,
+  loadBoardTheme,
+  loadPieceTheme,
   loadSiteTheme,
+  saveBoardTheme,
+  savePieceTheme,
   saveSiteTheme,
   syncThemeColorMeta,
+  type BoardTheme,
+  type PieceThemeId,
   type SiteTheme,
-} from './engine/siteTheme';
+} from './engine/themeStore';
 import { usePwaInstall } from './engine/pwaInstall';
 import { safeCreateChess } from './engine/chessUtils';
 import { playMoveSound } from './engine/cognitiveEngine';
@@ -114,6 +116,7 @@ import {
   type SyncStatus,
 } from './engine/syncClient';
 import type {
+  AnalyticsSection,
   AppViewMode,
   ExternalPlatform,
   OpeningNode,
@@ -170,10 +173,15 @@ function syncLabelRussian(status: SyncStatus): string {
 
 export function App() {
   const [viewMode, setViewMode] = useState<AppViewMode>('train');
+  const [analyticsSection, setAnalyticsSection] =
+    useState<AnalyticsSection>('review');
   const [trainSubTab, setTrainSubTab] = useState<'fsrs' | 'blitz'>('fsrs');
   const [muted, setMuted] = useState<boolean>(false);
   const [siteTheme, setSiteTheme] = useState<SiteTheme>(() => loadSiteTheme());
   const [boardTheme, setBoardTheme] = useState<BoardTheme>(() => loadBoardTheme());
+  const [pieceTheme, setPieceTheme] = useState<PieceThemeId>(() =>
+    loadPieceTheme()
+  );
   const [branchSheetOpen, setBranchSheetOpen] = useState<boolean>(false);
   const [dataMenuOpen, setDataMenuOpen] = useState<boolean>(false);
   const [installHintOpen, setInstallHintOpen] = useState<boolean>(false);
@@ -269,6 +277,11 @@ export function App() {
     document.documentElement.dataset.boardTheme = boardTheme;
     saveBoardTheme(boardTheme);
   }, [boardTheme]);
+
+  useEffect(() => {
+    document.documentElement.dataset.pieceTheme = pieceTheme;
+    savePieceTheme(pieceTheme);
+  }, [pieceTheme]);
 
   useEffect(() => {
     progressRef.current = progress;
@@ -1299,9 +1312,47 @@ export function App() {
   );
 
   return (
-    <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-      {/* Адаптивная шапка (48px на мобильных, просторная на десктопе) */}
-      <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-header)] backdrop-blur">
+    <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--text-primary)] lg:flex lg:h-dvh lg:overflow-hidden">
+      {/* Десктопный левый сайдбар (lg+) */}
+      <DesktopSidebar
+        viewMode={viewMode}
+        onSelectViewMode={setViewMode}
+        analyticsSection={analyticsSection}
+        onSelectAnalyticsSection={(sec) => {
+          setAnalyticsSection(sec);
+          setViewMode('map');
+        }}
+        dueNowCount={dueNowCount}
+        learnedCount={masteryStats.learnedCount}
+        totalCount={masteryStats.total}
+        masteryPct={masteryPct}
+        hasUnseenUpdate={hasUnseenUpdate}
+        onOpenWhatsNew={openWhatsNew}
+        muted={muted}
+        onToggleMuted={() => setMuted((m) => !m)}
+        siteTheme={siteTheme}
+        onSelectSiteTheme={setSiteTheme}
+        boardTheme={boardTheme}
+        onSelectBoardTheme={setBoardTheme}
+        pieceTheme={pieceTheme}
+        onSelectPieceTheme={setPieceTheme}
+        hasProgress={Object.keys(progress).length > 0}
+        onExportJson={handleHeaderExport}
+        onTriggerImportJson={() => headerFileInputRef.current?.click()}
+        onClearProgress={handleClearProgress}
+        canInstallPwa={pwaInstall.canInstall}
+        isStandalonePwa={pwaInstall.isStandalone}
+        onPromptInstallPwa={() => void pwaInstall.promptInstall()}
+        authSession={authSession}
+        syncStatus={syncStatus}
+        lastSyncedLabel={formatLastSyncedRussian(lastSyncedAt)}
+        onOpenAuthModal={() => setAuthModalOpen(true)}
+        onSyncNow={() => void pullAndMergeCloud()}
+        onLogout={() => void handleLogout()}
+      />
+
+      {/* Мобильная шапка (48px, скрыта на десктопе lg+) */}
+      <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-header)] backdrop-blur lg:hidden">
         <div className="mx-auto flex h-12 max-w-6xl items-center justify-between gap-2 px-3 lg:h-16 lg:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
             <div className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)] lg:h-9 lg:w-9">
@@ -1527,6 +1578,29 @@ export function App() {
                     })}
                   </div>
 
+                  <div className="border-t border-[var(--border-subtle)] px-1.5 pt-2 pb-1.5 text-[10px] font-semibold tracking-wider text-[var(--text-muted)] uppercase">
+                    Стиль фигур
+                  </div>
+                  <div className="mb-2.5 grid grid-cols-2 gap-1.5 px-0.5">
+                    {PIECE_THEMES.map((pt) => {
+                      const active = pieceTheme === pt.id;
+                      return (
+                        <button
+                          key={pt.id}
+                          type="button"
+                          onClick={() => setPieceTheme(pt.id)}
+                          className={`rounded-lg border px-2 py-1.5 text-left text-[10px] font-semibold transition ${
+                            active
+                              ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-deep)] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {pt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
                   <div className="border-t border-[var(--border-subtle)] pt-1">
                     <button
                       type="button"
@@ -1600,13 +1674,6 @@ export function App() {
                   </div>
                 </div>
               )}
-              <input
-                ref={headerFileInputRef}
-                type="file"
-                accept="application/json,.json"
-                onChange={handleHeaderImport}
-                className="hidden"
-              />
             </div>
 
             {!authSession ? (
@@ -1685,9 +1752,9 @@ export function App() {
       </header>
 
       {/* Рабочая область */}
-      <main className="mx-auto max-w-6xl px-3 py-2 pb-20 lg:px-6 lg:py-6 lg:pb-8">
+      <main className="mx-auto max-w-6xl px-3 py-2 pb-20 lg:mx-0 lg:flex lg:h-dvh lg:min-w-0 lg:flex-1 lg:max-w-none lg:flex-col lg:overflow-hidden lg:p-0">
         {hasUnseenUpdate && !bannerDismissed && (
-          <div className="mb-2.5 flex items-center justify-between gap-2 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)]/50 px-3 py-1.5 text-xs text-[var(--text-primary)]">
+          <div className="mb-2.5 flex items-center justify-between gap-2 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)]/50 px-3 py-1.5 text-xs text-[var(--text-primary)] lg:hidden">
             <span className="truncate">
               ✨ Вышло обновление <strong>{APP_VERSION_SHORT}</strong>:{' '}
               {APP_CHANGELOG[0]?.title}
@@ -1712,35 +1779,7 @@ export function App() {
           </div>
         )}
         {viewMode === 'train' ? (
-          <div className="flex flex-col gap-3 lg:gap-4">
-            {/* Подвкладки внутри «Тренировка» на десктопе (на мобиле переключатель внутри HUD) */}
-            <div className="hidden items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 lg:inline-flex lg:w-fit">
-              <button
-                type="button"
-                onClick={() => setTrainSubTab('fsrs')}
-                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
-                  trainSubTab === 'fsrs'
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                <Brain className="h-3.5 w-3.5" />
-                Умная FSRS
-              </button>
-              <button
-                type="button"
-                onClick={() => setTrainSubTab('blitz')}
-                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
-                  trainSubTab === 'blitz'
-                    ? 'bg-[var(--info-soft)] text-[var(--info)] ring-1 ring-[var(--info-border)]'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                <Zap className="h-3.5 w-3.5" />
-                Блиц-интуиция (60с)
-              </button>
-            </div>
-
+          <div className="flex flex-col gap-3 lg:h-full lg:gap-0 lg:overflow-hidden">
             {trainSubTab === 'fsrs' ? (
               <SmartTrainingView
                 key={trainSessionKey}
@@ -1793,12 +1832,14 @@ export function App() {
             onChangeDailyGoal={handleChangeDailyGoal}
             onJumpToBranchPly={handleJumpToBranchPly}
             onStartWeakSpotDrill={handleStartWeakSpotDrill}
+            activeSection={analyticsSection}
+            onChangeSection={setAnalyticsSection}
           />
         ) : (
-          <div className="grid grid-cols-1 items-start gap-2.5 lg:grid-cols-[minmax(0,520px)_1fr] lg:gap-7">
-            {/* Компактный 2-уровневый выбор: Дебют -> Система */}
+          <div className="flex flex-col gap-2.5 lg:h-full lg:flex-row lg:gap-0 lg:overflow-hidden">
+            {/* Компактный 2-уровневый выбор на мобильных: Дебют -> Система */}
             {OPENING_FAMILIES.length > 1 && (
-              <div className="col-span-full flex flex-col gap-1.5">
+              <div className="flex flex-col gap-1.5 lg:hidden">
                 <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto whitespace-nowrap">
                   {OPENING_FAMILIES.map((family) => {
                     const isActiveFamily = activeFamily.id === family.id;
@@ -1893,41 +1934,104 @@ export function App() {
               </div>
             </div>
 
-            <div className="mx-auto w-[min(100%,calc(100dvh-335px))] min-w-[236px] lg:w-full lg:max-w-[520px]">
-              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 sm:p-2 lg:p-2.5">
-                <ChessBoard
-                  fen={displayedFen}
-                  orientation={activeBranch.playerColor}
-                  playerColor={activeBranch.playerColor}
-                  interactive={dests.size > 0}
-                  turnColor={turnColor}
-                  movableColor={
-                    dests.size > 0 ? activeBranch.playerColor : undefined
-                  }
-                  dests={dests}
-                  lastMove={displayedLastMove}
-                  check={checkColor}
-                  autoShapes={autoShapes}
-                  onMove={handleMove}
-                />
-
-                <div className="mt-1.5 hidden items-center justify-between px-1 text-xs text-[var(--text-muted)] lg:flex">
-                  <span>
-                    Играете за{' '}
-                    <strong className="text-[var(--text-primary)]">
+            <div className="desktop-board-stage lg:flex lg:h-full lg:min-w-0 lg:flex-1 lg:flex-col lg:items-center lg:justify-center lg:px-4 lg:py-2.5">
+              <div className="desktop-board-slot mx-auto w-[min(100%,calc(100dvh-335px))] min-w-[236px] lg:mx-0 lg:flex lg:w-auto lg:max-w-none lg:flex-col lg:gap-1.5">
+                {/* Верхняя полоса доски (десктоп) */}
+                <div className="hidden h-8 items-center justify-between gap-2 px-1 text-xs lg:flex">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="rounded bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--accent)] ring-1 ring-[var(--border-subtle)]">
+                      {activeBranch.eco}
+                    </span>
+                    <span className="truncate font-semibold text-[var(--text-primary)]">
+                      {activeBranch.shortName}
+                    </span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2 text-[var(--text-muted)]">
+                    <span>
                       {activeBranch.playerColor === 'white'
-                        ? 'белых'
-                        : 'чёрных'}
-                    </strong>
+                        ? '♔ Белыми'
+                        : '♚ Чёрными'}
+                    </span>
                     {inspectedPly !== null && (
-                      <span className="ml-2 text-[var(--info)]">
-                        (Просмотр полухода {inspectedPly})
+                      <span className="font-mono text-[11px] text-[var(--info)]">
+                        (Полуход {inspectedPly})
                       </span>
                     )}
-                  </span>
-                  <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                    {activeBranch.eco} · {mode === 'learn' ? 'Обучение' : 'Тест'}
-                  </span>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 sm:p-2 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0">
+                  <ChessBoard
+                    fen={displayedFen}
+                    orientation={activeBranch.playerColor}
+                    playerColor={activeBranch.playerColor}
+                    interactive={dests.size > 0}
+                    turnColor={turnColor}
+                    movableColor={
+                      dests.size > 0 ? activeBranch.playerColor : undefined
+                    }
+                    dests={dests}
+                    lastMove={displayedLastMove}
+                    check={checkColor}
+                    autoShapes={autoShapes}
+                    onMove={handleMove}
+                  />
+                </div>
+
+                {/* Компактная полоса ходов под доской (десктоп) */}
+                <div className="hidden h-8 items-center gap-1.5 overflow-x-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 font-mono text-xs whitespace-nowrap lg:flex">
+                  {activeBranch.canonicalMoves.map((san, idx) => {
+                    const plyIndex = idx + 1;
+                    const isWhiteMove = idx % 2 === 0;
+                    const moveNum = Math.floor(idx / 2) + 1;
+                    const isPlayed = plyIndex <= playedPlyCount;
+                    const canInspect = isPlayed && plyIndex >= 3;
+                    const activePly = inspectedPly ?? playedPlyCount;
+                    const isSelected = plyIndex === activePly;
+                    const isPlayerMove =
+                      activeBranch.playerColor === 'white'
+                        ? isWhiteMove
+                        : !isWhiteMove;
+                    const hideAnswer =
+                      mode === 'test' &&
+                      !isPlayed &&
+                      isPlayerMove &&
+                      !isLineComplete;
+
+                    return (
+                      <span
+                        key={plyIndex}
+                        className="inline-flex items-center gap-1"
+                      >
+                        {isWhiteMove && (
+                          <span className="text-[var(--text-muted)]/60">
+                            {moveNum}.
+                          </span>
+                        )}
+                        {canInspect ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setInspectedPly(
+                                plyIndex === playedPlyCount ? null : plyIndex
+                              )
+                            }
+                            className={`rounded px-1.5 py-0.5 transition ${
+                              isSelected
+                                ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
+                                : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]'
+                            }`}
+                          >
+                            {san}
+                          </button>
+                        ) : (
+                          <span className="rounded px-1 py-0.5 text-[var(--text-muted)]/55">
+                            {hideAnswer ? '???' : san}
+                          </span>
+                        )}
+                      </span>
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -1959,6 +2063,62 @@ export function App() {
               onTrainBranch={handleTrainBranch}
               mobilePickerOpen={branchSheetOpen}
               onCloseMobilePicker={() => setBranchSheetOpen(false)}
+              desktopHeaderSlot={
+                OPENING_FAMILIES.length > 1 ? (
+                  <div className="flex flex-col gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {OPENING_FAMILIES.map((family) => {
+                        const isActiveFamily = activeFamily.id === family.id;
+                        const isMulti = family.deckIds.length > 1;
+                        return (
+                          <button
+                            key={family.id}
+                            type="button"
+                            onClick={() => handleSelectExploreFamily(family.id)}
+                            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition ${
+                              isActiveFamily
+                                ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
+                                : 'border border-[var(--border-subtle)] bg-[var(--bg-deep)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                            }`}
+                          >
+                            <span>
+                              {family.playerColor === 'white' ? '♔' : '♚'}{' '}
+                              {family.shortTitle}
+                            </span>
+                            {isMulti && (
+                              <span className="rounded bg-[var(--bg-surface-2)] px-1 font-mono text-[10px]">
+                                {family.deckIds.length}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {activeFamilyDecks.length > 1 && (
+                      <div className="flex flex-wrap items-center gap-1">
+                        {activeFamilyDecks.map((deck) => {
+                          const isActiveDeck = activeDeck.id === deck.id;
+                          return (
+                            <button
+                              key={deck.id}
+                              type="button"
+                              onClick={() => startBranchLine(deck.branches[0].id)}
+                              className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition ${
+                                isActiveDeck
+                                  ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent-border)]'
+                                  : 'border border-[var(--border-subtle)] bg-[var(--bg-deep)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                              }`}
+                            >
+                              {deck.shortTitle}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                ) : null
+              }
             />
           </div>
         )}
@@ -2028,6 +2188,14 @@ export function App() {
           </button>
         </div>
       </nav>
+
+      <input
+        ref={headerFileInputRef}
+        type="file"
+        accept="application/json,.json"
+        onChange={handleHeaderImport}
+        className="hidden"
+      />
 
       <AuthModal
         open={authModalOpen}
