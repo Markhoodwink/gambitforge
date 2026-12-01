@@ -70,4 +70,42 @@ describe('Static Exchange Evaluation (SEE) & detectGenuineSacrifice (v0.18.1)', 
     expect(sac.pieceSquare).toBe('d4');
     expect(sac.netLossCp).toBe(500);
   });
+
+  it('rejects 15... Rb8 counterattack (after 15. b4) as NOT a sacrifice because 16. bxc5 Rxb7 wins the Queen', () => {
+    // Axalotl_1 vs loukmane_o: after 15. b4 attacking Bc5, Black plays 15... Rfb8 attacking White Qb7 (Ra8 defends b8)
+    const fenBefore = 'r4rk1/1Q3ppp/8/2b5/1P6/8/P4PPP/4R1K1 b - - 0 15';
+    const chessAfter = new Chess(fenBefore);
+    const move = chessAfter.move('Rfb8');
+    expect(move).not.toBeNull();
+
+    const sac = detectGenuineSacrifice(fenBefore, chessAfter.fen(), {
+      from: move!.from,
+      to: move!.to,
+      piece: move!.piece,
+      captured: move!.captured,
+    });
+    expect(sac.isSacrifice).toBe(false);
+  });
+
+  it('detects 18... Nf3+ (after 18. Qg3) as a genuine Knight sacrifice on f3', () => {
+    // Axalotl_1 vs loukmane_o: after 18. Qg3, Black plays 18... Nf3+ (19. gxf3 Rxe1+ / 19. Qxf3 Rxe1+)
+    const fenBefore = '4r1k1/5ppp/8/4n3/8/6Q1/5PPP/R3R1K1 b - - 0 18';
+    const chessAfter = new Chess(fenBefore);
+    const move = chessAfter.move('Nf3+');
+    expect(move).not.toBeNull();
+
+    const seeF3 = computeSquareSee(chessAfter.fen(), 'f3', 'w');
+    expect(seeF3).toBe(300);
+
+    const sac = detectGenuineSacrifice(fenBefore, chessAfter.fen(), {
+      from: move!.from,
+      to: move!.to,
+      piece: move!.piece,
+      captured: move!.captured,
+    });
+    expect(sac.isSacrifice).toBe(true);
+    expect(sac.pieceType).toBe('n');
+    expect(sac.pieceSquare).toBe('f3');
+    expect(sac.netLossCp).toBe(300);
+  });
 });

@@ -222,15 +222,22 @@ export function createEmptyClassificationCounts(): Record<
   };
 }
 
-export function cpToWinPercent(
+export function cpToExpectedPoints(
   cpWhite: number,
   mateWhite: number | null = null
 ): number {
   if (mateWhite !== null && mateWhite !== undefined && mateWhite !== 0) {
-    return mateWhite > 0 ? 100 : 0;
+    return mateWhite > 0 ? 1 : 0;
   }
-  const clamped = Math.max(-1000, Math.min(1000, cpWhite));
-  return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * clamped)) - 1);
+  const clamped = Math.max(-1200, Math.min(1200, cpWhite));
+  return 1 / (1 + Math.exp(-0.004 * clamped));
+}
+
+export function cpToWinPercent(
+  cpWhite: number,
+  mateWhite: number | null = null
+): number {
+  return cpToExpectedPoints(cpWhite, mateWhite) * 100;
 }
 
 export function moverWinPercent(
@@ -247,7 +254,7 @@ export function computeMoveAccuracy(
   winPctAfter: number
 ): number {
   const drop = Math.max(0, winPctBefore - winPctAfter);
-  const raw = 103.1668 * Math.exp(-0.04354 * drop) - 3.1669;
+  const raw = 100 * Math.exp(-0.072 * drop);
   return Math.max(0, Math.min(100, raw));
 }
 
@@ -390,6 +397,7 @@ export function classifyMove(params: {
   winPctBefore: number;
   winPctAfter: number;
   winDrop: number;
+  effectiveWinDrop: number;
   sacrificeInfo?: GenuineSacrificeResult | null;
 } {
   const {
@@ -415,6 +423,9 @@ export function classifyMove(params: {
     side
   );
   const winDrop = Math.max(0, winPctBefore - winPctAfter);
+  const epBefore = winPctBefore / 100;
+  const epAfter = winPctAfter / 100;
+  const epDrop = winDrop / 100;
 
   const node = getNodeById(normalizeFen(fenBefore));
   const isRegistryBook =
@@ -423,12 +434,13 @@ export function classifyMove(params: {
       node?.opponentReplies?.some((r) => r.uci === playedUci)
     );
 
-  if (isRegistryBook || (ply <= 6 && winDrop <= 2.2)) {
+  if (isRegistryBook || (ply <= 6 && epDrop <= 0.022)) {
     return {
       classification: 'book',
       winPctBefore,
       winPctAfter,
       winDrop,
+      effectiveWinDrop: winDrop,
     };
   }
 
@@ -439,14 +451,28 @@ export function classifyMove(params: {
     evalBefore.mateWhite !== null ? evalBefore.mateWhite * sign : null;
   const mateAfterMover =
     evalAfter.mateWhite !== null ? evalAfter.mateWhite * sign : null;
+  const cpLoss = Math.max(0, evalBeforeMoverCp - evalAfterMoverCp);
 
-  // Allowing forced mate
-  if (mateAfterMover !== null && mateAfterMover < 0) {
+  // Catch severe centipawn blunders when already behind (e.g. hanging a piece at -3.0 -> -6.0)
+  const severeBehindFloor =
+    cpLoss >= 250 && Math.abs(evalBeforeMoverCp) <= 450
+      ? 0.15 + Math.min(0.1, (cpLoss - 250) / 1500)
+      : 0;
+  const effectiveEpDrop = Math.max(epDrop, severeBehindFloor);
+  const effectiveWinDrop = effectiveEpDrop * 100;
+
+  // Allowing forced mate when safe / not already getting mated
+  if (
+    mateAfterMover !== null &&
+    mateAfterMover < 0 &&
+    (mateBeforeMover === null || mateBeforeMover >= 0)
+  ) {
     return {
       classification: 'blunder',
       winPctBefore,
       winPctAfter,
       winDrop,
+      effectiveWinDrop: Math.max(effectiveWinDrop, 25),
     };
   }
 
@@ -457,19 +483,19 @@ export function classifyMove(params: {
     (mateAfterMover === null || mateAfterMover <= 0)
   ) {
     return {
-      classification: winPctAfter >= 60 ? 'miss' : 'blunder',
+      classification: epAfter >= 0.6 ? 'miss' : 'blunder',
       winPctBefore,
       winPctAfter,
       winDrop,
+      effectiveWinDrop,
     };
   }
 
   const isTopMove =
-    playedUci === evalBefore.bestMoveUci || winDrop <= 0.8;
+    playedUci === evalBefore.bestMoveUci || epDrop <= 0.005;
 
   const chessBefore = safeCreateChess(fenBefore);
   const legalMovesCount = chessBefore.moves().length;
-  const cpLoss = Math.max(0, evalBeforeMoverCp - evalAfterMoverCp);
 
   const secondBestWin =
     evalBefore.secondBestCpWhite !== undefined
@@ -479,8 +505,8 @@ export function classifyMove(params: {
           side
         )
       : undefined;
-  const secondBestWinDrop =
-    secondBestWin !== undefined ? winPctBefore - secondBestWin : undefined;
+  const secondBestEpDrop =
+    secondBestWin !== undefined ? (winPctBefore - secondBestWin) / 100 : undefined;
   const secondBestCpGap =
     evalBefore.secondBestCpWhite !== undefined
       ? evalBeforeMoverCp - evalBefore.secondBestCpWhite * sign
@@ -493,26 +519,40 @@ export function classifyMove(params: {
       ? detectGenuineSacrifice(fenBefore, fenAfter, moveMeta)
       : { isSacrifice: false, netLossCp: 0 };
 
+  const forcesMateFromNonMate =
+    (mateBeforeMover === null || mateBeforeMover <= 0) &&
+    mateAfterMover !== null &&
+    mateAfterMover > 0;
+
   const brilliantMoveQuality =
-    winDrop <= 2.5 || cpLoss <= 30 || playedUci === evalBefore.bestMoveUci;
+    epDrop <= 0.02 || playedUci === evalBefore.bestMoveUci;
   const brilliantNotAlreadyWon =
-    (mateAfterMover !== null && mateAfterMover > 0) ||
-    (winPctBefore < 88 && evalBeforeMoverCp < 550);
+    forcesMateFromNonMate ||
+    (evalBeforeMoverCp < 550 && winPctBefore < 94.5);
   const brilliantAfterOk =
     evalAfterMoverCp >= -75 ||
-    winPctAfter >= 42 ||
+    (mateAfterMover !== null && mateAfterMover > 0);
+  const evalJumpsHigher = evalAfterMoverCp > evalBeforeMoverCp + 25;
+  const strictlyBetterWhenAhead =
+    winPctBefore < 82 ||
+    evalJumpsHigher ||
+    (secondBestEpDrop !== undefined && secondBestEpDrop >= 0.03) ||
+    (secondBestCpGap !== undefined && secondBestCpGap >= 80) ||
+    (evalBefore.secondBestCpWhite !== undefined &&
+      evalAfterMoverCp - evalBefore.secondBestCpWhite * sign >= 80) ||
     (mateAfterMover !== null && mateAfterMover > 0);
   const case2GapOk =
     !sacrifice.isCase2 ||
-    (secondBestWinDrop !== undefined && secondBestWinDrop >= 6) ||
-    (secondBestCpGap !== undefined && secondBestCpGap >= 70) ||
-    (secondBestWinDrop === undefined && winDrop <= 1.0);
+    (secondBestEpDrop !== undefined && secondBestEpDrop >= 0.08) ||
+    (secondBestCpGap !== undefined && secondBestCpGap >= 120) ||
+    (secondBestEpDrop === undefined && epDrop <= 0.01);
 
   if (
     sacrifice.isSacrifice &&
     brilliantMoveQuality &&
     brilliantNotAlreadyWon &&
     brilliantAfterOk &&
+    strictlyBetterWhenAhead &&
     case2GapOk
   ) {
     return {
@@ -520,6 +560,7 @@ export function classifyMove(params: {
       winPctBefore,
       winPctAfter,
       winDrop,
+      effectiveWinDrop,
       sacrificeInfo: sacrifice,
     };
   }
@@ -527,14 +568,14 @@ export function classifyMove(params: {
   // Great: non-forced best/near-best move with significant gap to 2nd-best move
   if (
     legalMovesCount >= 2 &&
-    winDrop <= 1.5 &&
+    epDrop <= 0.015 &&
     evalBefore.secondBestCpWhite !== undefined &&
-    secondBestWinDrop !== undefined &&
+    secondBestEpDrop !== undefined &&
     secondBestCpGap !== undefined
   ) {
     const secondMoverCp = evalBefore.secondBestCpWhite * sign;
     const isClearGreat =
-      secondBestWinDrop >= 12 ||
+      secondBestEpDrop >= 0.12 ||
       (evalBeforeMoverCp >= 70 && secondMoverCp <= 20 && secondBestCpGap >= 90) ||
       (evalBeforeMoverCp >= -20 && secondMoverCp <= -150);
     if (isClearGreat) {
@@ -543,6 +584,7 @@ export function classifyMove(params: {
         winPctBefore,
         winPctAfter,
         winDrop,
+        effectiveWinDrop,
       };
     }
   }
@@ -553,14 +595,15 @@ export function classifyMove(params: {
       winPctBefore,
       winPctAfter,
       winDrop,
+      effectiveWinDrop,
     };
   }
 
-  // Miss: opponent just blundered/mistook giving >=68% winning chance, and mover failed to capitalize
+  // Miss: opponent just made mistake/blunder giving >=65% winning chance, and mover failed to capitalize
   if (
-    prevOpponentWinDrop >= 14 &&
-    winPctBefore >= 68 &&
-    winDrop >= 14 &&
+    prevOpponentWinDrop >= 10 &&
+    (epBefore >= 0.65 || (mateBeforeMover !== null && mateBeforeMover > 0)) &&
+    effectiveEpDrop >= 0.12 &&
     evalAfterMoverCp >= -150
   ) {
     return {
@@ -568,22 +611,23 @@ export function classifyMove(params: {
       winPctBefore,
       winPctAfter,
       winDrop,
+      effectiveWinDrop,
     };
   }
 
-  if (winDrop <= 3) {
-    return { classification: 'excellent', winPctBefore, winPctAfter, winDrop };
+  if (effectiveEpDrop <= 0.02) {
+    return { classification: 'excellent', winPctBefore, winPctAfter, winDrop, effectiveWinDrop };
   }
-  if (winDrop <= 7) {
-    return { classification: 'good', winPctBefore, winPctAfter, winDrop };
+  if (effectiveEpDrop <= 0.05) {
+    return { classification: 'good', winPctBefore, winPctAfter, winDrop, effectiveWinDrop };
   }
-  if (winDrop <= 13) {
-    return { classification: 'inaccuracy', winPctBefore, winPctAfter, winDrop };
+  if (effectiveEpDrop <= 0.1) {
+    return { classification: 'inaccuracy', winPctBefore, winPctAfter, winDrop, effectiveWinDrop };
   }
-  if (winDrop <= 22) {
-    return { classification: 'mistake', winPctBefore, winPctAfter, winDrop };
+  if (effectiveEpDrop <= 0.2) {
+    return { classification: 'mistake', winPctBefore, winPctAfter, winDrop, effectiveWinDrop };
   }
-  return { classification: 'blunder', winPctBefore, winPctAfter, winDrop };
+  return { classification: 'blunder', winPctBefore, winPctAfter, winDrop, effectiveWinDrop };
 }
 
 export function generateCoachComment(params: {
@@ -782,17 +826,68 @@ export function parseReviewPgn(rawInput: string): ParsedPgnGame | null {
   return { headers, frames, startFen };
 }
 
-function estimateSideElo(
-  accuracy: number,
-  ownHeaderElo?: number,
-  oppHeaderElo?: number
+const UNANCHORED_ELO_CURVE: ReadonlyArray<readonly [number, number]> = [
+  [35, 300],
+  [55, 650],
+  [70, 1150],
+  [82, 1600],
+  [90, 2000],
+  [96, 2400],
+  [100, 2750],
+];
+
+const EXPECTED_ACC_BY_ELO: ReadonlyArray<readonly [number, number]> = [
+  [300, 54],
+  [700, 63],
+  [1200, 74],
+  [1600, 81],
+  [2000, 87],
+  [2500, 93],
+  [2800, 96],
+];
+
+function interpolateCurve(
+  x: number,
+  points: ReadonlyArray<readonly [number, number]>
 ): number {
-  const baseFromAcc = 650 + Math.pow(Math.max(0, Math.min(100, accuracy)) / 100, 1.45) * 1950;
-  const contextElo = ownHeaderElo ?? oppHeaderElo;
-  const blended = contextElo
-    ? baseFromAcc * 0.65 + contextElo * 0.35
-    : baseFromAcc;
-  return Math.max(800, Math.min(2700, Math.round(blended / 10) * 10));
+  if (x <= points[0][0]) return points[0][1];
+  for (let i = 1; i < points.length; i += 1) {
+    const [x0, y0] = points[i - 1];
+    const [x1, y1] = points[i];
+    if (x <= x1) {
+      const t = (x - x0) / Math.max(1e-6, x1 - x0);
+      return y0 + t * (y1 - y0);
+    }
+  }
+  return points[points.length - 1][1];
+}
+
+/**
+ * Estimates Chess.com-style performance Elo for a game side.
+ * Anchors to PGN player/opponent ratings when available, otherwise uses an unanchored accuracy curve.
+ */
+export function estimateGameRating(
+  accuracy: number,
+  options?: { playerElo?: number; opponentElo?: number }
+): number {
+  const clampedAcc = Math.max(0, Math.min(100, accuracy));
+  const ratings = [options?.playerElo, options?.opponentElo].filter(
+    (v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0
+  );
+
+  if (ratings.length === 0) {
+    const unanchored = interpolateCurve(clampedAcc, UNANCHORED_ELO_CURVE);
+    return Math.max(200, Math.min(2850, Math.round(unanchored / 10) * 10));
+  }
+
+  const rawAvg = ratings.reduce((sum, r) => sum + r, 0) / ratings.length;
+  const avgElo = Math.max(300, Math.min(2800, rawAvg));
+  const expectedAcc = interpolateCurve(avgElo, EXPECTED_ACC_BY_ELO);
+  const rawElo = avgElo + (clampedAcc - expectedAcc) * 26;
+  const minElo = Math.max(100, avgElo - 500);
+  const maxElo = Math.min(2900, avgElo + 700);
+  const bounded = Math.max(minElo, Math.min(maxElo, rawElo));
+  return Math.round(bounded / 10) * 10;
 }
 
 function computePhaseVerdict(acc: number | null): string {
@@ -803,22 +898,28 @@ function computePhaseVerdict(acc: number | null): string {
   return 'Провал';
 }
 
-function computeAggregateAccuracy(moves: ReviewedMove[]): number {
+export function computeAggregateAccuracy(moves: ReviewedMove[]): number {
   if (moves.length === 0) return 100;
-  let weightedSum = 0;
+  const nonBook = moves.filter((m) => m.classification !== 'book');
+  if (nonBook.length === 0) return 100;
+
+  let weightedArithSum = 0;
+  let weightedHarmSum = 0;
   let totalWeight = 0;
 
-  for (const m of moves) {
-    // Weight non-trivial positions higher so obvious book/forced moves don't inflate accuracy
-    const isTrivialBook = m.classification === 'book';
-    const volatility =
-      m.winPctBefore >= 95 || m.winPctBefore <= 5 ? 0.55 : 1.15;
-    const w = isTrivialBook ? 0.6 : volatility;
-    weightedSum += m.accuracy * w;
-    totalWeight += w;
+  for (const m of nonBook) {
+    const p = Math.max(0.02, Math.min(0.98, m.winPctBefore / 100));
+    const volatility = 0.4 + 2.4 * p * (1 - p);
+    const safeAcc = Math.max(6, m.accuracy);
+    weightedArithSum += m.accuracy * volatility;
+    weightedHarmSum += volatility / safeAcc;
+    totalWeight += volatility;
   }
 
-  return Math.round((weightedSum / Math.max(0.01, totalWeight)) * 10) / 10;
+  const arithMean = weightedArithSum / Math.max(0.01, totalWeight);
+  const harmMean = totalWeight / Math.max(1e-6, weightedHarmSum);
+  const blended = 0.35 * arithMean + 0.65 * harmMean;
+  return Math.round(Math.max(0, Math.min(100, blended)) * 10) / 10;
 }
 
 function computeAcpl(moves: ReviewedMove[]): number {
@@ -856,23 +957,49 @@ export function buildGameReviewReport(
       pvUci: [],
     };
 
-    const { classification, winPctBefore, winPctAfter, winDrop, sacrificeInfo } =
-      classifyMove({
-        ply: frame.ply,
-        side: frame.side,
-        fenBefore: frame.fenBefore,
-        fenAfter: frame.fenAfter,
-        playedUci: frame.uci,
-        toSquare: frame.to,
-        evalBefore,
-        evalAfter,
-        prevOpponentWinDrop,
-      });
+    const {
+      classification,
+      winPctBefore,
+      winPctAfter,
+      winDrop,
+      effectiveWinDrop,
+      sacrificeInfo,
+    } = classifyMove({
+      ply: frame.ply,
+      side: frame.side,
+      fenBefore: frame.fenBefore,
+      fenAfter: frame.fenAfter,
+      playedUci: frame.uci,
+      toSquare: frame.to,
+      evalBefore,
+      evalAfter,
+      prevOpponentWinDrop,
+    });
 
-    const accuracy =
+    const sign = frame.side === 'w' ? 1 : -1;
+    const mateBeforeMover =
+      evalBefore.mateWhite !== null ? evalBefore.mateWhite * sign : null;
+    const mateAfterMover =
+      evalAfter.mateWhite !== null ? evalAfter.mateWhite * sign : null;
+
+    let rawAccuracy =
       classification === 'book'
         ? 100
-        : Math.round(computeMoveAccuracy(winPctBefore, winPctAfter) * 10) / 10;
+        : computeMoveAccuracy(winPctBefore, winPctBefore - effectiveWinDrop);
+    if (
+      classification === 'blunder' &&
+      mateAfterMover !== null &&
+      mateAfterMover < 0
+    ) {
+      rawAccuracy = Math.min(rawAccuracy, 15);
+    } else if (
+      classification === 'miss' &&
+      mateBeforeMover !== null &&
+      mateBeforeMover > 0
+    ) {
+      rawAccuracy = Math.min(rawAccuracy, 30);
+    }
+    const accuracy = Math.round(rawAccuracy * 10) / 10;
     const bestMoveSan = uciToSanSafe(frame.fenBefore, evalBefore.bestMoveUci);
     const pvSan = pvUciToSan(frame.fenBefore, evalBefore.pvUci, 6);
     const refutationPvSan = pvUciToSan(frame.fenAfter, evalAfter.pvUci, 6);
@@ -967,21 +1094,19 @@ export function buildGameReviewReport(
     white: {
       accuracy: whiteAcc,
       acpl: computeAcpl(whiteMoves),
-      estimatedElo: estimateSideElo(
-        whiteAcc,
-        game.headers.whiteElo,
-        game.headers.blackElo
-      ),
+      estimatedElo: estimateGameRating(whiteAcc, {
+        playerElo: game.headers.whiteElo,
+        opponentElo: game.headers.blackElo,
+      }),
       counts: whiteCounts,
     },
     black: {
       accuracy: blackAcc,
       acpl: computeAcpl(blackMoves),
-      estimatedElo: estimateSideElo(
-        blackAcc,
-        game.headers.blackElo,
-        game.headers.whiteElo
-      ),
+      estimatedElo: estimateGameRating(blackAcc, {
+        playerElo: game.headers.blackElo,
+        opponentElo: game.headers.whiteElo,
+      }),
       counts: blackCounts,
     },
     phases,

@@ -154,7 +154,7 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
   const [pgnInput, setPgnInput] = useState<string>(
     () => initialRequest?.pgn ?? ''
   );
-  const [speedPreset, setSpeedPreset] = useState<ReviewSpeedPreset>('fast');
+  const [speedPreset, setSpeedPreset] = useState<ReviewSpeedPreset>('standard');
   const [orientation, setOrientation] = useState<PlayerColor>(
     () => initialRequest?.orientation ?? 'white'
   );
@@ -244,6 +244,7 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
         const preset = presetOverride ?? speedPreset;
         const result = await runFullGameReview({
           pgnOrMoves: pgnToAnalyze,
+          preset,
           depth: REVIEW_DEPTH_BY_PRESET[preset],
           onProgress: setProgress,
           signal: controller.signal,
@@ -1469,6 +1470,17 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
                 </button>
                 <button
                   type="button"
+                  onClick={() => setSpeedPreset('standard')}
+                  className={`rounded-md px-2.5 py-1 font-medium transition ${
+                    speedPreset === 'standard'
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                      : 'text-[var(--text-muted)]'
+                  }`}
+                >
+                  Стандарт · гл. 14
+                </button>
+                <button
+                  type="button"
                   onClick={() => setSpeedPreset('deep')}
                   className={`rounded-md px-2.5 py-1 font-medium transition ${
                     speedPreset === 'deep'
@@ -1476,7 +1488,7 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
                       : 'text-[var(--text-muted)]'
                   }`}
                 >
-                  Глубокий · гл. 15
+                  Глубокий · гл. 17
                 </button>
               </div>
             </div>

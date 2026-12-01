@@ -11,14 +11,16 @@ import {
   type ParsedPgnGame,
   type PositionEval,
 } from './gameReviewEngine';
+import { detectGenuineSacrifice } from './see';
 import { stockfishEngine } from './stockfishWorker';
 import { analyzeTacticalMove, formatPvDisplay } from './tacticalExplainer';
 
-export type ReviewSpeedPreset = 'fast' | 'deep';
+export type ReviewSpeedPreset = 'fast' | 'standard' | 'deep';
 
 export const REVIEW_DEPTH_BY_PRESET: Record<ReviewSpeedPreset, number> = {
   fast: 11,
-  deep: 15,
+  standard: 14,
+  deep: 17,
 };
 
 export interface ReviewProgress {
@@ -43,7 +45,7 @@ export async function runFullGameReview(params: {
 }): Promise<GameReviewReport> {
   const {
     pgnOrMoves,
-    preset = 'fast',
+    preset = 'standard',
     depth = REVIEW_DEPTH_BY_PRESET[preset],
     onProgress,
     signal,
@@ -88,9 +90,70 @@ export async function runFullGameReview(params: {
     onProgress?.({
       currentPly: i + 1,
       totalPlies,
-      percent: Math.round(((i + 1) / totalPlies) * 100),
+      percent: Math.min(99, Math.round(((i + 1) / totalPlies) * 98)),
     });
   }
+
+  // Adaptive Tactical Re-Verification in standard / deep presets
+  if (preset !== 'fast' && depth >= 13) {
+    const recheckIndices = new Set<number>();
+    for (let i = 0; i < parsed.frames.length; i += 1) {
+      const frame = parsed.frames[i];
+      const evalBefore = evals[i];
+      const evalAfter = evals[i + 1];
+      if (!evalBefore || !evalAfter) continue;
+
+      const deltaCp = Math.abs(evalAfter.evalCpWhite - evalBefore.evalCpWhite);
+      let isCandidateSac = false;
+      try {
+        const chess = safeCreateChess(frame.fenBefore);
+        const m = chess.move({
+          from: frame.from,
+          to: frame.to,
+          promotion: frame.uci.length > 4 ? frame.uci[4] : undefined,
+        });
+        if (m) {
+          isCandidateSac = detectGenuineSacrifice(
+            frame.fenBefore,
+            frame.fenAfter,
+            {
+              from: m.from,
+              to: m.to,
+              piece: m.piece,
+              captured: m.captured,
+            }
+          ).isSacrifice;
+        }
+      } catch {
+        isCandidateSac = false;
+      }
+
+      if (isCandidateSac || (depth <= 14 && deltaCp >= 200)) {
+        recheckIndices.add(i);
+        recheckIndices.add(i + 1);
+      }
+    }
+
+    const adaptiveDepth = depth + 2;
+    const indicesToRecheck = Array.from(recheckIndices).slice(0, 12);
+    for (const posIdx of indicesToRecheck) {
+      if (signal?.aborted) {
+        throw new DOMException('Aborted', 'AbortError');
+      }
+      evals[posIdx] = await stockfishEngine.analyzePositionMultiPv(
+        positions[posIdx],
+        adaptiveDepth,
+        3,
+        signal
+      );
+    }
+  }
+
+  onProgress?.({
+    currentPly: totalPlies,
+    totalPlies,
+    percent: 100,
+  });
 
   const report = buildGameReviewReport(parsed, evals, depth);
   reviewCache.set(cacheKey, report);

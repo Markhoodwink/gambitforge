@@ -2,11 +2,14 @@ import { Chess } from 'chess.js';
 import { describe, expect, it } from 'vitest';
 import {
   classifyMove,
+  computeAggregateAccuracy,
   computeMoveAccuracy,
   cpToWinPercent,
+  estimateGameRating,
   extractLichessGameId,
   generateCoachComment,
   parseReviewPgn,
+  type ReviewedMove,
 } from './gameReviewEngine';
 import { analyzeTacticalMove } from './tacticalExplainer';
 
@@ -266,5 +269,141 @@ describe('gameReviewEngine math, PGN parsing, classifications & Russian coach', 
     });
     expect(exp27.reason.toLowerCase()).toContain('ферз');
     expect(exp27.reason).toContain('d4');
+  });
+
+  it('matches Chess.com calibration on Axalotl_1 vs loukmane_o (15... Rb8 != !!, 18... Nf3+ == !!)', () => {
+    // 1. 15... Rb8 after 15. b4 leaves Bc5 attacked, but 16. bxc5 Rxb7 wins White Queen -> NEVER brilliant
+    const fen15Before = 'r4rk1/1Q3ppp/8/2b5/1P6/8/P4PPP/4R1K1 b - - 0 15';
+    const c15 = new Chess(fen15Before);
+    const m15 = c15.move('Rfb8');
+    expect(m15).not.toBeNull();
+
+    const res15 = classifyMove({
+      ply: 30,
+      side: 'b',
+      fenBefore: fen15Before,
+      fenAfter: c15.fen(),
+      playedUci: `${m15!.from}${m15!.to}`,
+      toSquare: m15!.to,
+      evalBefore: {
+        bestMoveUci: `${m15!.from}${m15!.to}`,
+        evalCpWhite: -280,
+        mateWhite: null,
+        pvUci: [`${m15!.from}${m15!.to}`],
+        secondBestCpWhite: -10,
+      },
+      evalAfter: {
+        bestMoveUci: 'b7e7',
+        evalCpWhite: -280,
+        mateWhite: null,
+        pvUci: ['b7e7'],
+      },
+    });
+    expect(res15.classification).not.toBe('brilliant');
+    expect(res15.classification).toBe('great');
+
+    // 2. 18... Nf3+ after 18. Qg3 actively sacrifices Knight on f3 -> brilliant (!!) even at -3.8 before
+    const fen18Before = '4r1k1/5ppp/8/4n3/8/6Q1/5PPP/R3R1K1 b - - 0 18';
+    const c18 = new Chess(fen18Before);
+    const m18 = c18.move('Nf3+');
+    expect(m18).not.toBeNull();
+
+    const res18 = classifyMove({
+      ply: 36,
+      side: 'b',
+      fenBefore: fen18Before,
+      fenAfter: c18.fen(),
+      playedUci: `${m18!.from}${m18!.to}`,
+      toSquare: m18!.to,
+      evalBefore: {
+        bestMoveUci: `${m18!.from}${m18!.to}`,
+        evalCpWhite: -380,
+        mateWhite: null,
+        pvUci: [`${m18!.from}${m18!.to}`, 'g2f3', 'e8e1'],
+        secondBestCpWhite: -420,
+      },
+      evalAfter: {
+        bestMoveUci: 'g2f3',
+        evalCpWhite: -877,
+        mateWhite: null,
+        pvUci: ['g2f3', 'e8e1'],
+      },
+    });
+    expect(res18.classification).toBe('brilliant');
+    expect(res18.sacrificeInfo?.pieceType).toBe('n');
+    expect(res18.sacrificeInfo?.pieceSquare).toBe('f3');
+  });
+
+  it('calibrates CAPS2 aggregate accuracy (50-65% for 8 mistakes + 5 inaccuracies + 1 blunder) and rating-anchored Elo', () => {
+    const makeMove = (
+      ply: number,
+      classification: ReviewedMove['classification'],
+      winDrop: number,
+      winPctBefore = 52
+    ): ReviewedMove => ({
+      ply,
+      moveNumber: Math.ceil(ply / 2),
+      side: 'w',
+      san: 'Nf3',
+      uci: 'g1f3',
+      from: 'g1',
+      to: 'f3',
+      fenBefore: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+      fenAfter: 'rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 1 1',
+      classification,
+      accuracy:
+        classification === 'book'
+          ? 100
+          : Math.round(computeMoveAccuracy(winPctBefore, winPctBefore - winDrop) * 10) / 10,
+      winPctBefore,
+      winPctAfter: Math.max(0, winPctBefore - winDrop),
+      winDrop,
+      evalBeforeWhiteCp: 10,
+      evalAfterWhiteCp: 10,
+      mateBeforeWhite: null,
+      mateAfterWhite: null,
+      bestMoveUci: 'g1f3',
+      bestMoveSan: 'Nf3',
+      pvSan: ['Nf3'],
+      phase: 'middlegame',
+      coachComment: '',
+    });
+
+    // 33 moves: 3 book, 6 best, 5 excellent, 5 good, 5 inaccuracies, 8 mistakes, 1 blunder
+    const simulated33Moves: ReviewedMove[] = [
+      ...Array.from({ length: 3 }, (_, i) => makeMove(i + 1, 'book', 0)),
+      ...Array.from({ length: 6 }, (_, i) => makeMove(i + 4, 'best', 0)),
+      ...Array.from({ length: 5 }, (_, i) => makeMove(i + 10, 'excellent', 1.4)),
+      ...Array.from({ length: 5 }, (_, i) => makeMove(i + 15, 'good', 3.5)),
+      ...Array.from({ length: 5 }, (_, i) => makeMove(i + 20, 'inaccuracy', 7.5)),
+      ...Array.from({ length: 8 }, (_, i) => makeMove(i + 25, 'mistake', 14.5)),
+      makeMove(33, 'blunder', 28),
+    ];
+
+    const acc = computeAggregateAccuracy(simulated33Moves);
+    expect(acc).toBeGreaterThanOrEqual(50);
+    expect(acc).toBeLessThanOrEqual(65);
+
+    // PGN-anchored Elo calibration for ~700-rated game
+    const lowEloEstimate = estimateGameRating(57, {
+      playerElo: 707,
+      opponentElo: 741,
+    });
+    expect(lowEloEstimate).toBeLessThanOrEqual(750);
+    expect(lowEloEstimate).toBeGreaterThanOrEqual(450);
+
+    const highEloEstimate = estimateGameRating(83, {
+      playerElo: 741,
+      opponentElo: 707,
+    });
+    expect(highEloEstimate).toBeGreaterThanOrEqual(1150);
+    expect(highEloEstimate).toBeLessThanOrEqual(1300);
+
+    // Unanchored Elo fallback curve
+    expect(estimateGameRating(55)).toBe(650);
+    expect(estimateGameRating(70)).toBe(1150);
+    expect(estimateGameRating(82)).toBe(1600);
+    expect(estimateGameRating(90)).toBe(2000);
+    expect(estimateGameRating(96)).toBe(2400);
   });
 });
