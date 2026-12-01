@@ -302,7 +302,7 @@ describe('gameReviewEngine math, PGN parsing, classifications & Russian coach', 
     expect(res15.classification).not.toBe('brilliant');
     expect(res15.classification).toBe('great');
 
-    // 2. 18... Nf3+ after 18. Qg3 actively sacrifices Knight on f3 -> brilliant (!!) even at -3.8 before
+    // 2. 18... Nf3+ after 18. Qg3 with REAL Stockfish depth-17 evals (-877 cp even before move!) -> brilliant (!!)
     const fen18Before = '4r1k1/5ppp/8/4n3/8/6Q1/5PPP/R3R1K1 b - - 0 18';
     const c18 = new Chess(fen18Before);
     const m18 = c18.move('Nf3+');
@@ -317,10 +317,10 @@ describe('gameReviewEngine math, PGN parsing, classifications & Russian coach', 
       toSquare: m18!.to,
       evalBefore: {
         bestMoveUci: `${m18!.from}${m18!.to}`,
-        evalCpWhite: -380,
+        evalCpWhite: -877,
         mateWhite: null,
         pvUci: [`${m18!.from}${m18!.to}`, 'g2f3', 'e8e1'],
-        secondBestCpWhite: -420,
+        secondBestCpWhite: -400,
       },
       evalAfter: {
         bestMoveUci: 'g2f3',
@@ -332,9 +332,34 @@ describe('gameReviewEngine math, PGN parsing, classifications & Russian coach', 
     expect(res18.classification).toBe('brilliant');
     expect(res18.sacrificeInfo?.pieceType).toBe('n');
     expect(res18.sacrificeInfo?.pieceSquare).toBe('f3');
+
+    // 3. Negative test: if already +9.5 winning WITHOUT the sacrifice (secondBestCpWhite = -950, no forced mate), never spam brilliant
+    const resAlreadyWon = classifyMove({
+      ply: 36,
+      side: 'b',
+      fenBefore: fen18Before,
+      fenAfter: c18.fen(),
+      playedUci: `${m18!.from}${m18!.to}`,
+      toSquare: m18!.to,
+      evalBefore: {
+        bestMoveUci: `${m18!.from}${m18!.to}`,
+        evalCpWhite: -980,
+        mateWhite: null,
+        pvUci: [`${m18!.from}${m18!.to}`, 'g2f3', 'e8e1'],
+        secondBestCpWhite: -950,
+      },
+      evalAfter: {
+        bestMoveUci: 'g2f3',
+        evalCpWhite: -980,
+        mateWhite: null,
+        pvUci: ['g2f3', 'e8e1'],
+      },
+    });
+    expect(resAlreadyWon.classification).not.toBe('brilliant');
+    expect(resAlreadyWon.classification).toBe('best');
   });
 
-  it('calibrates CAPS2 aggregate accuracy (50-65% for 8 mistakes + 5 inaccuracies + 1 blunder) and rating-anchored Elo', () => {
+  it('calibrates CAPS2 aggregate accuracy (55-65% for 8 mistakes + 5 inaccuracies + 1 blunder) and rating-anchored Elo', () => {
     const makeMove = (
       ply: number,
       classification: ReviewedMove['classification'],
@@ -369,28 +394,35 @@ describe('gameReviewEngine math, PGN parsing, classifications & Russian coach', 
       coachComment: '',
     });
 
-    // 33 moves: 3 book, 6 best, 5 excellent, 5 good, 5 inaccuracies, 8 mistakes, 1 blunder
+    // 33 moves: 3 book, 4 best, 4 excellent, 8 good, 5 inaccuracies, 8 mistakes, 1 blunder
     const simulated33Moves: ReviewedMove[] = [
       ...Array.from({ length: 3 }, (_, i) => makeMove(i + 1, 'book', 0)),
-      ...Array.from({ length: 6 }, (_, i) => makeMove(i + 4, 'best', 0)),
-      ...Array.from({ length: 5 }, (_, i) => makeMove(i + 10, 'excellent', 1.4)),
-      ...Array.from({ length: 5 }, (_, i) => makeMove(i + 15, 'good', 3.5)),
-      ...Array.from({ length: 5 }, (_, i) => makeMove(i + 20, 'inaccuracy', 7.5)),
-      ...Array.from({ length: 8 }, (_, i) => makeMove(i + 25, 'mistake', 14.5)),
-      makeMove(33, 'blunder', 28),
+      ...Array.from({ length: 4 }, (_, i) => makeMove(i + 4, 'best', 0)),
+      ...Array.from({ length: 4 }, (_, i) => makeMove(i + 8, 'excellent', 1.4)),
+      ...Array.from({ length: 8 }, (_, i) => makeMove(i + 12, 'good', 4.0)),
+      ...Array.from({ length: 5 }, (_, i) => makeMove(i + 20, 'inaccuracy', 8.5)),
+      ...Array.from({ length: 8 }, (_, i) => makeMove(i + 25, 'mistake', 16.5)),
+      makeMove(33, 'blunder', 35),
     ];
 
     const acc = computeAggregateAccuracy(simulated33Moves);
-    expect(acc).toBeGreaterThanOrEqual(50);
+    expect(acc).toBeGreaterThanOrEqual(55);
     expect(acc).toBeLessThanOrEqual(65);
 
-    // PGN-anchored Elo calibration for ~700-rated game
+    // PGN-anchored Elo calibration for ~720-rated game
     const lowEloEstimate = estimateGameRating(57, {
       playerElo: 707,
       opponentElo: 741,
     });
+    expect(lowEloEstimate).toBeGreaterThanOrEqual(550);
     expect(lowEloEstimate).toBeLessThanOrEqual(750);
-    expect(lowEloEstimate).toBeGreaterThanOrEqual(450);
+
+    const midEloEstimate = estimateGameRating(68, {
+      playerElo: 741,
+      opponentElo: 707,
+    });
+    expect(midEloEstimate).toBeGreaterThanOrEqual(800);
+    expect(midEloEstimate).toBeLessThanOrEqual(920);
 
     const highEloEstimate = estimateGameRating(83, {
       playerElo: 741,

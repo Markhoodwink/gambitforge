@@ -1,5 +1,5 @@
-export const APP_VERSION = '0.19.1';
-export const APP_VERSION_SHORT = 'v0.19.1';
+export const APP_VERSION = '0.19.2';
+export const APP_VERSION_SHORT = 'v0.19.2';
 export const SEEN_VERSION_STORAGE_KEY = 'gambitforge_seen_version_v1';
 
 export interface ChangelogEntry {
@@ -11,6 +11,17 @@ export interface ChangelogEntry {
 }
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.19.2',
+    shortVersion: 'v0.19.2',
+    date: '1 декабря 2026',
+    title: 'Ускоренный параллельный разбор, живой рост глубины и точный фильтр «!!»',
+    highlights: [
+      'Добавлен параллельный пул воркеров Stockfish (до 4 потоков) с лимитами времени на полуход и пропуском тривиальных единственных ходов — разбор партии теперь проходит в 3–4 раза быстрее (режимы гл. 12 / 15 / 18).',
+      'Живое углубление анализа в панели «Линии» и при проверке своих вариантов: глубина плавно растёт в реальном времени (гл. 10 → 12 → … → 22), обновляя лучшие варианты и шкалу оценки.',
+      'Исправлена ловушка evalBefore для настоящих бриллиантов (!!): проверка «позиция уже выиграна без жертвы» теперь опирается на 2-й лучший ход движка (18... Nf3+!! корректно получает «!!»), а кривая точности CAPS2 и Elo откалиброваны под Chess.com.',
+    ],
+  },
   {
     version: '0.19.1',
     shortVersion: 'v0.19.1',

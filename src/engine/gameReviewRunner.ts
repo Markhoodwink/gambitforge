@@ -6,21 +6,28 @@ import {
   parseReviewPgn,
   pvUciToSan,
   uciToSanSafe,
+  type EngineLine,
   type GameReviewReport,
   type MoveClassification,
   type ParsedPgnGame,
   type PositionEval,
 } from './gameReviewEngine';
 import { detectGenuineSacrifice } from './see';
-import { stockfishEngine } from './stockfishWorker';
+import { stockfishEngine, StockfishReviewPool } from './stockfishWorker';
 import { analyzeTacticalMove, formatPvDisplay } from './tacticalExplainer';
 
 export type ReviewSpeedPreset = 'fast' | 'standard' | 'deep';
 
 export const REVIEW_DEPTH_BY_PRESET: Record<ReviewSpeedPreset, number> = {
-  fast: 11,
-  standard: 14,
-  deep: 17,
+  fast: 12,
+  standard: 15,
+  deep: 18,
+};
+
+export const REVIEW_MOVETIME_BY_PRESET: Record<ReviewSpeedPreset, number> = {
+  fast: 120,
+  standard: 280,
+  deep: 650,
 };
 
 export interface ReviewProgress {
@@ -40,6 +47,7 @@ export async function runFullGameReview(params: {
   pgnOrMoves: string;
   preset?: ReviewSpeedPreset;
   depth?: number;
+  movetimeMs?: number;
   onProgress?: (progress: ReviewProgress) => void;
   signal?: AbortSignal;
 }): Promise<GameReviewReport> {
@@ -47,6 +55,7 @@ export async function runFullGameReview(params: {
     pgnOrMoves,
     preset = 'standard',
     depth = REVIEW_DEPTH_BY_PRESET[preset],
+    movetimeMs = REVIEW_MOVETIME_BY_PRESET[preset],
     onProgress,
     signal,
   } = params;
@@ -72,81 +81,124 @@ export async function runFullGameReview(params: {
     parsed.startFen,
     ...parsed.frames.map((f) => f.fenAfter),
   ];
-  const evals: PositionEval[] = [];
+  const evals: PositionEval[] = new Array<PositionEval>(positions.length);
   const totalPlies = positions.length;
 
-  const multiPvForBatch = depth >= 14 ? 3 : 2;
-  for (let i = 0; i < positions.length; i += 1) {
-    if (signal?.aborted) {
-      throw new DOMException('Aborted', 'AbortError');
-    }
-    const ev = await stockfishEngine.analyzePositionMultiPv(
-      positions[i],
-      depth,
-      multiPvForBatch,
-      signal
-    );
-    evals.push(ev);
-    onProgress?.({
-      currentPly: i + 1,
-      totalPlies,
-      percent: Math.min(99, Math.round(((i + 1) / totalPlies) * 98)),
-    });
-  }
+  const pool = new StockfishReviewPool();
+  try {
+    await pool.init(signal);
 
-  // Adaptive Tactical Re-Verification in standard / deep presets
-  if (preset !== 'fast' && depth >= 13) {
-    const recheckIndices = new Set<number>();
-    for (let i = 0; i < parsed.frames.length; i += 1) {
-      const frame = parsed.frames[i];
-      const evalBefore = evals[i];
-      const evalAfter = evals[i + 1];
-      if (!evalBefore || !evalAfter) continue;
+    let nextIdx = 0;
+    let completedCount = 0;
+    const multiPvForBatch = 2;
 
-      const deltaCp = Math.abs(evalAfter.evalCpWhite - evalBefore.evalCpWhite);
-      let isCandidateSac = false;
-      try {
-        const chess = safeCreateChess(frame.fenBefore);
-        const m = chess.move({
-          from: frame.from,
-          to: frame.to,
-          promotion: frame.uci.length > 4 ? frame.uci[4] : undefined,
-        });
-        if (m) {
-          isCandidateSac = detectGenuineSacrifice(
-            frame.fenBefore,
-            frame.fenAfter,
-            {
-              from: m.from,
-              to: m.to,
-              piece: m.piece,
-              captured: m.captured,
-            }
-          ).isSacrifice;
+    const runBatchWorker = async (workerIdx: number) => {
+      while (true) {
+        if (signal?.aborted) {
+          throw new DOMException('Aborted', 'AbortError');
         }
-      } catch {
-        isCandidateSac = false;
+        const idx = nextIdx;
+        nextIdx += 1;
+        if (idx >= positions.length) break;
+
+        evals[idx] = await pool.analyzeOnWorker(
+          workerIdx,
+          positions[idx],
+          depth,
+          multiPvForBatch,
+          signal,
+          movetimeMs
+        );
+        completedCount += 1;
+        onProgress?.({
+          currentPly: completedCount,
+          totalPlies,
+          percent: Math.min(99, Math.round((completedCount / totalPlies) * 98)),
+        });
+      }
+    };
+
+    await Promise.all(
+      Array.from({ length: pool.size }, (_, wIdx) => runBatchWorker(wIdx))
+    );
+
+    // Adaptive Tactical Re-Verification in standard / deep presets
+    if (preset !== 'fast' && depth >= 14) {
+      const recheckIndices = new Set<number>();
+      for (let i = 0; i < parsed.frames.length; i += 1) {
+        const frame = parsed.frames[i];
+        const evalBefore = evals[i];
+        const evalAfter = evals[i + 1];
+        if (!evalBefore || !evalAfter) continue;
+
+        const deltaCp = Math.abs(evalAfter.evalCpWhite - evalBefore.evalCpWhite);
+        let isCandidateSac = false;
+        try {
+          const chess = safeCreateChess(frame.fenBefore);
+          const m = chess.move({
+            from: frame.from,
+            to: frame.to,
+            promotion: frame.uci.length > 4 ? frame.uci[4] : undefined,
+          });
+          if (m) {
+            isCandidateSac = detectGenuineSacrifice(
+              frame.fenBefore,
+              frame.fenAfter,
+              {
+                from: m.from,
+                to: m.to,
+                piece: m.piece,
+                captured: m.captured,
+              }
+            ).isSacrifice;
+          }
+        } catch {
+          isCandidateSac = false;
+        }
+
+        if (isCandidateSac || (depth <= 15 && deltaCp >= 200)) {
+          recheckIndices.add(i);
+          recheckIndices.add(i + 1);
+        }
       }
 
-      if (isCandidateSac || (depth <= 14 && deltaCp >= 200)) {
-        recheckIndices.add(i);
-        recheckIndices.add(i + 1);
-      }
-    }
+      const adaptiveDepth = Math.min(20, depth + 2);
+      const adaptiveMovetime = Math.min(900, Math.round(movetimeMs * 1.8));
+      const indicesToRecheck = Array.from(recheckIndices).slice(0, 12);
+      let nextRecheckIdx = 0;
 
-    const adaptiveDepth = depth + 2;
-    const indicesToRecheck = Array.from(recheckIndices).slice(0, 12);
-    for (const posIdx of indicesToRecheck) {
-      if (signal?.aborted) {
-        throw new DOMException('Aborted', 'AbortError');
+      const runRecheckWorker = async (workerIdx: number) => {
+        while (true) {
+          if (signal?.aborted) {
+            throw new DOMException('Aborted', 'AbortError');
+          }
+          const idx = nextRecheckIdx;
+          nextRecheckIdx += 1;
+          if (idx >= indicesToRecheck.length) break;
+
+          const posIdx = indicesToRecheck[idx];
+          evals[posIdx] = await pool.analyzeOnWorker(
+            workerIdx,
+            positions[posIdx],
+            adaptiveDepth,
+            3,
+            signal,
+            adaptiveMovetime
+          );
+        }
+      };
+
+      if (indicesToRecheck.length > 0) {
+        await Promise.all(
+          Array.from(
+            { length: Math.min(pool.size, indicesToRecheck.length) },
+            (_, wIdx) => runRecheckWorker(wIdx)
+          )
+        );
       }
-      evals[posIdx] = await stockfishEngine.analyzePositionMultiPv(
-        positions[posIdx],
-        adaptiveDepth,
-        3,
-        signal
-      );
     }
+  } finally {
+    pool.dispose();
   }
 
   onProgress?.({
@@ -192,7 +244,7 @@ export async function evaluateSingleExplorationMove(params: {
     fenBefore,
     uciMove,
     evalBefore: providedEvalBefore,
-    depth = 11,
+    depth = 14,
     signal,
   } = params;
 
@@ -210,7 +262,13 @@ export async function evaluateSingleExplorationMove(params: {
   const fenAfter = chess.fen();
   const evalBefore =
     providedEvalBefore ??
-    (await stockfishEngine.analyzePositionMultiPv(fenBefore, depth, 3, signal));
+    (await stockfishEngine.analyzePositionMultiPv(
+      fenBefore,
+      depth,
+      3,
+      signal,
+      280
+    ));
 
   if (signal?.aborted) {
     throw new DOMException('Aborted', 'AbortError');
@@ -220,7 +278,8 @@ export async function evaluateSingleExplorationMove(params: {
     fenAfter,
     depth,
     3,
-    signal
+    signal,
+    280
   );
 
   const { classification, sacrificeInfo } = classifyMove({
@@ -290,7 +349,30 @@ export interface FormattedEngineLine {
   pvDisplay: string;
 }
 
-const topLinesCache = new Map<string, FormattedEngineLine[]>();
+const topLinesCache = new Map<
+  string,
+  { depth: number; lines: FormattedEngineLine[] }
+>();
+
+function formatEngineLines(
+  fen: string,
+  rawLines: EngineLine[]
+): FormattedEngineLine[] {
+  return rawLines.slice(0, 3).map((line) => {
+    const pvSan = pvUciToSan(fen, line.pvUci, 6);
+    const firstMoveSan =
+      pvSan[0] ?? uciToSanSafe(fen, line.firstMoveUci || line.pvUci[0] || '');
+    return {
+      pvIndex: line.pvIndex,
+      evalCpWhite: line.evalCpWhite,
+      mateWhite: line.mateWhite,
+      evalLabel: formatEvalLabel(line.evalCpWhite, line.mateWhite),
+      firstMoveUci: line.firstMoveUci || line.pvUci[0] || '',
+      firstMoveSan,
+      pvDisplay: formatPvDisplay(fen, pvSan, 6),
+    };
+  });
+}
 
 export async function evaluatePositionTopLines(
   fen: string,
@@ -299,7 +381,7 @@ export async function evaluatePositionTopLines(
 ): Promise<FormattedEngineLine[]> {
   const cacheKey = `${depth}::${fen}`;
   const cached = topLinesCache.get(cacheKey);
-  if (cached) return cached;
+  if (cached) return cached.lines;
 
   const ev = await stockfishEngine.analyzePositionMultiPv(fen, depth, 3, signal);
   const rawLines =
@@ -317,25 +399,60 @@ export async function evaluatePositionTopLines(
           ]
         : [];
 
-  const formatted: FormattedEngineLine[] = rawLines.slice(0, 3).map((line) => {
-    const pvSan = pvUciToSan(fen, line.pvUci, 6);
-    const firstMoveSan =
-      pvSan[0] ?? uciToSanSafe(fen, line.firstMoveUci || line.pvUci[0] || '');
-    return {
-      pvIndex: line.pvIndex,
-      evalCpWhite: line.evalCpWhite,
-      mateWhite: line.mateWhite,
-      evalLabel: formatEvalLabel(line.evalCpWhite, line.mateWhite),
-      firstMoveUci: line.firstMoveUci || line.pvUci[0] || '',
-      firstMoveSan,
-      pvDisplay: formatPvDisplay(fen, pvSan, 6),
-    };
-  });
+  const formatted = formatEngineLines(fen, rawLines);
 
   if (!signal?.aborted) {
-    topLinesCache.set(cacheKey, formatted);
+    topLinesCache.set(cacheKey, { depth, lines: formatted });
   }
   return formatted;
+}
+
+export interface StreamedTopLinesUpdate {
+  depth: number;
+  lines: FormattedEngineLine[];
+}
+
+export async function streamPositionTopLines(
+  fen: string,
+  options: {
+    maxDepth?: number;
+    maxTimeMs?: number;
+    signal?: AbortSignal;
+    onUpdate: (update: StreamedTopLinesUpdate) => void;
+  }
+): Promise<StreamedTopLinesUpdate | null> {
+  const { maxDepth = 22, maxTimeMs = 4500, signal, onUpdate } = options;
+  const cacheKey = `stream::${maxDepth}::${fen}`;
+  const cached = topLinesCache.get(cacheKey);
+  if (cached) {
+    onUpdate(cached);
+    return cached;
+  }
+
+  let latestUpdate: StreamedTopLinesUpdate | null = null;
+  const finalRaw = await stockfishEngine.streamPositionTopLines(fen, {
+    maxDepth,
+    maxTimeMs,
+    multiPv: 3,
+    signal,
+    onUpdate: ({ depth, lines }) => {
+      const formatted = formatEngineLines(fen, lines);
+      latestUpdate = { depth, lines: formatted };
+      onUpdate(latestUpdate);
+    },
+  });
+
+  if (!signal?.aborted && latestUpdate) {
+    topLinesCache.set(cacheKey, latestUpdate);
+    return latestUpdate;
+  }
+  if (!signal?.aborted && finalRaw.length > 0) {
+    const formatted = formatEngineLines(fen, finalRaw);
+    const fallbackUpdate = { depth: maxDepth, lines: formatted };
+    topLinesCache.set(cacheKey, fallbackUpdate);
+    return fallbackUpdate;
+  }
+  return latestUpdate;
 }
 
 export async function fetchLichessGamePgnById(

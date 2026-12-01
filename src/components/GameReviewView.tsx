@@ -44,11 +44,12 @@ import {
   type ReviewedMove,
 } from '../engine/gameReviewEngine';
 import {
-  evaluatePositionTopLines,
   evaluateSingleExplorationMove,
   fetchLichessGamePgnById,
   REVIEW_DEPTH_BY_PRESET,
+  REVIEW_MOVETIME_BY_PRESET,
   runFullGameReview,
+  streamPositionTopLines,
   type ExplorationStep,
   type FormattedEngineLine,
   type ReviewProgress,
@@ -170,6 +171,8 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
   const [showTopLines, setShowTopLines] = useState<boolean>(false);
   const [topLinesState, setTopLinesState] = useState<{
     fen: string;
+    depth: number;
+    isStreaming: boolean;
     lines: FormattedEngineLine[];
   } | null>(null);
 
@@ -246,6 +249,7 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
           pgnOrMoves: pgnToAnalyze,
           preset,
           depth: REVIEW_DEPTH_BY_PRESET[preset],
+          movetimeMs: REVIEW_MOVETIME_BY_PRESET[preset],
           onProgress: setProgress,
           signal: controller.signal,
         });
@@ -519,10 +523,11 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
     activeExplorationStep,
   ]);
 
-  // On-demand MultiPV=3 Stockfish lines when "Линии (3)" is enabled
+  // Live progressive deepening (10 -> 12 -> ... -> 22) when "Линии" is open or in What-If exploration
   useEffect(() => {
+    const shouldStream = showTopLines || Boolean(activeExplorationStep);
     if (
-      !showTopLines ||
+      !shouldStream ||
       !report ||
       analyzing ||
       explorationBranch?.pendingMove
@@ -532,10 +537,37 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
     const targetFen = currentBoardState.fen;
     const controller = new AbortController();
 
-    void evaluatePositionTopLines(targetFen, 14, controller.signal)
-      .then((lines) => {
+    void streamPositionTopLines(targetFen, {
+      maxDepth: 22,
+      maxTimeMs: 4500,
+      signal: controller.signal,
+      onUpdate: ({ depth, lines }) => {
         if (!controller.signal.aborted) {
-          setTopLinesState({ fen: targetFen, lines });
+          setTopLinesState({
+            fen: targetFen,
+            depth,
+            isStreaming: depth < 22,
+            lines,
+          });
+        }
+      },
+    })
+      .then((finalUpdate) => {
+        if (!controller.signal.aborted) {
+          setTopLinesState((prev) => {
+            if (finalUpdate) {
+              return {
+                fen: targetFen,
+                depth: finalUpdate.depth,
+                isStreaming: false,
+                lines: finalUpdate.lines,
+              };
+            }
+            if (prev && prev.fen === targetFen) {
+              return { ...prev, isStreaming: false };
+            }
+            return prev;
+          });
         }
       })
       .catch(() => {
@@ -547,11 +579,31 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
     };
   }, [
     showTopLines,
+    activeExplorationStep,
     report,
     analyzing,
     explorationBranch?.pendingMove,
     currentBoardState.fen,
   ]);
+
+  const liveEvalForBar = useMemo(() => {
+    if (
+      !retryMode &&
+      !pvMode &&
+      topLinesState &&
+      topLinesState.fen === currentBoardState.fen &&
+      topLinesState.lines.length > 0
+    ) {
+      return {
+        evalCpWhite: topLinesState.lines[0].evalCpWhite,
+        mateWhite: topLinesState.lines[0].mateWhite,
+      };
+    }
+    return {
+      evalCpWhite: currentBoardState.evalCpWhite,
+      mateWhite: currentBoardState.mateWhite,
+    };
+  }, [retryMode, pvMode, topLinesState, currentBoardState]);
 
   const boardArrows = useMemo<DrawShape[]>(() => {
     if (retryMode || pvMode) return [];
@@ -797,7 +849,7 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
           fenBefore,
           uciMove: playedUci,
           evalBefore: knownEvalBefore,
-          depth: 11,
+          depth: 14,
           signal: controller.signal,
         });
 
@@ -1214,17 +1266,25 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
 
   const renderTopLinesPanel = () => {
     if (!showTopLines || !report) return null;
-    const isLoading = topLinesState?.fen !== currentBoardState.fen;
-    const lines = !isLoading && topLinesState ? topLinesState.lines : [];
+    const isMatchingFen = topLinesState?.fen === currentBoardState.fen;
+    const lines = isMatchingFen && topLinesState ? topLinesState.lines : [];
+    const isLoading = !isMatchingFen || lines.length === 0;
+    const isStreaming = Boolean(isMatchingFen && topLinesState?.isStreaming);
+    const displayDepth =
+      isMatchingFen && topLinesState && topLinesState.depth > 0
+        ? topLinesState.depth
+        : null;
 
     return (
       <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-2.5 text-xs">
         <div className="mb-1.5 flex items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-muted)]">
             <Cpu className="h-3.5 w-3.5 text-[var(--accent)]" />
-            Линии Stockfish 19 (Top-3 · гл. 14)
+            {displayDepth
+              ? `Линии Stockfish 19 · гл. ${displayDepth}`
+              : 'Линии Stockfish 19 (Top-3)'}
           </span>
-          {isLoading && (
+          {(isLoading || isStreaming) && (
             <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent)]" />
           )}
         </div>
@@ -1466,7 +1526,7 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
                       : 'text-[var(--text-muted)]'
                   }`}
                 >
-                  Быстрый · гл. 11
+                  Быстрый · гл. 12
                 </button>
                 <button
                   type="button"
@@ -1477,7 +1537,7 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
                       : 'text-[var(--text-muted)]'
                   }`}
                 >
-                  Стандарт · гл. 14
+                  Стандарт · гл. 15
                 </button>
                 <button
                   type="button"
@@ -1488,7 +1548,7 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
                       : 'text-[var(--text-muted)]'
                   }`}
                 >
-                  Глубокий · гл. 17
+                  Глубокий · гл. 18
                 </button>
               </div>
             </div>
@@ -1628,8 +1688,8 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
                 {/* 2. Доска + EvalBar + накладной значок */}
                 <div className="flex items-stretch gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5">
                   <EvalBar
-                    evalCpWhite={currentBoardState.evalCpWhite}
-                    mateWhite={currentBoardState.mateWhite}
+                    evalCpWhite={liveEvalForBar.evalCpWhite}
+                    mateWhite={liveEvalForBar.mateWhite}
                     orientation={orientation}
                   />
                   <div className="min-w-0 flex-1">
@@ -1773,8 +1833,8 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
                 {/* Доска + EvalBar без громоздкой рамки */}
                 <div className="flex items-stretch gap-2">
                   <EvalBar
-                    evalCpWhite={currentBoardState.evalCpWhite}
-                    mateWhite={currentBoardState.mateWhite}
+                    evalCpWhite={liveEvalForBar.evalCpWhite}
+                    mateWhite={liveEvalForBar.mateWhite}
                     orientation={orientation}
                   />
                   <div className="min-w-0 flex-1">

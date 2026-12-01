@@ -254,7 +254,7 @@ export function computeMoveAccuracy(
   winPctAfter: number
 ): number {
   const drop = Math.max(0, winPctBefore - winPctAfter);
-  const raw = 100 * Math.exp(-0.072 * drop);
+  const raw = 100 * Math.exp(-0.052 * drop);
   return Math.max(0, Math.min(100, raw));
 }
 
@@ -523,37 +523,63 @@ export function classifyMove(params: {
     (mateBeforeMover === null || mateBeforeMover <= 0) &&
     mateAfterMover !== null &&
     mateAfterMover > 0;
+  const secondBestEvalMoverCp =
+    evalBefore.secondBestCpWhite !== undefined
+      ? evalBefore.secondBestCpWhite * sign
+      : undefined;
+  const secondBestMateMover =
+    evalBefore.secondBestMateWhite !== undefined &&
+    evalBefore.secondBestMateWhite !== null
+      ? evalBefore.secondBestMateWhite * sign
+      : null;
+  const forcesMateOverSecondBest =
+    mateAfterMover !== null &&
+    mateAfterMover > 0 &&
+    (secondBestMateMover === null || secondBestMateMover <= 0);
 
   const brilliantMoveQuality =
-    epDrop <= 0.02 || playedUci === evalBefore.bestMoveUci;
-  const brilliantNotAlreadyWon =
-    forcesMateFromNonMate ||
-    (evalBeforeMoverCp < 550 && winPctBefore < 94.5);
+    epDrop <= 0.02 || playedUci === evalBefore.bestMoveUci || cpLoss <= 30;
   const brilliantAfterOk =
     evalAfterMoverCp >= -75 ||
     (mateAfterMover !== null && mateAfterMover > 0);
-  const evalJumpsHigher = evalAfterMoverCp > evalBeforeMoverCp + 25;
-  const strictlyBetterWhenAhead =
-    winPctBefore < 82 ||
-    evalJumpsHigher ||
-    (secondBestEpDrop !== undefined && secondBestEpDrop >= 0.03) ||
-    (secondBestCpGap !== undefined && secondBestCpGap >= 80) ||
-    (evalBefore.secondBestCpWhite !== undefined &&
-      evalAfterMoverCp - evalBefore.secondBestCpWhite * sign >= 80) ||
-    (mateAfterMover !== null && mateAfterMover > 0);
-  const case2GapOk =
-    !sacrifice.isCase2 ||
-    (secondBestEpDrop !== undefined && secondBestEpDrop >= 0.08) ||
-    (secondBestCpGap !== undefined && secondBestCpGap >= 120) ||
-    (secondBestEpDrop === undefined && epDrop <= 0.01);
+
+  let brilliantEligibilityOk = false;
+  if (sacrifice.isSacrifice && !sacrifice.isCase2) {
+    if (secondBestEvalMoverCp !== undefined) {
+      const notAlreadyTriviallyWon =
+        forcesMateOverSecondBest ||
+        secondBestEvalMoverCp < 600 ||
+        (secondBestWin !== undefined && secondBestWin < 95.5);
+      const impactfulWhenAhead =
+        secondBestEvalMoverCp < 200 ||
+        evalAfterMoverCp - secondBestEvalMoverCp >= 120 ||
+        (secondBestWin !== undefined && winPctAfter - secondBestWin >= 3) ||
+        forcesMateOverSecondBest;
+      brilliantEligibilityOk = notAlreadyTriviallyWon && impactfulWhenAhead;
+    } else {
+      brilliantEligibilityOk =
+        forcesMateFromNonMate || evalBeforeMoverCp < 950;
+    }
+  } else if (sacrifice.isSacrifice && sacrifice.isCase2) {
+    const notAlreadyWonCase2 =
+      forcesMateOverSecondBest ||
+      (secondBestEvalMoverCp !== undefined
+        ? secondBestEvalMoverCp < 500
+        : evalBeforeMoverCp < 500);
+    const case2GapOk =
+      (secondBestEpDrop !== undefined && secondBestEpDrop >= 0.08) ||
+      (secondBestCpGap !== undefined && secondBestCpGap >= 120) ||
+      (secondBestEvalMoverCp !== undefined &&
+        evalAfterMoverCp - secondBestEvalMoverCp >= 120) ||
+      (secondBestEpDrop === undefined && epDrop <= 0.01);
+    brilliantEligibilityOk = notAlreadyWonCase2 && case2GapOk;
+  }
 
   if (
     sacrifice.isSacrifice &&
     brilliantMoveQuality &&
-    brilliantNotAlreadyWon &&
     brilliantAfterOk &&
-    strictlyBetterWhenAhead &&
-    case2GapOk
+    brilliantEligibilityOk
   ) {
     return {
       classification: 'brilliant',
@@ -837,12 +863,12 @@ const UNANCHORED_ELO_CURVE: ReadonlyArray<readonly [number, number]> = [
 ];
 
 const EXPECTED_ACC_BY_ELO: ReadonlyArray<readonly [number, number]> = [
-  [300, 54],
-  [700, 63],
-  [1200, 74],
-  [1600, 81],
-  [2000, 87],
-  [2500, 93],
+  [300, 52],
+  [700, 60.5],
+  [1200, 72],
+  [1600, 80],
+  [2000, 86],
+  [2500, 92.5],
   [2800, 96],
 ];
 
@@ -883,7 +909,7 @@ export function estimateGameRating(
   const rawAvg = ratings.reduce((sum, r) => sum + r, 0) / ratings.length;
   const avgElo = Math.max(300, Math.min(2800, rawAvg));
   const expectedAcc = interpolateCurve(avgElo, EXPECTED_ACC_BY_ELO);
-  const rawElo = avgElo + (clampedAcc - expectedAcc) * 26;
+  const rawElo = avgElo + (clampedAcc - expectedAcc) * 22;
   const minElo = Math.max(100, avgElo - 500);
   const maxElo = Math.min(2900, avgElo + 700);
   const bounded = Math.max(minElo, Math.min(maxElo, rawElo));
@@ -910,7 +936,7 @@ export function computeAggregateAccuracy(moves: ReviewedMove[]): number {
   for (const m of nonBook) {
     const p = Math.max(0.02, Math.min(0.98, m.winPctBefore / 100));
     const volatility = 0.4 + 2.4 * p * (1 - p);
-    const safeAcc = Math.max(6, m.accuracy);
+    const safeAcc = Math.max(10, m.accuracy);
     weightedArithSum += m.accuracy * volatility;
     weightedHarmSum += volatility / safeAcc;
     totalWeight += volatility;
@@ -918,7 +944,7 @@ export function computeAggregateAccuracy(moves: ReviewedMove[]): number {
 
   const arithMean = weightedArithSum / Math.max(0.01, totalWeight);
   const harmMean = totalWeight / Math.max(1e-6, weightedHarmSum);
-  const blended = 0.35 * arithMean + 0.65 * harmMean;
+  const blended = 0.3 * arithMean + 0.7 * harmMean;
   return Math.round(Math.max(0, Math.min(100, blended)) * 10) / 10;
 }
 
