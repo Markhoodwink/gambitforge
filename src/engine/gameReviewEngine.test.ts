@@ -1,3 +1,4 @@
+import { Chess } from 'chess.js';
 import { describe, expect, it } from 'vitest';
 import {
   classifyMove,
@@ -7,6 +8,7 @@ import {
   generateCoachComment,
   parseReviewPgn,
 } from './gameReviewEngine';
+import { analyzeTacticalMove } from './tacticalExplainer';
 
 describe('gameReviewEngine math, PGN parsing, classifications & Russian coach', () => {
   it('computes symmetric cpToWinPercent and bounded move accuracy', () => {
@@ -167,5 +169,102 @@ describe('gameReviewEngine math, PGN parsing, classifications & Russian coach', 
     expect(comment).toContain('Nxd5');
     expect(comment).toContain('+2.1');
     expect(comment).toContain('-0.4');
+  });
+
+  it('matches Chess.com classification on Axalotl_1 vs Kvartspedersen (12. a4 != !!, 17. Ne7+ == !, 27. Qxd4 == !!)', () => {
+    // 1. 12. a4 must NEVER be brilliant (Bg5 is adequately defended)
+    const fen12Before =
+      'r1b2rk1/ppq1bppp/2p2n2/6B1/3P4/2N2N2/PPPQ1PPP/R3KB1R w KQ - 4 12';
+    const c12 = new Chess(fen12Before);
+    c12.remove('f6');
+    c12.put({ type: 'n', color: 'b' }, 'f7');
+    const fen12Start = c12.fen();
+    const m12 = c12.move('a4');
+    expect(m12).not.toBeNull();
+
+    const res12 = classifyMove({
+      ply: 23,
+      side: 'w',
+      fenBefore: fen12Start,
+      fenAfter: c12.fen(),
+      playedUci: 'a2a4',
+      toSquare: 'a4',
+      evalBefore: { bestMoveUci: 'a2a4', evalCpWhite: 40, mateWhite: null, pvUci: ['a2a4'] },
+      evalAfter: { bestMoveUci: 'b7b6', evalCpWhite: 40, mateWhite: null, pvUci: ['b7b6'] },
+    });
+    expect(res12.classification).not.toBe('brilliant');
+    expect(res12.classification).toBe('best');
+
+    // 2. 17. Ne7+ wins the exchange after Rxe7 Bxe7 -> great, NOT brilliant
+    const fen17Before = '4r1k1/5ppp/5B2/3N4/8/8/5PPP/6K1 w - - 0 17';
+    const c17 = new Chess(fen17Before);
+    const m17 = c17.move('Ne7+');
+    expect(m17).not.toBeNull();
+
+    const res17 = classifyMove({
+      ply: 33,
+      side: 'w',
+      fenBefore: fen17Before,
+      fenAfter: c17.fen(),
+      playedUci: 'd5e7',
+      toSquare: 'e7',
+      evalBefore: {
+        bestMoveUci: 'd5e7',
+        evalCpWhite: 260,
+        mateWhite: null,
+        pvUci: ['d5e7', 'e8e7', 'f6e7'],
+        secondBestCpWhite: 10,
+      },
+      evalAfter: { bestMoveUci: 'e8e7', evalCpWhite: 260, mateWhite: null, pvUci: ['e8e7', 'f6e7'] },
+    });
+    expect(res17.classification).not.toBe('brilliant');
+    expect(res17.classification).toBe('great');
+
+    // 3. 27. Qxd4!! equalizing Queen sacrifice -> brilliant with Queen on d4 coach explanation
+    const fen27Before = '4r1k1/5ppp/8/4p3/3b4/2Q5/5PPP/3RR1K1 w - - 0 27';
+    const c27 = new Chess(fen27Before);
+    const m27 = c27.move('Qxd4');
+    expect(m27).not.toBeNull();
+
+    const res27 = classifyMove({
+      ply: 53,
+      side: 'w',
+      fenBefore: fen27Before,
+      fenAfter: c27.fen(),
+      playedUci: 'c3d4',
+      toSquare: 'd4',
+      evalBefore: {
+        bestMoveUci: 'c3d4',
+        evalCpWhite: 0,
+        mateWhite: null,
+        pvUci: ['c3d4', 'e5d4', 'e1e8'],
+        secondBestCpWhite: -180,
+      },
+      evalAfter: { bestMoveUci: 'e5d4', evalCpWhite: 0, mateWhite: null, pvUci: ['e5d4', 'e1e8'] },
+    });
+    expect(res27.classification).toBe('brilliant');
+    expect(res27.sacrificeInfo?.pieceType).toBe('q');
+    expect(res27.sacrificeInfo?.pieceSquare).toBe('d4');
+
+    const exp27 = analyzeTacticalMove({
+      moveNumber: 27,
+      side: 'w',
+      san: 'Qxd4',
+      from: 'c3',
+      to: 'd4',
+      fenBefore: fen27Before,
+      fenAfter: c27.fen(),
+      bestMoveSan: 'Qxd4',
+      playedRefutationPvSan: ['exd4', 'Rxe8+'],
+      bestPvSan: ['Qxd4', 'exd4', 'Rxe8+'],
+      evalBeforeWhiteCp: -30,
+      evalAfterWhiteCp: 0,
+      mateBeforeWhite: null,
+      mateAfterWhite: null,
+      classification: res27.classification,
+      sacrificeInfo: res27.sacrificeInfo ?? null,
+    });
+    expect(exp27.reason.toLowerCase()).toContain('ферз');
+    expect(exp27.reason).toContain('d4');
   });
 });

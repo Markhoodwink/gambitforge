@@ -367,6 +367,11 @@ export function analyzeTacticalMove(params: {
   mateAfterWhite: number | null;
   classification: MoveClassification;
   sacrificedPiece?: PieceSymbol | null;
+  sacrificeInfo?: {
+    pieceType?: PieceSymbol | string;
+    pieceSquare?: string;
+    netLossCp?: number;
+  } | null;
 }): TacticalExplanation {
   const {
     moveNumber,
@@ -384,6 +389,7 @@ export function analyzeTacticalMove(params: {
     mateAfterWhite,
     classification,
     sacrificedPiece,
+    sacrificeInfo,
   } = params;
 
   const prefix = side === 'w' ? `${moveNumber}.` : `${moveNumber}...`;
@@ -421,14 +427,27 @@ export function analyzeTacticalMove(params: {
 
   // 2. Brilliant move (genuine sacrifice)
   if (classification === 'brilliant') {
-    const sacGen = sacrificedPiece ? PIECE_NAME_GEN[sacrificedPiece] : 'фигуры';
+    const pieceType = (sacrificeInfo?.pieceType ?? sacrificedPiece) as
+      | PieceSymbol
+      | undefined;
+    const sacSquare = sacrificeInfo?.pieceSquare ?? to;
+    const sacGen =
+      pieceType && PIECE_NAME_GEN[pieceType]
+        ? PIECE_NAME_GEN[pieceType]
+        : 'фигуры';
     const ideaLine = formatPvDisplay(fenAfter, playedRefutationPvSan, 4);
+    const evalAfterMoverCp = evalAfterWhiteCp * sign;
+    const isEqualizing = Math.abs(evalAfterMoverCp) <= 65 && mateAfterMover === null;
     const ideaHint = ideaLine
-      ? ` Принятие жертвы ведёт к решающей атаке в варианте ${ideaLine}.`
-      : ' Принятие жертвы ведёт к решающему перевесу.';
+      ? isEqualizing
+        ? ` После ${ideaLine} удаётся отыграть материал и удержать позицию.`
+        : ` Принятие жертвы ведёт к решающей атаке в варианте ${ideaLine}.`
+      : isEqualizing
+        ? ' Жертва позволяет отыграть материал и уравнять игру.'
+        : ' Принятие жертвы ведёт к решающему перевесу.';
     return {
       headline,
-      reason: `Блестящая жертва ${sacGen} на ${to}!${ideaHint}`,
+      reason: `Блестящая жертва ${sacGen} на ${sacSquare}!${ideaHint}`,
       pvDisplay,
     };
   }
@@ -440,6 +459,7 @@ export function analyzeTacticalMove(params: {
     classification === 'excellent' ||
     classification === 'good'
   ) {
+    const bestSim = simulatePvMaterialSwing(fenBefore, bestPvSan, side, 5);
     const fork = detectFork(fenAfter, to, side);
     if (fork) {
       const t1 = PIECE_NAME_ACC[fork.targets[0].type];
@@ -459,8 +479,20 @@ export function analyzeTacticalMove(params: {
       };
     }
 
-    const bestSim = simulatePvMaterialSwing(fenBefore, bestPvSan, side, 5);
-    if (bestSim.netSwingCp >= 180 && (classification === 'best' || classification === 'great')) {
+    if (classification === 'great' && bestSim.netSwingCp >= 150) {
+      const matWord = formatMaterialWord(bestSim.netSwingCp, bestSim.wonPiece);
+      const lineStr = formatPvDisplay(fenBefore, bestPvSan, 4);
+      const checkPrefix = san.includes('+') ? 'Шах с выигрышем' : 'Выигрывает';
+      return {
+        headline,
+        reason: lineStr
+          ? `Единственный сильнейший ход! ${checkPrefix} ${matWord} в варианте ${lineStr}.`
+          : `Единственный сильнейший ход! ${checkPrefix} ${matWord} (${evalAfterStr}).`,
+        pvDisplay,
+      };
+    }
+
+    if (bestSim.netSwingCp >= 180 && classification === 'best') {
       const matWord = formatMaterialWord(bestSim.netSwingCp, bestSim.wonPiece);
       const lineStr = formatPvDisplay(fenBefore, bestPvSan, 4);
       return {

@@ -20,6 +20,7 @@ import {
   EyeOff,
   FileUp,
   Lightbulb,
+  ListTree,
   Loader2,
   Play,
   RotateCcw,
@@ -43,11 +44,13 @@ import {
   type ReviewedMove,
 } from '../engine/gameReviewEngine';
 import {
+  evaluatePositionTopLines,
   evaluateSingleExplorationMove,
   fetchLichessGamePgnById,
   REVIEW_DEPTH_BY_PRESET,
   runFullGameReview,
   type ExplorationStep,
+  type FormattedEngineLine,
   type ReviewProgress,
   type ReviewSpeedPreset,
 } from '../engine/gameReviewRunner';
@@ -164,6 +167,11 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
   const [activePly, setActivePly] = useState<number>(0);
   const [rightTab, setRightTab] = useState<'overview' | 'moves'>('moves');
   const [showBestArrow, setShowBestArrow] = useState<boolean>(true);
+  const [showTopLines, setShowTopLines] = useState<boolean>(false);
+  const [topLinesState, setTopLinesState] = useState<{
+    fen: string;
+    lines: FormattedEngineLine[];
+  } | null>(null);
 
   // PV line stepper state
   const [pvMode, setPvMode] = useState<boolean>(false);
@@ -508,6 +516,40 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
     retryMoveResult,
     explorationBranch,
     activeExplorationStep,
+  ]);
+
+  // On-demand MultiPV=3 Stockfish lines when "Линии (3)" is enabled
+  useEffect(() => {
+    if (
+      !showTopLines ||
+      !report ||
+      analyzing ||
+      explorationBranch?.pendingMove
+    ) {
+      return;
+    }
+    const targetFen = currentBoardState.fen;
+    const controller = new AbortController();
+
+    void evaluatePositionTopLines(targetFen, 14, controller.signal)
+      .then((lines) => {
+        if (!controller.signal.aborted) {
+          setTopLinesState({ fen: targetFen, lines });
+        }
+      })
+      .catch(() => {
+        // ignore abort/engine cancellation errors
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [
+    showTopLines,
+    report,
+    analyzing,
+    explorationBranch?.pendingMove,
+    currentBoardState.fen,
   ]);
 
   const boardArrows = useMemo<DrawShape[]>(() => {
@@ -1169,6 +1211,69 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
     );
   };
 
+  const renderTopLinesPanel = () => {
+    if (!showTopLines || !report) return null;
+    const isLoading = topLinesState?.fen !== currentBoardState.fen;
+    const lines = !isLoading && topLinesState ? topLinesState.lines : [];
+
+    return (
+      <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-deep)] p-2.5 text-xs">
+        <div className="mb-1.5 flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-muted)]">
+            <Cpu className="h-3.5 w-3.5 text-[var(--accent)]" />
+            Линии Stockfish 19 (Top-3 · гл. 14)
+          </span>
+          {isLoading && (
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent)]" />
+          )}
+        </div>
+
+        {isLoading && lines.length === 0 ? (
+          <div className="py-1 text-[11px] text-[var(--text-muted)]">
+            Считаю лучшие продолжения для текущей позиции...
+          </div>
+        ) : lines.length === 0 ? (
+          <div className="py-1 text-[11px] text-[var(--text-muted)]">
+            Нет доступных ходов (конец партии).
+          </div>
+        ) : (
+          <div className="space-y-1">
+            {lines.map((line) => (
+              <button
+                key={line.pvIndex}
+                type="button"
+                disabled={line.firstMoveUci.length < 4}
+                onClick={() => {
+                  if (line.firstMoveUci.length < 4) return;
+                  void handleExplorationMove(
+                    line.firstMoveUci.slice(0, 2) as cg.Key,
+                    line.firstMoveUci.slice(2, 4) as cg.Key
+                  );
+                }}
+                className="flex w-full items-center gap-2 rounded-lg border border-transparent bg-[var(--bg-surface)] px-2 py-1 text-left transition hover:border-[var(--accent-border)]"
+              >
+                <span
+                  className={`inline-flex w-11 shrink-0 justify-center rounded px-1 py-0.5 font-mono text-[11px] font-bold ${
+                    line.evalCpWhite >= 40
+                      ? 'bg-[var(--bg-surface-2)] text-[var(--text-primary)]'
+                      : line.evalCpWhite <= -40
+                        ? 'bg-[#1f2937] text-white'
+                        : 'bg-[var(--bg-deep)] text-[var(--text-secondary)]'
+                  }`}
+                >
+                  {line.evalLabel}
+                </span>
+                <span className="truncate font-mono text-[11px] text-[var(--text-primary)]">
+                  {line.pvDisplay || line.firstMoveSan}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   const renderActionButtons = () => {
     if (!report) return null;
     const hasPv = Boolean(coachCard && coachCard.pvSan.length > 0 && !retryMode);
@@ -1455,7 +1560,19 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
               </button>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setShowTopLines((v) => !v)}
+                className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-1 text-[10px] font-semibold transition ${
+                  showTopLines
+                    ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-deep)] text-[var(--text-secondary)]'
+                }`}
+              >
+                <ListTree className="h-3 w-3" />
+                Линии (3)
+              </button>
               <button
                 type="button"
                 onClick={() =>
@@ -1466,7 +1583,7 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
               >
                 <ArrowLeftRight className="h-3.5 w-3.5" />
               </button>
-              <span className="rounded bg-[var(--bg-surface-2)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-muted)]">
+              <span className="hidden rounded bg-[var(--bg-surface-2)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-muted)] min-[420px]:inline">
                 гл. {report.depth}
               </span>
             </div>
@@ -1482,6 +1599,7 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
               <>
                 {/* 1. Тренер над доской */}
                 {renderCoachBubble(true)}
+                {renderTopLinesPanel()}
 
                 {/* 2. Доска + EvalBar + накладной значок */}
                 <div className="flex items-stretch gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5">
@@ -1718,6 +1836,18 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
+                    onClick={() => setShowTopLines((v) => !v)}
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+                      showTopLines
+                        ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-deep)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <ListTree className="h-3.5 w-3.5" />
+                    Линии (3)
+                  </button>
+                  <button
+                    type="button"
                     onClick={() =>
                       setOrientation((o) => (o === 'white' ? 'black' : 'white'))
                     }
@@ -1780,6 +1910,7 @@ export function GameReviewView({ initialRequest }: GameReviewViewProps) {
               ) : (
                 <div className="space-y-3">
                   {renderCoachBubble(false)}
+                  {renderTopLinesPanel()}
                   {renderActionButtons()}
 
                   {/* 2-колоночный список ходов */}

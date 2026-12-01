@@ -1,7 +1,7 @@
 import { Chess } from 'chess.js';
 import { getNodeById } from '../data/openingsRegistry';
 import { safeCreateChess } from './chessUtils';
-import type { PositionEval } from './gameReviewEngine';
+import type { EngineLine, PositionEval } from './gameReviewEngine';
 import { normalizeFen, toUci } from './openingGraph';
 import {
   pickWeightedBookMove,
@@ -386,6 +386,13 @@ class StockfishEngine {
       const cands = getMultiPvFallback(fen, multiPv);
       const top = cands[0];
       const second = cands[1];
+      const lines: EngineLine[] = cands.map((c, idx) => ({
+        pvIndex: idx + 1,
+        evalCpWhite: c.scoreCp,
+        mateWhite: c.mateIn,
+        pvUci: c.moveUci ? [c.moveUci] : [],
+        firstMoveUci: c.moveUci,
+      }));
       return {
         bestMoveUci: top?.moveUci ?? '',
         evalCpWhite: top?.scoreCp ?? 0,
@@ -393,6 +400,7 @@ class StockfishEngine {
         pvUci: top?.moveUci ? [top.moveUci] : [],
         secondBestCpWhite: second?.scoreCp,
         secondBestMateWhite: second?.mateIn ?? null,
+        lines,
       };
     };
 
@@ -475,6 +483,15 @@ class StockfishEngine {
       const pv1 = latestByPv.get(1);
       if (!pv1) return buildFallback();
       const pv2 = latestByPv.get(2);
+      const sortedLines: EngineLine[] = Array.from(latestByPv.entries())
+        .sort((a, b) => a[0] - b[0])
+        .map(([pvIndex, info]) => ({
+          pvIndex,
+          evalCpWhite: info.evalCpWhite,
+          mateWhite: info.mateWhite,
+          pvUci: info.pvUci,
+          firstMoveUci: info.pvUci[0] ?? '',
+        }));
 
       return {
         bestMoveUci: pv1.pvUci[0] ?? '',
@@ -483,6 +500,7 @@ class StockfishEngine {
         pvUci: pv1.pvUci,
         secondBestCpWhite: pv2?.evalCpWhite,
         secondBestMateWhite: pv2?.mateWhite ?? null,
+        lines: sortedLines,
       };
     }).catch((err) => {
       if (err instanceof DOMException && err.name === 'AbortError') {

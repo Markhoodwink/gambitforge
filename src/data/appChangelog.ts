@@ -1,5 +1,5 @@
-export const APP_VERSION = '0.18.0';
-export const APP_VERSION_SHORT = 'v0.18.0';
+export const APP_VERSION = '0.18.1';
+export const APP_VERSION_SHORT = 'v0.18.1';
 export const SEEN_VERSION_STORAGE_KEY = 'gambitforge_seen_version_v1';
 
 export interface ChangelogEntry {
@@ -11,6 +11,17 @@ export interface ChangelogEntry {
 }
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.18.1',
+    shortVersion: 'v0.18.1',
+    date: '1 декабря 2026',
+    title: 'Точный классификатор ходов (SEE) и топ-3 линии Stockfish',
+    highlights: [
+      'Добавлен полноценный алгоритм статического анализа разменов (SEE): обычные размены и тактические выигрыши больше не помечаются ложными «!!», а настоящие жертвы (в том числе уравнивающие жертвы ферзя) распознаются точно по стандарту Chess.com.',
+      'Русскоязычный тренер теперь всегда называет реальную пожертвованную фигуру и точную клетку жертвы, а для единственных сильных ходов (!) объясняет конкретный выигрыш материала.',
+      'В «Разборе партии» добавлена кнопка «Линии (3)», открывающая топ-3 варианта Stockfish 19 (MultiPV=3) для любой позиции на доске с мгновенным разыгрыванием кликом.',
+    ],
+  },
   {
     version: '0.18.0',
     shortVersion: 'v0.18.0',

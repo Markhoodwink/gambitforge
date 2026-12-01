@@ -1,7 +1,8 @@
-import { Chess, type Move, type PieceSymbol } from 'chess.js';
+import { Chess, type Move, type PieceSymbol, type Square } from 'chess.js';
 import { getNodeById } from '../data/openingsRegistry';
 import { DEFAULT_START_FEN, safeCreateChess } from './chessUtils';
 import { normalizeFen, toUci } from './openingGraph';
+import { detectGenuineSacrifice, type GenuineSacrificeResult } from './see';
 import { analyzeTacticalMove } from './tacticalExplainer';
 
 export type MoveClassification =
@@ -46,6 +47,14 @@ export interface ParsedPgnGame {
   startFen: string;
 }
 
+export interface EngineLine {
+  pvIndex: number;
+  evalCpWhite: number;
+  mateWhite: number | null;
+  pvUci: string[];
+  firstMoveUci: string;
+}
+
 export interface PositionEval {
   bestMoveUci: string;
   /** Centipawn score from White's perspective */
@@ -55,6 +64,7 @@ export interface PositionEval {
   pvUci: string[];
   secondBestCpWhite?: number;
   secondBestMateWhite?: number | null;
+  lines?: EngineLine[];
 }
 
 export interface ReviewedMove extends ParsedPgnFrame {
@@ -324,57 +334,44 @@ export function detectGamePhase(ply: number, fen: string): GamePhase {
   return 'middlegame';
 }
 
-export function getGenuineSacrificedPiece(
+function resolveMoveMeta(
   fenBefore: string,
-  fenAfter: string,
-  toSquare: string,
-  side: 'w' | 'b'
-): PieceSymbol | null {
-  const chessBefore = safeCreateChess(fenBefore);
-  if (chessBefore.moves().length < 2) {
-    return null;
-  }
-
-  const chessAfter = safeCreateChess(fenAfter);
-  const opp: 'w' | 'b' = side === 'w' ? 'b' : 'w';
-  const beforeBalance =
-    getTotalMaterialCp(fenBefore, side) - getTotalMaterialCp(fenBefore, opp);
-
-  const oppCaptures = chessAfter
-    .moves({ verbose: true })
-    .filter((m) => Boolean(m.captured) && m.captured !== 'p');
-
-  if (oppCaptures.length === 0) {
-    // Check if the move itself already gave up >= 200cp of material without capture reply
-    const afterBalance =
-      getTotalMaterialCp(fenAfter, side) - getTotalMaterialCp(fenAfter, opp);
-    if (afterBalance - beforeBalance <= -200) {
-      const moved = chessAfter.get(toSquare as Parameters<Chess['get']>[0]);
-      return moved && moved.type !== 'p' && moved.type !== 'k' ? moved.type : 'n';
-    }
-    return null;
-  }
-
-  let worstBalance =
-    getTotalMaterialCp(fenAfter, side) - getTotalMaterialCp(fenAfter, opp);
-  let worstCapturedPiece: PieceSymbol | null = null;
-
-  for (const cap of oppCaptures) {
-    const sim = safeCreateChess(fenAfter);
-    const res = sim.move(cap);
-    if (!res || !res.captured) continue;
-    const bal = getTotalMaterialCp(sim.fen(), side) - getTotalMaterialCp(sim.fen(), opp);
-    if (bal < worstBalance) {
-      worstBalance = bal;
-      worstCapturedPiece = res.captured;
+  playedUci: string,
+  toSquare: string
+): {
+  from: Square;
+  to: Square;
+  piece: PieceSymbol;
+  captured?: PieceSymbol;
+} | null {
+  const chess = safeCreateChess(fenBefore);
+  if (playedUci.length >= 4) {
+    try {
+      const m = chess.move({
+        from: playedUci.slice(0, 2),
+        to: playedUci.slice(2, 4),
+        promotion: playedUci.length > 4 ? playedUci[4] : undefined,
+      });
+      if (m) {
+        return {
+          from: m.from,
+          to: m.to,
+          piece: m.piece,
+          captured: m.captured,
+        };
+      }
+    } catch {
+      // fall through
     }
   }
-
-  // Must leave mover at least 2 pawn-points (200cp) down after opponent's best capture
-  if (worstBalance - beforeBalance <= -200 && worstCapturedPiece) {
-    return worstCapturedPiece;
+  const destPiece = chess.get(toSquare as Square);
+  if (destPiece) {
+    return {
+      from: (playedUci.slice(0, 2) || toSquare) as Square,
+      to: toSquare as Square,
+      piece: destPiece.type,
+    };
   }
-
   return null;
 }
 
@@ -393,6 +390,7 @@ export function classifyMove(params: {
   winPctBefore: number;
   winPctAfter: number;
   winDrop: number;
+  sacrificeInfo?: GenuineSacrificeResult | null;
 } {
   const {
     ply,
@@ -469,35 +467,77 @@ export function classifyMove(params: {
   const isTopMove =
     playedUci === evalBefore.bestMoveUci || winDrop <= 0.8;
 
-  // Brilliant: genuine non-pawn sacrifice that maintains at least +50cp (or saves a lost position)
-  const brilliantEvalOk =
-    evalAfterMoverCp >= 50 ||
-    (evalBeforeMoverCp < -250 && evalAfterMoverCp >= -50);
+  const chessBefore = safeCreateChess(fenBefore);
+  const legalMovesCount = chessBefore.moves().length;
+  const cpLoss = Math.max(0, evalBeforeMoverCp - evalAfterMoverCp);
+
+  const secondBestWin =
+    evalBefore.secondBestCpWhite !== undefined
+      ? moverWinPercent(
+          evalBefore.secondBestCpWhite,
+          evalBefore.secondBestMateWhite ?? null,
+          side
+        )
+      : undefined;
+  const secondBestWinDrop =
+    secondBestWin !== undefined ? winPctBefore - secondBestWin : undefined;
+  const secondBestCpGap =
+    evalBefore.secondBestCpWhite !== undefined
+      ? evalBeforeMoverCp - evalBefore.secondBestCpWhite * sign
+      : undefined;
+
+  // Brilliant: genuine non-pawn sacrifice checked by real SEE
+  const moveMeta = resolveMoveMeta(fenBefore, playedUci, toSquare);
+  const sacrifice =
+    legalMovesCount >= 2 && moveMeta
+      ? detectGenuineSacrifice(fenBefore, fenAfter, moveMeta)
+      : { isSacrifice: false, netLossCp: 0 };
+
+  const brilliantMoveQuality =
+    winDrop <= 2.5 || cpLoss <= 30 || playedUci === evalBefore.bestMoveUci;
+  const brilliantNotAlreadyWon =
+    (mateAfterMover !== null && mateAfterMover > 0) ||
+    (winPctBefore < 88 && evalBeforeMoverCp < 550);
+  const brilliantAfterOk =
+    evalAfterMoverCp >= -75 ||
+    winPctAfter >= 42 ||
+    (mateAfterMover !== null && mateAfterMover > 0);
+  const case2GapOk =
+    !sacrifice.isCase2 ||
+    (secondBestWinDrop !== undefined && secondBestWinDrop >= 6) ||
+    (secondBestCpGap !== undefined && secondBestCpGap >= 70) ||
+    (secondBestWinDrop === undefined && winDrop <= 1.0);
+
   if (
-    winDrop <= 2.0 &&
-    winPctBefore < 86 &&
-    brilliantEvalOk &&
-    getGenuineSacrificedPiece(fenBefore, fenAfter, toSquare, side) !== null
+    sacrifice.isSacrifice &&
+    brilliantMoveQuality &&
+    brilliantNotAlreadyWon &&
+    brilliantAfterOk &&
+    case2GapOk
   ) {
     return {
       classification: 'brilliant',
       winPctBefore,
       winPctAfter,
       winDrop,
+      sacrificeInfo: sacrifice,
     };
   }
 
-  // Great: best move with huge gap to 2nd best
+  // Great: non-forced best/near-best move with significant gap to 2nd-best move
   if (
+    legalMovesCount >= 2 &&
     winDrop <= 1.5 &&
-    evalBefore.secondBestCpWhite !== undefined
+    evalBefore.secondBestCpWhite !== undefined &&
+    secondBestWinDrop !== undefined &&
+    secondBestCpGap !== undefined
   ) {
-    const secondWin = moverWinPercent(
-      evalBefore.secondBestCpWhite,
-      evalBefore.secondBestMateWhite ?? null,
-      side
-    );
-    if (winPctBefore - secondWin >= 12) {
+    const secondMoverCp = evalBefore.secondBestCpWhite * sign;
+    const isClearGreat =
+      secondBestWinDrop >= 12 ||
+      (evalBeforeMoverCp >= 70 && secondMoverCp <= 20 && secondBestCpGap >= 90) ||
+      (evalBeforeMoverCp >= -20 && secondMoverCp <= -150);
+    if (isClearGreat) {
       return {
         classification: 'great',
         winPctBefore,
@@ -516,8 +556,13 @@ export function classifyMove(params: {
     };
   }
 
-  // Miss: opponent just blundered/mistook giving >=72% winning chance, and mover dropped >=15%
-  if (prevOpponentWinDrop >= 14 && winPctBefore >= 72 && winDrop >= 15 && winPctAfter >= 45) {
+  // Miss: opponent just blundered/mistook giving >=68% winning chance, and mover failed to capitalize
+  if (
+    prevOpponentWinDrop >= 14 &&
+    winPctBefore >= 68 &&
+    winDrop >= 14 &&
+    evalAfterMoverCp >= -150
+  ) {
     return {
       classification: 'miss',
       winPctBefore,
@@ -811,17 +856,18 @@ export function buildGameReviewReport(
       pvUci: [],
     };
 
-    const { classification, winPctBefore, winPctAfter, winDrop } = classifyMove({
-      ply: frame.ply,
-      side: frame.side,
-      fenBefore: frame.fenBefore,
-      fenAfter: frame.fenAfter,
-      playedUci: frame.uci,
-      toSquare: frame.to,
-      evalBefore,
-      evalAfter,
-      prevOpponentWinDrop,
-    });
+    const { classification, winPctBefore, winPctAfter, winDrop, sacrificeInfo } =
+      classifyMove({
+        ply: frame.ply,
+        side: frame.side,
+        fenBefore: frame.fenBefore,
+        fenAfter: frame.fenAfter,
+        playedUci: frame.uci,
+        toSquare: frame.to,
+        evalBefore,
+        evalAfter,
+        prevOpponentWinDrop,
+      });
 
     const accuracy =
       classification === 'book'
@@ -831,15 +877,6 @@ export function buildGameReviewReport(
     const pvSan = pvUciToSan(frame.fenBefore, evalBefore.pvUci, 6);
     const refutationPvSan = pvUciToSan(frame.fenAfter, evalAfter.pvUci, 6);
     const phase = detectGamePhase(frame.ply, frame.fenBefore);
-    const sacrificedPiece =
-      classification === 'brilliant'
-        ? getGenuineSacrificedPiece(
-            frame.fenBefore,
-            frame.fenAfter,
-            frame.to,
-            frame.side
-          )
-        : null;
     const tactical = analyzeTacticalMove({
       moveNumber: frame.moveNumber,
       side: frame.side,
@@ -856,7 +893,8 @@ export function buildGameReviewReport(
       mateBeforeWhite: evalBefore.mateWhite,
       mateAfterWhite: evalAfter.mateWhite,
       classification,
-      sacrificedPiece,
+      sacrificedPiece: sacrificeInfo?.pieceType ?? null,
+      sacrificeInfo: sacrificeInfo ?? null,
     });
 
     reviewedMoves.push({

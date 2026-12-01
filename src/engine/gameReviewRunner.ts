@@ -2,7 +2,7 @@ import { safeCreateChess } from './chessUtils';
 import {
   buildGameReviewReport,
   classifyMove,
-  getGenuineSacrificedPiece,
+  formatEvalLabel,
   parseReviewPgn,
   pvUciToSan,
   uciToSanSafe,
@@ -12,7 +12,7 @@ import {
   type PositionEval,
 } from './gameReviewEngine';
 import { stockfishEngine } from './stockfishWorker';
-import { analyzeTacticalMove } from './tacticalExplainer';
+import { analyzeTacticalMove, formatPvDisplay } from './tacticalExplainer';
 
 export type ReviewSpeedPreset = 'fast' | 'deep';
 
@@ -73,6 +73,7 @@ export async function runFullGameReview(params: {
   const evals: PositionEval[] = [];
   const totalPlies = positions.length;
 
+  const multiPvForBatch = depth >= 14 ? 3 : 2;
   for (let i = 0; i < positions.length; i += 1) {
     if (signal?.aborted) {
       throw new DOMException('Aborted', 'AbortError');
@@ -80,7 +81,7 @@ export async function runFullGameReview(params: {
     const ev = await stockfishEngine.analyzePositionMultiPv(
       positions[i],
       depth,
-      2,
+      multiPvForBatch,
       signal
     );
     evals.push(ev);
@@ -146,7 +147,7 @@ export async function evaluateSingleExplorationMove(params: {
   const fenAfter = chess.fen();
   const evalBefore =
     providedEvalBefore ??
-    (await stockfishEngine.analyzePositionMultiPv(fenBefore, depth, 2, signal));
+    (await stockfishEngine.analyzePositionMultiPv(fenBefore, depth, 3, signal));
 
   if (signal?.aborted) {
     throw new DOMException('Aborted', 'AbortError');
@@ -155,11 +156,11 @@ export async function evaluateSingleExplorationMove(params: {
   const evalAfter = await stockfishEngine.analyzePositionMultiPv(
     fenAfter,
     depth,
-    2,
+    3,
     signal
   );
 
-  const { classification } = classifyMove({
+  const { classification, sacrificeInfo } = classifyMove({
     ply: 20, // treat exploration moves as middlegame/non-opening-book by default
     side: moveRes.color,
     fenBefore,
@@ -173,10 +174,6 @@ export async function evaluateSingleExplorationMove(params: {
   const bestMoveSan = uciToSanSafe(fenBefore, evalBefore.bestMoveUci);
   const pvSan = pvUciToSan(fenBefore, evalBefore.pvUci, 6);
   const refutationPvSan = pvUciToSan(fenAfter, evalAfter.pvUci, 6);
-  const sacrificedPiece =
-    classification === 'brilliant'
-      ? getGenuineSacrificedPiece(fenBefore, fenAfter, moveRes.to, moveRes.color)
-      : null;
 
   const tactical = analyzeTacticalMove({
     moveNumber,
@@ -194,7 +191,8 @@ export async function evaluateSingleExplorationMove(params: {
     mateBeforeWhite: evalBefore.mateWhite,
     mateAfterWhite: evalAfter.mateWhite,
     classification,
-    sacrificedPiece,
+    sacrificedPiece: sacrificeInfo?.pieceType ?? null,
+    sacrificeInfo: sacrificeInfo ?? null,
   });
 
   return {
@@ -217,6 +215,64 @@ export async function evaluateSingleExplorationMove(params: {
     reason: tactical.reason,
     pvDisplay: tactical.pvDisplay,
   };
+}
+
+export interface FormattedEngineLine {
+  pvIndex: number;
+  evalCpWhite: number;
+  mateWhite: number | null;
+  evalLabel: string;
+  firstMoveUci: string;
+  firstMoveSan: string;
+  pvDisplay: string;
+}
+
+const topLinesCache = new Map<string, FormattedEngineLine[]>();
+
+export async function evaluatePositionTopLines(
+  fen: string,
+  depth = 14,
+  signal?: AbortSignal
+): Promise<FormattedEngineLine[]> {
+  const cacheKey = `${depth}::${fen}`;
+  const cached = topLinesCache.get(cacheKey);
+  if (cached) return cached;
+
+  const ev = await stockfishEngine.analyzePositionMultiPv(fen, depth, 3, signal);
+  const rawLines =
+    ev.lines && ev.lines.length > 0
+      ? ev.lines
+      : ev.pvUci.length > 0
+        ? [
+            {
+              pvIndex: 1,
+              evalCpWhite: ev.evalCpWhite,
+              mateWhite: ev.mateWhite,
+              pvUci: ev.pvUci,
+              firstMoveUci: ev.bestMoveUci,
+            },
+          ]
+        : [];
+
+  const formatted: FormattedEngineLine[] = rawLines.slice(0, 3).map((line) => {
+    const pvSan = pvUciToSan(fen, line.pvUci, 6);
+    const firstMoveSan =
+      pvSan[0] ?? uciToSanSafe(fen, line.firstMoveUci || line.pvUci[0] || '');
+    return {
+      pvIndex: line.pvIndex,
+      evalCpWhite: line.evalCpWhite,
+      mateWhite: line.mateWhite,
+      evalLabel: formatEvalLabel(line.evalCpWhite, line.mateWhite),
+      firstMoveUci: line.firstMoveUci || line.pvUci[0] || '',
+      firstMoveSan,
+      pvDisplay: formatPvDisplay(fen, pvSan, 6),
+    };
+  });
+
+  if (!signal?.aborted) {
+    topLinesCache.set(cacheKey, formatted);
+  }
+  return formatted;
 }
 
 export async function fetchLichessGamePgnById(
